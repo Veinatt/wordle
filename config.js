@@ -6,7 +6,7 @@
    ========================================================================= */
 
 window.WORDLE_CONFIG = {
-  SERVER_URL: "https://YOUR-SERVICE.up.railway.app",
+  SERVER_URL: "https://wordle-production-0bdcdc01.up.railway.app",
 
   LETTERS: "абвгдежзийклмнопрстуфхцчшщъыьэюя",
 
