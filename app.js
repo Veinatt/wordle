@@ -83,7 +83,8 @@
         // race-специфика
         winner: null,
         myFinished: false,
-        opponentTries: 0
+        opponentTries: 0,
+        opponentFinished: false
     };
 
     // «Друг с другом» на одном устройстве: игроки загадывают по очереди
@@ -118,6 +119,7 @@
 
     function randomWord(len) {
         const list = DICTIONARY.filter(w => w.length === len);
+        if (!list.length) return null;
         return list[Math.floor(Math.random() * list.length)];
     }
 
@@ -266,6 +268,7 @@
     function canType() {
         if (state.serverState !== "playing") return false;
         if (state.busy) return false;
+        if (state.mode === "network" && !socket.connected) return false;
         if (state.mode === "network" && state.gameMode === "race") {
             return !state.myFinished;
         }
@@ -421,11 +424,21 @@
 
         state.busy = true;
         refreshKeyboardDisabled();
+
+        let settled = false;
+        const finish = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            state.busy = false;
+            refreshKeyboardDisabled();
+        };
+        const timer = setTimeout(finish, 6000);
+
         socket.emit("guess", {
             word: state.current
         }, res => {
-            state.busy = false;
-            refreshKeyboardDisabled();
+            finish();
             if (res && res.error) flash(res.error, "warn");
             else {
                 state.current = "";
@@ -562,8 +575,16 @@
 
     // Новое слово из словаря — без таймера, игрок думает сколько угодно
     function soloNewWord() {
+        const w = randomWord(SOLO_WORD_LENGTH);
+        if (!w) { // словарь не подходит — выходим в меню
+            solo.secret = null;
+            solo.wordLength = 0;
+            solo.guesses = [];
+            solo.phase = "lost";
+            return;
+        }
         solo.wordLength = SOLO_WORD_LENGTH;
-        solo.secret = randomWord(SOLO_WORD_LENGTH);
+        solo.secret = w;
         solo.guesses = [];
         solo.phase = "playing";
     }
@@ -648,11 +669,16 @@
         state.isSetter = !!s.isSetter;
         state.secret = ("secret" in s) ? s.secret : null;
 
+        if (state.mode === "network" && "opponentOnline" in s) {
+            state.disconnectedOpponent = s.opponentOnline === false;
+            renderDisconnectedBanner();
+        }
         // 'turn' | 'race' | 'solo'
         if (s.mode) state.gameMode = s.mode;
         state.winner = s.winner || null;
         state.myFinished = !!s.finished;
         state.opponentTries = s.opponentTries || 0;
+        state.opponentFinished = !!s.opponentFinished;
 
         updateScreen();
 
@@ -755,9 +781,13 @@
         if (state.gameMode === "race") {
             let extra = "";
             if (state.serverState === "playing") {
-                extra = state.myFinished ?
-                    " — вы закончили" :
-                    ` — соперник: ${state.opponentTries} ${plural(state.opponentTries, ["попытка", "попытки", "попыток"])}`;
+                if (state.myFinished) {
+                    extra = " — вы закончили";
+                } else if (state.opponentFinished) {
+                    extra = " — соперник закончил";
+                } else {
+                    extra = ` — соперник: ${state.opponentTries} ${plural(state.opponentTries, ["попытка", "попытки", "попыток"])}`;
+                }
             } else if (state.serverState === "finished") {
                 extra = " — раунд окончен";
             }
@@ -872,7 +902,7 @@
             } else {
                 messageEl.textContent = "Соперник угадал ваше слово";
             }
-            messageEl.className = "win";
+            messageEl.className = (state.mode === "network" && state.isSetter) ? "lose" : "win";
             return;
         }
 
@@ -887,7 +917,7 @@
             } else {
                 messageEl.textContent = `Попытки кончились. Слово: ${secretText}`;
             }
-            messageEl.className = "lose";
+            messageEl.className = (state.mode === "network" && state.isSetter) ? "win" : "lose";
         }
     }
 
@@ -962,11 +992,27 @@
         return false;
     }
 
+    function emitAck(event, payload, cb, ms = 8000) {
+        if (typeof cb !== "function") return;
+        let settled = false;
+        const finish = res => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            cb(res);
+        };
+        const timer = setTimeout(() => finish({
+            error: "Сервер не отвечает"
+        }), ms);
+        if (payload === undefined) socket.emit(event, finish);
+        else socket.emit(event, payload, finish);
+    }
+
     createBtn.addEventListener("click", () => {
         menuError.textContent = "";
         if (!serverReachable()) return;
         createBtn.disabled = true;
-        socket.emit("create-room", res => {
+        emitAck("create-room", undefined, res => {
             createBtn.disabled = false;
             if (!res || res.error) {
                 menuError.textContent = (res && res.error) || "Ошибка";
@@ -984,7 +1030,7 @@
         menuError.textContent = "";
         if (!serverReachable()) return;
         createRaceBtn.disabled = true;
-        socket.emit("create-race-room", res => {
+        emitAck("create-race-room", undefined, res => {
             createRaceBtn.disabled = false;
             if (!res || res.error) {
                 menuError.textContent = (res && res.error) || "Ошибка";
@@ -1008,7 +1054,7 @@
         menuError.textContent = "";
         if (!serverReachable()) return;
         joinBtn.disabled = true;
-        socket.emit("join-room", {
+        emitAck("join-room", {
             roomId: code
         }, res => {
             joinBtn.disabled = false;
@@ -1036,9 +1082,9 @@
 
     startRaceBtn.addEventListener("click", () => {
         startRaceBtn.disabled = true;
-        socket.emit("start-race", res => {
+        emitAck("start-race", undefined, res => {
             startRaceBtn.disabled = false;
-            if (res && res.error) flash(res.error, "warn");
+            if (res && res.error) lobbyStatus.textContent = res.error;
         });
     });
 
@@ -1060,12 +1106,9 @@
 
         setupError.textContent = "";
         setSecretBtn.disabled = true;
-        socket.emit("set-secret", {
-            word: raw
-        }, res => {
-            setSecretBtn.disabled = false;
-            if (res && res.error) setupError.textContent = res.error;
-            else secretInput.value = "";
+        emitAck("start-race", undefined, res => {
+            startRaceBtn.disabled = false;
+            if (res && res.error) lobbyStatus.textContent = res.error;
         });
     });
 
@@ -1088,16 +1131,16 @@
         }
 
         if (state.gameMode === "race") {
-            socket.emit("next-race-round", res => {
+            emitAck("next-race-round", undefined, res => {
                 nextRoundBtn.disabled = false;
-                if (res && res.error) flash(res.error, "warn");
+                if (res && res.error && res.error !== "Раунд ещё не закончен") flash(res.error, "warn");
                 else {
                     state.current = "";
                     resetKeyboard();
                 }
             });
         } else {
-            socket.emit("next-round", res => {
+            emitAck("next-round", undefined, res => {
                 nextRoundBtn.disabled = false;
                 if (res && res.error) flash(res.error, "warn");
                 else {
@@ -1159,6 +1202,10 @@
        Socket.IO
        ===================================================================== */
     socket.on("connect", () => {
+        if (state.mode === "network") {
+            disconnectedBannerEl.hidden = true;
+            refreshKeyboardDisabled();
+        }
         if (state.mode === "menu" && state.menu === "menu-network") menuError.textContent = "";
         if (state.mode === "local") return;
 
@@ -1184,10 +1231,15 @@
         }
     });
 
+    socket.on("disconnect", () => {
+        if (state.mode !== "network") return;
+        disconnectedBannerEl.hidden = false;
+        disconnectedBannerEl.textContent = "Соединение потеряно — переподключаемся…";
+        refreshKeyboardDisabled();
+    });
+
     socket.on("state", s => {
         if (state.mode !== "network" && state.mode !== "local") return;
-        state.disconnectedOpponent = false;
-        renderDisconnectedBanner();
         applyServerState(s);
     });
 
@@ -1227,6 +1279,10 @@
         hotseatBtn.disabled = true;
         localMenuError.hidden = false;
         localMenuError.textContent = "Словарь не загрузился — обновите страницу";
+    } else if (!DICTIONARY.some(w => w.length === SOLO_WORD_LENGTH)) {
+        soloBtn.disabled = true;
+        localMenuError.hidden = false;
+        localMenuError.textContent = "В словаре нет слов на " + SOLO_WORD_LENGTH + " букв";
     }
 
     updateScreen();
