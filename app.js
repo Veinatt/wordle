@@ -445,9 +445,8 @@
 
   function hotseatSetSecret(word) {
     const n = normalize(word).replace(/\s+/g, "");
-    if (n.length < 5 || n.length > 6) { setupError.textContent = "Слово должно быть из 5–6 букв"; return; }
+    if (n.length < 4 || n.length > 7) { setupError.textContent = "Слово должно быть из 4–7 букв"; return; }
     if (!/^[а-я]+$/.test(n)) { setupError.textContent = "Только русские буквы"; return; }
-    if (!isKnownWord(n)) { setupError.textContent = "Нет такого слова в словаре"; return; }
     setupError.textContent = "";
     hotseat.secret = n;
     hotseat.wordLength = n.length;
@@ -468,7 +467,6 @@
     const n = normalize(word);
     if (n.length !== hotseat.wordLength) { flash("Слово должно быть из " + hotseat.wordLength + " букв", "warn"); return; }
     if (!/^[а-я]+$/.test(n)) { flash("Только русские буквы", "warn"); return; }
-    if (!isKnownWord(n)) { flash("Такого слова нет", "warn"); return; }
     if (hotseat.guesses.some(g => g.guess === n)) { flash("Это слово уже было", "warn"); return; }
 
     const result = evaluate(n, hotseat.secret);
@@ -968,7 +966,7 @@
 
   setSecretBtn.addEventListener("click", () => {
     const raw = normalize(secretInput.value).replace(/\s+/g, "");
-    if (raw.length < 5 || raw.length > 6) { setupError.textContent = "Слово должно быть из 5–6 букв"; return; }
+    if (raw.length < 4 || raw.length > 7) { setupError.textContent = "Слово должно быть из 4–7 букв"; return; }
     if (!/^[а-я]+$/.test(raw)) { setupError.textContent = "Только русские буквы"; return; }
 
     if (state.mode === "local") { hotseatSetSecret(raw); return; }

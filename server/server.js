@@ -68,9 +68,10 @@ function normalize(s) {
   return String(s || '').toLowerCase().replace(/ё/g, 'е').trim();
 }
 
+// В режиме «Друг с другом» словарь не нужен: можно загадать любое слово-прикол
 function validateWord(word) {
   const n = normalize(word);
-  if (n.length < 3 || n.length > 12) return null;
+  if (n.length < 4 || n.length > 7) return null;
   if (!/^[а-я]+$/.test(n)) return null;
   return n;
 }
@@ -342,10 +343,7 @@ io.on('connection', (socket) => {
     }
 
     const validated = validateWord(word);
-    if (!validated) return cb({ error: 'Слово должно быть 3–12 русских букв' });
-    // Слово обязано быть в словаре: иначе угадывающий не сможет его ввести
-    if (!VALID_WORDS.length) return cb({ error: 'Словарь не загружен на сервере' });
-    if (!validSet.has(validated)) return cb({ error: 'Нет такого слова в словаре (нужно слово из 5–6 букв)' });
+    if (!validated) return cb({ error: 'Слово должно быть из 4–7 русских букв' });
 
     room.secret = validated;
     room.wordLength = validated.length;
@@ -379,10 +377,6 @@ io.on('connection', (socket) => {
     if (!validated) return cb({ error: 'Некорректное слово' });
     if (validated.length !== room.wordLength) {
       return cb({ error: 'Слово должно быть из ' + room.wordLength + ' букв' });
-    }
-    // Как и в «Гонке»: ходом считается только слово из словаря
-    if (!validSet.has(validated)) {
-      return cb({ error: 'Такого слова нет' });
     }
     if (room.guesses.some(g => g.guess === validated)) {
       return cb({ error: 'Это слово уже было' });
