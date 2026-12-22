@@ -27,6 +27,7 @@ const httpServer = createServer(app);
 
 const ALLOWED_ORIGIN = process.env.FRONTEND_URL || '*';
 const MAX_TRIES = 6;
+const DISCONNECT_GRACE_MS = 7000; // ⏱ время на переподключение (рефреш вкладки)
 const ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 const RACE_WORD_LENGTH = 5; // фиксированная длина для «Гонки»
 
@@ -282,6 +283,7 @@ io.on('connection', (socket) => {
     roomId = String(roomId || '').toUpperCase().trim();
     const room = rooms.get(roomId);
     if (!room) return cb({ error: 'Комната не найдена' });
+    if (!room.hostSocket) return cb({ error: 'Комната закрыта' });
     if (room.guestSocket) return cb({ error: 'Комната уже заполнена' });
 
     const token = genToken();
@@ -319,6 +321,12 @@ io.on('connection', (socket) => {
     } else {
       return cb({ error: 'Неверный токен' });
     }
+
+     // ✅ Отменяем таймер удаления — игрок вернулся
+  if (room.disconnectTimers && room.disconnectTimers[role]) {
+    clearTimeout(room.disconnectTimers[role]);
+    delete room.disconnectTimers[role];
+  }
 
     socket.join(roomId);
     socket.data.roomId = roomId;
@@ -517,25 +525,73 @@ io.on('connection', (socket) => {
 
   /* ---- Выход ---- */
   socket.on('leave-room', () => {
-    const room = rooms.get(socket.data.roomId);
-    if (!room) return;
-    if (room.hostSocket === socket.id) room.hostSocket = null;
-    else if (room.guestSocket === socket.id) room.guestSocket = null;
+  const room = rooms.get(socket.data.roomId);
+  if (!room) return;
 
-    const other = room.hostSocket || room.guestSocket;
-    if (other) io.to(other).emit('opponent-left');
-    socket.leave(room.id);
-    socket.data.roomId = null;
-    socket.data.role = null;
-    socket.data.token = null;
-  });
+  let role = null;
+  if (room.hostSocket === socket.id) {
+    role = 'host';
+    room.hostSocket = null;
+    room.hostToken = null;
+  } else if (room.guestSocket === socket.id) {
+    role = 'guest';
+    room.guestSocket = null;
+    room.guestToken = null;
+  }
+
+  // Отменяем возможный таймер (если успели нажать «выйти» в первые 5 сек)
+  if (role && room.disconnectTimers && room.disconnectTimers[role]) {
+    clearTimeout(room.disconnectTimers[role]);
+    delete room.disconnectTimers[role];
+  }
+
+  const other = room.hostSocket || room.guestSocket;
+  if (other) io.to(other).emit('opponent-left');
+
+  socket.leave(room.id);
+  socket.data.roomId = null;
+  socket.data.role = null;
+  socket.data.token = null;
+});
 
   socket.on('disconnect', () => {
-    const room = rooms.get(socket.data.roomId);
-    if (!room) return;
-    const other = room.hostSocket === socket.id ? room.guestSocket : room.hostSocket;
-    if (other) io.to(other).emit('opponent-disconnected');
-  });
+  const room = rooms.get(socket.data.roomId);
+  if (!room) return;
+  const role = socket.data.role;
+  if (!role) return;
+
+  const other = role === 'host' ? room.guestSocket : room.hostSocket;
+  if (other) io.to(other).emit('opponent-disconnected');
+
+  // Запускаем таймер: если игрок не переподключится за 5 сек — удаляем навсегда
+  if (!room.disconnectTimers) room.disconnectTimers = {};
+  if (room.disconnectTimers[role]) clearTimeout(room.disconnectTimers[role]);
+
+  room.disconnectTimers[role] = setTimeout(() => {
+    delete room.disconnectTimers[role];
+
+    // Если за это время сокет уже заменился (rejoin) — ничего не делаем
+    const currentSocket = role === 'host' ? room.hostSocket : room.guestSocket;
+    if (currentSocket !== socket.id) return;
+
+    // Удаляем игрока и инвалидируем его токен, чтобы он не мог вернуться
+    if (role === 'host') {
+      room.hostSocket = null;
+      room.hostToken = null;
+    } else {
+      room.guestSocket = null;
+      room.guestToken = null;
+    }
+
+    const remaining = role === 'host' ? room.guestSocket : room.hostSocket;
+    if (remaining) io.to(remaining).emit('opponent-left');
+
+    // Если оба ушли — комната больше не нужна
+    if (!room.hostSocket && !room.guestSocket) {
+      rooms.delete(room.id);
+    }
+  }, DISCONNECT_GRACE_MS);
+});
 });
 
 setInterval(() => {
