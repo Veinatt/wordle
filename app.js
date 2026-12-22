@@ -119,10 +119,10 @@
     }
 
     function randomWord(len) {
-  const list = ANSWERS.filter(w => w.length === len);
-  if (!list.length) return null;
-  return list[Math.floor(Math.random() * list.length)];
-}
+        const list = ANSWERS.filter(w => w.length === len);
+        if (!list.length) return null;
+        return list[Math.floor(Math.random() * list.length)];
+    }
 
     /* =====================================================================
        Утилиты
@@ -738,7 +738,7 @@
                 state.animatedGuessCount = state.guesses.length;
                 animateLastRow();
             }
-            if (prevRound !== state.round) {
+            if (prevRound !== state.round || state.guesses.length === 0) {
                 state.animatedGuessCount = state.guesses.length;
                 resetKeyboard();
             }
@@ -972,6 +972,7 @@
 
         startRaceBtn.hidden = true;
         nextRoundBtn.hidden = true;
+        resetKeyboard();
         updateScreen();
     }
 
