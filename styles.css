@@ -1,0 +1,335 @@
+/* =========================================================================
+   БАЗА
+   ========================================================================= */
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+
+body {
+  background: #121213;
+  color: #e7e7e7;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  display: flex;
+  justify-content: center;
+  padding: 24px 16px;
+  min-height: 100vh;
+  min-height: 100dvh; /* на телефонах — высота без адресной строки */
+}
+
+.app {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+/* =========================================================================
+   ТИПОГРАФИКА
+   ========================================================================= */
+h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #e7e7e7;
+}
+h2 { margin: 0; font-size: 20px; font-weight: 500; color: #e7e7e7; }
+p {
+  margin: 0;
+  color: #a8a8a8;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.lead {
+  color: #a8a8a8;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: center;
+  max-width: 400px;
+}
+.or {
+  color: #6e6e70;
+  font-size: 13px;
+  margin: 4px 0;
+  text-align: center;
+}
+.hint-text {
+  font-size: 13px;
+  color: #6e6e70;
+  text-align: center;
+}
+
+/* =========================================================================
+   ПЕРЕКЛЮЧЕНИЕ ЭКРАНОВ
+   ========================================================================= */
+/* Экран центрируется по вертикали между заголовком и нижним краем;
+   если контент не помещается, авто-поля схлопываются и всё прижимается кверху.
+   Игровой экран всегда прижат кверху, чтобы доска не прыгала,
+   когда появляются подсказка и кнопка следующего раунда. */
+.screen { display: none; width: 100%; margin: auto 0; animation: screen-in .25s ease both; }
+.app[data-screen="game"] .s-game { margin-top: 0; }
+
+/* Фейд-переходы: текущий экран гаснет (класс is-leaving ставит app.js),
+   затем app.js меняет data-screen — и новый экран проявляется */
+@keyframes screen-in  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes screen-out { from { opacity: 1; } to { opacity: 0; } }
+.screen.is-leaving { animation: screen-out .15s ease forwards; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .screen, .exit-btn { animation: none; }
+}
+
+.app[data-screen="landing"]       .s-landing       { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.app[data-screen="menu-local"]    .s-menu-local    { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.app[data-screen="menu-network"]  .s-menu-network  { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.app[data-screen="lobby"]         .s-lobby         { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.app[data-screen="setup"]         .s-setup         { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.app[data-screen="waiting-setup"] .s-waiting-setup { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.app[data-screen="local-pass"]    .s-local-pass    { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.app[data-screen="game"]          .s-game          { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+
+/* =========================================================================
+   КНОПКИ
+   ========================================================================= */
+button { font-family: inherit; cursor: pointer; }
+
+.primary {
+  padding: 12px 28px;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  border: none;
+  border-radius: 8px;
+  background: #538d4e;
+  color: #fff;
+  transition: background-color .15s;
+}
+.primary:hover { background: #4a7d45; }
+.primary:active { background: #426f3e; }
+.primary:disabled { opacity: .5; cursor: not-allowed; background: #3a3a3c; }
+
+.ghost {
+  padding: 10px 20px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  border: 1px solid #3a3a3c;
+  border-radius: 8px;
+  background: transparent;
+  color: #c9c9c9;
+  transition: border-color .15s, color .15s;
+}
+.ghost:hover { border-color: #565758; color: #fff; }
+.ghost:disabled { opacity: .5; cursor: not-allowed; }
+
+.exit-btn {
+  margin-top: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid #3a3a3c;
+  border-radius: 8px;
+  background: transparent;
+  color: #a8a8a8;
+  transition: border-color .15s, color .15s;
+  animation: screen-in .25s ease both;
+}
+.exit-btn:hover { border-color: #565758; color: #fff; }
+
+/* =========================================================================
+   ПОЛЯ ВВОДА
+   ========================================================================= */
+input[type="text"], input[type="password"] {
+  width: 100%;
+  padding: 14px 16px;
+  font-size: 20px;
+  font-weight: 500;
+  border-radius: 8px;
+  border: 1px solid #3a3a3c;
+  background: #1a1a1b;
+  color: #fff;
+  text-align: center;
+  letter-spacing: .1em;
+  outline: none;
+  transition: border-color .15s;
+}
+input:focus { border-color: #565758; }
+input[type="password"] { letter-spacing: .25em; }
+input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
+
+.room-code {
+  font-size: 48px;
+  font-weight: 600;
+  letter-spacing: .2em;
+  padding: 16px 24px;
+  border-radius: 12px;
+  border: 1px solid #3a3a3c;
+  background: #1a1a1b;
+  color: #e7e7e7;
+  user-select: all;
+}
+
+.join-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 320px;
+}
+.join-row input { flex: 1; text-transform: uppercase; letter-spacing: .2em; }
+
+.error {
+  min-height: 20px;
+  color: #e05c5c;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+}
+
+/* =========================================================================
+   ДОСКА
+   ========================================================================= */
+#board {
+  --tile: 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.row { display: grid; gap: 8px; }
+
+.tile {
+  width: var(--tile);
+  height: var(--tile);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #3a3a3c;
+  border-radius: 8px;
+  font-size: calc(var(--tile) * .48);
+  font-weight: 600;
+  text-transform: uppercase;
+  line-height: 1;
+  user-select: none;
+  background: transparent;
+  color: #fff;
+  transition: border-color .15s, background-color .15s;
+}
+.tile.filled { border-color: #565758; background: #1a1a1b; }
+.tile.correct { background: #538d4e; border-color: #538d4e; color: #fff; }
+.tile.present { background: #b59f3b; border-color: #b59f3b; color: #fff; }
+.tile.absent  { background: #3a3a3c; border-color: #3a3a3c; color: #cfcfcf; }
+
+@keyframes flip {
+  0%   { transform: rotateX(0); }
+  50%  { transform: rotateX(90deg); }
+  100% { transform: rotateX(0); }
+}
+.tile.flip { animation: flip .35s ease forwards; }
+
+/* =========================================================================
+   КЛАВИАТУРА
+   ========================================================================= */
+#keyboard { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 500px; }
+.kb-row { display: flex; gap: 5px; justify-content: center; }
+.key {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: #818384;
+  color: #fff;
+  font-weight: 600;
+  font-size: clamp(10px, 2.8vw, 15px);
+  text-transform: uppercase;
+  user-select: none;
+  transition: background-color .2s, filter .15s;
+}
+.key:hover { filter: brightness(1.12); }
+.key:active { filter: brightness(.9); }
+.key.wide { flex: 1.7 1 0; font-size: clamp(9px, 2.4vw, 13px); text-transform: none; }
+.key.correct { background: #538d4e; }
+.key.present { background: #b59f3b; }
+.key.absent  { background: #3a3a3c; color: #8a8a8a; }
+.key:disabled { opacity: .4; cursor: not-allowed; }
+
+/* =========================================================================
+   СООБЩЕНИЯ И ПЛАШКИ
+   ========================================================================= */
+#message {
+  min-height: 26px;
+  font-size: 16px;
+  font-weight: 500;
+  text-align: center;
+  color: #c9c9c9;
+}
+#message.win  { color: #6aaa64; }
+#message.lose { color: #e05c5c; }
+#message.warn { color: #d4a72c; }
+#message.hint { color: #a0c4ff; }
+
+.game-header {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.round-badge {
+  font-size: 13px;
+  font-weight: 500;
+  color: #a8a8a8;
+  padding: 4px 12px;
+  border: 1px solid #3a3a3c;
+  border-radius: 8px;
+  background: #1a1a1b;
+}
+.secret-reminder {
+  font-size: 14px;
+  color: #a0c4ff;
+  border: 1px solid #3a3a3c;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #1a1a1b;
+  font-weight: 500;
+}
+.secret-reminder b { letter-spacing: .15em; color: #bfdbfe; }
+.disconnected-banner {
+  font-size: 13px;
+  font-weight: 500;
+  color: #d4a72c;
+  padding: 6px 12px;
+  border: 1px solid #5a4a00;
+  border-radius: 8px;
+  background: #2a2000;
+}
+
+/* =========================================================================
+   АДАПТИВ
+   ========================================================================= */
+@media (max-width: 420px) {
+  h1 { font-size: 24px; }
+  .room-code { font-size: 36px; padding: 12px 18px; }
+  .key { height: 42px; }
+}
+
+/* =========================================================================
+   МЕНЮ
+   ========================================================================= */
+/* Кнопки режимов — одной ширины, подпись вплотную под своей кнопкой */
+.s-landing > .primary,
+.menu-item > .primary { width: 100%; max-width: 320px; }
+
+.menu-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.menu-item .hint-text { max-width: 320px; text-wrap: balance; }

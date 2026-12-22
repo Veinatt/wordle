@@ -1,0 +1,21 @@
+# Зависимости Node.js (в корне и в папке server/)
+node_modules/
+
+# Логи и кэш
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm
+
+# Переменные окружения (ключи API, пароли БД)
+.env
+.env.local
+.env.*.local
+
+# Системные файлы (macOS / Windows)
+.DS_Store
+Thumbs.db
+
+# Настройки редакторов (VS Code, Cursor, WebStorm)
+.vscode/
+.idea/

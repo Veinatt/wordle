@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вордли — игра с другом</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="app" class="app" data-screen="landing">
+  <h1>Вордли</h1>
+
+  <section class="screen s-landing">
+    <p class="lead">Угадайте слово за 6 попыток</p>
+    <button class="primary" id="localBtn" type="button">Играть локально</button>
+    <button class="primary" id="networkBtn" type="button">Играть по сети</button>
+  </section>
+
+  <section class="screen s-menu-local">
+    <h2>Локально</h2>
+    <div class="menu-item">
+      <button class="primary" id="soloBtn" type="button">Против бота</button>
+      <p class="hint-text">Компьютер загадывает слово, а вы угадываете — без таймера</p>
+    </div>
+    <div class="menu-item">
+      <button class="primary" id="hotseatBtn" type="button">Друг с другом</button>
+      <p class="hint-text">По очереди загадывайте слова на одном устройстве</p>
+    </div>
+    <div class="error" id="localMenuError" hidden></div>
+    <button class="ghost" id="localBackBtn" type="button">Назад</button>
+  </section>
+
+  <section class="screen s-menu-network">
+    <h2>По сети</h2>
+    <div class="menu-item">
+      <button class="primary" id="createRaceBtn" type="button">Соревновательный</button>
+      <p class="hint-text">Одно слово на двоих — кто угадает быстрее</p>
+    </div>
+    <div class="menu-item">
+      <button class="primary" id="createBtn" type="button">Друг с другом</button>
+      <p class="hint-text">Загадывайте слова друг другу по очереди</p>
+    </div>
+    <p class="or">или войти по коду</p>
+    <div class="join-row">
+      <input id="joinCodeInput" type="text" placeholder="КОД" maxlength="4"
+             autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="ghost" id="joinBtn" type="button">Войти</button>
+    </div>
+    <div class="error" id="menuError"></div>
+    <button class="ghost" id="networkBackBtn" type="button">Назад</button>
+  </section>
+
+  <section class="screen s-lobby">
+    <h2 id="lobbyHeading">Комната создана</h2>
+    <p id="lobbySubheading">Отправьте другу код:</p>
+    <div class="room-code" id="roomCodeDisplay">----</div>
+    <p id="lobbyStatus">Ожидание второго игрока…</p>
+    <button class="primary" id="startRaceBtn" type="button" hidden>Начать игру</button>
+    <button class="ghost" id="cancelLobbyBtn" type="button">Отменить</button>
+  </section>
+
+  <section class="screen s-setup">
+    <h2 id="setupHeading">Раунд 1. Загадайте слово</h2>
+    <p id="setupBody">Соперник будет его угадывать.<br>Слово скрыто — он его не увидит.</p>
+    <input id="secretInput" type="password" placeholder="•••••" maxlength="6"
+           autocomplete="new-password" spellcheck="false" autocapitalize="off">
+    <button class="primary" id="setSecretBtn" type="button">Загадать</button>
+    <div class="error" id="setupError"></div>
+    <p class="hint-text">Слово из словаря, 5–6 букв, «ё» = «е».</p>
+  </section>
+
+  <section class="screen s-waiting-setup">
+    <h2 id="waitHeading">Раунд 1. Соперник загадывает слово</h2>
+    <p>Подождите немного — скоро начнёте угадывать.</p>
+  </section>
+
+  <section class="screen s-local-pass">
+    <h2 id="passHeading">Передайте устройство Игроку 2</h2>
+    <p id="passBody">Игрок 2 будет угадывать слово.</p>
+    <button class="primary" id="passDoneBtn" type="button">Готово</button>
+  </section>
+
+  <section class="screen s-game">
+    <div class="game-header">
+      <div id="roundBadge" class="round-badge"></div>
+      <div id="secretReminder" class="secret-reminder" hidden></div>
+      <div id="disconnectedBanner" class="disconnected-banner" hidden></div>
+    </div>
+    <div id="board"></div>
+    <div id="message"></div>
+    <div id="keyboard"></div>
+    <button class="ghost" id="nextRoundBtn" type="button" hidden>
+      Следующий раунд
+    </button>
+  </section>
+
+  <button class="exit-btn" id="exitBtn" type="button" hidden>Выйти в меню</button>
+</div>
+
+<script src="config.js" defer></script>
+<script src="words.js" defer></script>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>

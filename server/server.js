@@ -1,0 +1,571 @@
+import express from 'express';
+import { createServer } from 'http';
+import { Server } from 'socket.io';
+
+// ---- Словарь для режимов «Гонка» и «Друг с другом» ----
+// Положите Russian_clean.js в папку server/ (рядом с server.js)
+let VALID_WORDS = [];
+let ANSWER_WORDS = [];
+try {
+  const dict = await import('./Russian_clean.js');
+  VALID_WORDS = dict.VALID_WORDS || [];
+  ANSWER_WORDS = dict.ANSWER_WORDS || [];
+  console.log(`Словарь загружен: ${VALID_WORDS.length} валидных, ${ANSWER_WORDS.length} ответов`);
+} catch (e) {
+  console.warn('Словарь Russian_clean.js не найден — режимы «Гонка» и «Друг с другом» не будут работать');
+  console.warn('  Положите файл в папку server/ с экспортами VALID_WORDS и ANSWER_WORDS');
+}
+
+const validSet = new Set(VALID_WORDS.map(w => normalize(w)));
+const answersByLength = {
+  5: ANSWER_WORDS.filter(w => w.length === 5),
+  6: ANSWER_WORDS.filter(w => w.length === 6)
+};
+
+const app = express();
+const httpServer = createServer(app);
+
+const ALLOWED_ORIGIN = process.env.FRONTEND_URL || '*';
+const MAX_TRIES = 6;
+const ROOM_TTL_MS = 2 * 60 * 60 * 1000;
+const RACE_WORD_LENGTH = 5; // фиксированная длина для «Гонки»
+
+const io = new Server(httpServer, {
+  cors: { origin: ALLOWED_ORIGIN, methods: ['GET', 'POST'] },
+  transports: ['polling', 'websocket'],
+  maxHttpBufferSize: 1e5
+});
+
+io.use((socket, next) => {
+  const origin = socket.handshake.headers.origin;
+  if (ALLOWED_ORIGIN !== '*' && origin !== ALLOWED_ORIGIN) {
+    return next(new Error('origin not allowed'));
+  }
+  next();
+});
+
+io.use((socket, next) => {
+  socket.data.events = 0;
+  socket.data.resetAt = Date.now() + 60000;
+  socket.use(([event], next2) => {
+    if (Date.now() > socket.data.resetAt) {
+      socket.data.events = 0;
+      socket.data.resetAt = Date.now() + 60000;
+    }
+    socket.data.events++;
+    if (socket.data.events > 100) return next2(new Error('rate limited'));
+    next2();
+  });
+  next();
+});
+
+const rooms = new Map();
+
+/* =====================================================================
+   Утилиты
+   ===================================================================== */
+function normalize(s) {
+  return String(s || '').toLowerCase().replace(/ё/g, 'е').trim();
+}
+
+function validateWord(word) {
+  const n = normalize(word);
+  if (n.length < 3 || n.length > 12) return null;
+  if (!/^[а-я]+$/.test(n)) return null;
+  return n;
+}
+
+function evaluate(guess, answer) {
+  const n = answer.length;
+  const result = new Array(n).fill('absent');
+  const counts = {};
+  for (let i = 0; i < n; i++) counts[answer[i]] = (counts[answer[i]] || 0) + 1;
+  for (let i = 0; i < n; i++) {
+    if (guess[i] === answer[i]) { result[i] = 'correct'; counts[guess[i]]--; }
+  }
+  for (let i = 0; i < n; i++) {
+    if (result[i] === 'correct') continue;
+    const ch = guess[i];
+    if (counts[ch] > 0) { result[i] = 'present'; counts[ch]--; }
+  }
+  return result;
+}
+
+function genRoomId() {
+  let id;
+  do { id = Math.random().toString(36).slice(2, 6).toUpperCase(); }
+  while (rooms.has(id));
+  return id;
+}
+
+function genToken() {
+  return Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+/* =====================================================================
+   Turn-based (режим «по очереди»)
+   ===================================================================== */
+function isSetterSocket(room, socketId) {
+  if (room.setterRole === 'host') return room.hostSocket === socketId;
+  return room.guestSocket === socketId;
+}
+
+function emitTurnState(room) {
+  const base = {
+    roomId: room.id,
+    mode: 'turn',
+    state: room.state,
+    setterRole: room.setterRole,
+    round: room.round,
+    wordLength: room.wordLength,
+    maxTries: MAX_TRIES,
+    guesses: room.guesses,
+    hasHost: !!room.hostSocket,
+    hasGuest: !!room.guestSocket
+  };
+
+  const roundOver = room.state === 'won' || room.state === 'lost';
+
+  if (room.hostSocket) {
+    const isSetter = room.setterRole === 'host';
+    const payload = { ...base, role: 'host', isSetter };
+    if (isSetter || roundOver) payload.secret = room.secret;
+    io.to(room.hostSocket).emit('state', payload);
+  }
+
+  if (room.guestSocket) {
+    const isSetter = room.setterRole === 'guest';
+    const payload = { ...base, role: 'guest', isSetter };
+    if (isSetter || roundOver) payload.secret = room.secret;
+    io.to(room.guestSocket).emit('state', payload);
+  }
+}
+
+/* =====================================================================
+   Race (режим «Гонка»)
+   ===================================================================== */
+function decideRaceWinner(room) {
+  const { host, guest } = room.players;
+  const hostSolved = host.solvedAt !== null;
+  const guestSolved = guest.solvedAt !== null;
+
+  if (!hostSolved && !guestSolved) return 'draw';
+  if (hostSolved && !guestSolved) return 'host';
+  if (!hostSolved && guestSolved) return 'guest';
+
+  if (host.guesses.length !== guest.guesses.length) {
+    return host.guesses.length < guest.guesses.length ? 'host' : 'guest';
+  }
+  return host.solvedAt < guest.solvedAt ? 'host' : 'guest';
+}
+
+function emitRaceState(room) {
+  const base = {
+    roomId: room.id,
+    mode: 'race',
+    state: room.state,
+    wordLength: room.wordLength,
+    maxTries: room.maxTries,
+    round: room.round,
+    hasHost: !!room.hostSocket,
+    hasGuest: !!room.guestSocket,
+    winner: room.state === 'finished' ? room.winner : null
+  };
+
+  if (room.hostSocket) {
+    const payload = {
+      ...base,
+      role: 'host',
+      guesses: room.players.host.guesses,
+      finished: room.players.host.finished,
+      opponentTries: room.players.guest.guesses.length
+    };
+    if (room.state === 'finished') payload.secret = room.secret;
+    io.to(room.hostSocket).emit('state', payload);
+  }
+
+  if (room.guestSocket) {
+    const payload = {
+      ...base,
+      role: 'guest',
+      guesses: room.players.guest.guesses,
+      finished: room.players.guest.finished,
+      opponentTries: room.players.host.guesses.length
+    };
+    if (room.state === 'finished') payload.secret = room.secret;
+    io.to(room.guestSocket).emit('state', payload);
+  }
+}
+
+function emitState(room) {
+  if (room.mode === 'race') emitRaceState(room);
+  else emitTurnState(room);
+}
+
+/* =====================================================================
+   Socket.IO
+   ===================================================================== */
+io.on('connection', (socket) => {
+
+  /* ---- Создание комнаты (turn-based) ---- */
+  socket.on('create-room', (cb) => {
+    if (typeof cb !== 'function') return;
+    const roomId = genRoomId();
+    const token = genToken();
+    const room = {
+      id: roomId,
+      mode: 'turn',
+      hostSocket: socket.id,
+      hostToken: token,
+      guestSocket: null,
+      guestToken: null,
+      secret: null,
+      wordLength: null,
+      guesses: [],
+      state: 'waiting',
+      setterRole: 'host',
+      round: 1,
+      createdAt: Date.now()
+    };
+    rooms.set(roomId, room);
+    socket.join(roomId);
+    socket.data.roomId = roomId;
+    socket.data.role = 'host';
+    socket.data.token = token;
+    cb({ ok: true, roomId, role: 'host', token });
+    emitState(room);
+  });
+
+  /* ---- Создание комнаты (race) ---- */
+  socket.on('create-race-room', (cb) => {
+    if (typeof cb !== 'function') return;
+    const len = RACE_WORD_LENGTH;
+    const candidates = answersByLength[len] || [];
+    if (candidates.length === 0) {
+      return cb({ error: 'Нет слов нужной длины в словаре' });
+    }
+    const roomId = genRoomId();
+    const token = genToken();
+    const room = {
+      id: roomId,
+      mode: 'race',
+      hostSocket: socket.id,
+      hostToken: token,
+      guestSocket: null,
+      guestToken: null,
+      secret: null,
+      wordLength: len,
+      maxTries: MAX_TRIES,
+      state: 'waiting',
+      round: 1,
+      players: {
+        host: { guesses: [], solvedAt: null, finished: false },
+        guest: { guesses: [], solvedAt: null, finished: false }
+      },
+      winner: null,
+      roundStartedAt: null,
+      createdAt: Date.now()
+    };
+    rooms.set(roomId, room);
+    socket.join(roomId);
+    socket.data.roomId = roomId;
+    socket.data.role = 'host';
+    socket.data.token = token;
+    cb({ ok: true, roomId, role: 'host', token });
+    emitState(room);
+  });
+
+  /* ---- Присоединение ---- */
+  socket.on('join-room', ({ roomId }, cb) => {
+    if (typeof cb !== 'function') return;
+    roomId = String(roomId || '').toUpperCase().trim();
+    const room = rooms.get(roomId);
+    if (!room) return cb({ error: 'Комната не найдена' });
+    if (room.guestSocket) return cb({ error: 'Комната уже заполнена' });
+
+    const token = genToken();
+    room.guestSocket = socket.id;
+    room.guestToken = token;
+
+    if (room.mode === 'turn') {
+      room.state = 'setting';
+    } else {
+      // race остаётся в waiting — хост должен нажать «Начать игру»
+    }
+
+    socket.join(roomId);
+    socket.data.roomId = roomId;
+    socket.data.role = 'guest';
+    socket.data.token = token;
+    cb({ ok: true, roomId, role: 'guest', token });
+    emitState(room);
+  });
+
+  /* ---- Переподключение ---- */
+  socket.on('rejoin', ({ roomId, token }, cb) => {
+    if (typeof cb !== 'function') return;
+    roomId = String(roomId || '').toUpperCase().trim();
+    const room = rooms.get(roomId);
+    if (!room) return cb({ error: 'Комната не найдена' });
+
+    let role = null;
+    if (room.hostToken === token) {
+      role = 'host';
+      room.hostSocket = socket.id;
+    } else if (room.guestToken === token) {
+      role = 'guest';
+      room.guestSocket = socket.id;
+    } else {
+      return cb({ error: 'Неверный токен' });
+    }
+
+    socket.join(roomId);
+    socket.data.roomId = roomId;
+    socket.data.role = role;
+    socket.data.token = token;
+    cb({ ok: true, roomId, role });
+    emitState(room);
+  });
+
+  /* ---- Turn-based: загадать слово ---- */
+  socket.on('set-secret', ({ word }, cb) => {
+    if (typeof cb !== 'function') return;
+    const room = rooms.get(socket.data.roomId);
+    if (!room) return cb({ error: 'Комната не найдена' });
+    if (room.mode !== 'turn') return cb({ error: 'Не та комната' });
+
+    if (!isSetterSocket(room, socket.id)) {
+      return cb({ error: 'Сейчас не ваша очередь загадывать' });
+    }
+    if (room.state !== 'setting') {
+      return cb({ error: 'Слово уже задано' });
+    }
+
+    const validated = validateWord(word);
+    if (!validated) return cb({ error: 'Слово должно быть 3–12 русских букв' });
+    // Слово обязано быть в словаре: иначе угадывающий не сможет его ввести
+    if (!VALID_WORDS.length) return cb({ error: 'Словарь не загружен на сервере' });
+    if (!validSet.has(validated)) return cb({ error: 'Нет такого слова в словаре (нужно слово из 5–6 букв)' });
+
+    room.secret = validated;
+    room.wordLength = validated.length;
+    room.state = 'playing';
+    cb({ ok: true });
+    emitState(room);
+  });
+
+  /* ---- Универсальный обработчик хода ---- */
+  socket.on('guess', ({ word }, cb) => {
+    if (typeof cb !== 'function') return;
+    const room = rooms.get(socket.data.roomId);
+    if (!room) return cb({ error: 'Комната не найдена' });
+
+    if (room.mode === 'race') {
+      handleRaceGuess(room, socket, word, cb);
+    } else {
+      handleTurnGuess(room, socket, word, cb);
+    }
+  });
+
+  function handleTurnGuess(room, socket, word, cb) {
+    if (isSetterSocket(room, socket.id)) {
+      return cb({ error: 'Сейчас угадывает другой игрок' });
+    }
+    if (room.state !== 'playing') {
+      return cb({ error: 'Игра не активна' });
+    }
+
+    const validated = validateWord(word);
+    if (!validated) return cb({ error: 'Некорректное слово' });
+    if (validated.length !== room.wordLength) {
+      return cb({ error: 'Слово должно быть из ' + room.wordLength + ' букв' });
+    }
+    // Как и в «Гонке»: ходом считается только слово из словаря
+    if (!validSet.has(validated)) {
+      return cb({ error: 'Такого слова нет' });
+    }
+    if (room.guesses.some(g => g.guess === validated)) {
+      return cb({ error: 'Это слово уже было' });
+    }
+
+    const result = evaluate(validated, room.secret);
+    room.guesses.push({ guess: validated, result });
+
+    if (validated === room.secret) {
+      room.state = 'won';
+    } else if (room.guesses.length >= MAX_TRIES) {
+      room.state = 'lost';
+    }
+
+    cb({ ok: true });
+    emitState(room);
+  }
+
+  function handleRaceGuess(room, socket, word, cb) {
+    if (room.state !== 'playing') {
+      return cb({ error: 'Игра не активна' });
+    }
+
+    const role = room.hostSocket === socket.id ? 'host' : 'guest';
+    const player = room.players[role];
+
+    if (player.finished) {
+      return cb({ error: 'Вы уже закончили' });
+    }
+
+    const n = normalize(word);
+    if (!/^[а-я]+$/.test(n)) return cb({ error: 'Только русские буквы' });
+    if (n.length !== room.wordLength) {
+      return cb({ error: 'Слово должно быть из ' + room.wordLength + ' букв' });
+    }
+    if (!validSet.has(n)) {
+      return cb({ error: 'Такого слова нет' });
+    }
+    if (player.guesses.some(g => g.guess === n)) {
+      return cb({ error: 'Это слово уже было' });
+    }
+
+    const result = evaluate(n, room.secret);
+    player.guesses.push({ guess: n, result });
+
+    if (n === room.secret) {
+      player.solvedAt = Date.now();
+      player.finished = true;
+    } else if (player.guesses.length >= room.maxTries) {
+      player.finished = true;
+    }
+
+    // Раунд завершается, когда оба закончили
+    if (room.players.host.finished && room.players.guest.finished) {
+      room.state = 'finished';
+      room.winner = decideRaceWinner(room);
+    }
+
+    cb({ ok: true });
+    emitState(room);
+  }
+
+  /* ---- Race: старт раунда ---- */
+  socket.on('start-race', (cb) => {
+    if (typeof cb !== 'function') return;
+    const room = rooms.get(socket.data.roomId);
+    if (!room || room.mode !== 'race') return cb({ error: 'Не та комната' });
+    if (room.hostSocket !== socket.id) return cb({ error: 'Только хост' });
+    if (!room.guestSocket) return cb({ error: 'Нужен второй игрок' });
+    if (room.state === 'playing') return cb({ error: 'Игра уже идёт' });
+
+    const candidates = answersByLength[room.wordLength] || [];
+    if (candidates.length === 0) {
+      return cb({ error: 'Нет слов нужной длины в словаре' });
+    }
+
+    room.secret = candidates[Math.floor(Math.random() * candidates.length)];
+    room.players.host = { guesses: [], solvedAt: null, finished: false };
+    room.players.guest = { guesses: [], solvedAt: null, finished: false };
+    room.state = 'playing';
+    room.winner = null;
+    room.roundStartedAt = Date.now();
+
+    cb({ ok: true });
+    emitState(room);
+  });
+
+  /* ---- Race: следующий раунд ---- */
+  socket.on('next-race-round', (cb) => {
+    if (typeof cb !== 'function') return;
+    const room = rooms.get(socket.data.roomId);
+    if (!room || room.mode !== 'race') return cb({ error: 'Не та комната' });
+    if (room.state !== 'finished') return cb({ error: 'Раунд ещё не закончен' });
+    if (!room.hostSocket || !room.guestSocket) {
+      return cb({ error: 'Оба игрока должны быть на месте' });
+    }
+
+    const candidates = answersByLength[room.wordLength] || [];
+    if (candidates.length === 0) {
+      return cb({ error: 'Нет слов нужной длины в словаре' });
+    }
+
+    room.secret = candidates[Math.floor(Math.random() * candidates.length)];
+    room.players.host = { guesses: [], solvedAt: null, finished: false };
+    room.players.guest = { guesses: [], solvedAt: null, finished: false };
+    room.state = 'playing';
+    room.winner = null;
+    room.round++;
+    room.roundStartedAt = Date.now();
+
+    cb({ ok: true });
+    emitState(room);
+  });
+
+  /* ---- Turn-based: следующий раунд ---- */
+  socket.on('next-round', (cb) => {
+    if (typeof cb !== 'function') return;
+    const room = rooms.get(socket.data.roomId);
+    if (!room) return cb({ error: 'Комната не найдена' });
+    if (room.mode !== 'turn') return cb({ error: 'Не та комната' });
+    if (room.state !== 'won' && room.state !== 'lost') {
+      return cb({ error: 'Раунд ещё не закончен' });
+    }
+    if (!room.hostSocket || !room.guestSocket) {
+      return cb({ error: 'Оба игрока должны быть на месте' });
+    }
+
+    room.setterRole = room.setterRole === 'host' ? 'guest' : 'host';
+    room.secret = null;
+    room.wordLength = null;
+    room.guesses = [];
+    room.state = 'setting';
+    room.round++;
+
+    cb({ ok: true });
+    emitState(room);
+  });
+
+  /* ---- Выход ---- */
+  socket.on('leave-room', () => {
+    const room = rooms.get(socket.data.roomId);
+    if (!room) return;
+    if (room.hostSocket === socket.id) room.hostSocket = null;
+    else if (room.guestSocket === socket.id) room.guestSocket = null;
+
+    const other = room.hostSocket || room.guestSocket;
+    if (other) io.to(other).emit('opponent-left');
+    socket.leave(room.id);
+    socket.data.roomId = null;
+    socket.data.role = null;
+    socket.data.token = null;
+  });
+
+  socket.on('disconnect', () => {
+    const room = rooms.get(socket.data.roomId);
+    if (!room) return;
+    const other = room.hostSocket === socket.id ? room.guestSocket : room.hostSocket;
+    if (other) io.to(other).emit('opponent-disconnected');
+  });
+});
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, room] of rooms.entries()) {
+    const bothGone = !room.hostSocket && !room.guestSocket;
+    if (bothGone && now - room.createdAt > 10 * 60 * 1000) {
+      rooms.delete(id);
+    } else if (now - room.createdAt > ROOM_TTL_MS) {
+      rooms.delete(id);
+    }
+  }
+}, 60 * 1000);
+
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    rooms: rooms.size,
+    connections: io.engine.clientsCount,
+    dictionary: { valid: VALID_WORDS.length, answers: ANSWER_WORDS.length }
+  });
+});
+
+const port = process.env.PORT || 3000;
+httpServer.listen(port, '0.0.0.0', () => {
+  console.log('Server on port ' + port);
+});

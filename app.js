@@ -1,0 +1,1106 @@
+(function () {
+  "use strict";
+
+  const { SERVER_URL, LETTERS, KB_LAYOUT, STATE_RANK, SOLO_WORD_LENGTH } = window.WORDLE_CONFIG;
+
+  const socket = io(SERVER_URL, {
+    transports: ["polling", "websocket"],
+    reconnection: true,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 5000
+  });
+
+  /* =====================================================================
+     DOM
+     ===================================================================== */
+  const appEl                = document.getElementById("app");
+  const localBtn             = document.getElementById("localBtn");
+  const networkBtn           = document.getElementById("networkBtn");
+  const soloBtn              = document.getElementById("soloBtn");
+  const hotseatBtn           = document.getElementById("hotseatBtn");
+  const localMenuError       = document.getElementById("localMenuError");
+  const localBackBtn         = document.getElementById("localBackBtn");
+  const createBtn            = document.getElementById("createBtn");
+  const createRaceBtn        = document.getElementById("createRaceBtn");
+  const joinBtn              = document.getElementById("joinBtn");
+  const joinCodeInput        = document.getElementById("joinCodeInput");
+  const menuError            = document.getElementById("menuError");
+  const networkBackBtn       = document.getElementById("networkBackBtn");
+  const roomCodeDisplay      = document.getElementById("roomCodeDisplay");
+  const lobbyStatus          = document.getElementById("lobbyStatus");
+  const lobbyHeading         = document.getElementById("lobbyHeading");
+  const lobbySubheading      = document.getElementById("lobbySubheading");
+  const cancelLobbyBtn       = document.getElementById("cancelLobbyBtn");
+  const startRaceBtn         = document.getElementById("startRaceBtn");
+  const secretInput          = document.getElementById("secretInput");
+  const setSecretBtn         = document.getElementById("setSecretBtn");
+  const setupError           = document.getElementById("setupError");
+  const setupHeading         = document.getElementById("setupHeading");
+  const setupBody            = document.getElementById("setupBody");
+  const waitHeading          = document.getElementById("waitHeading");
+  const passHeading          = document.getElementById("passHeading");
+  const passBody             = document.getElementById("passBody");
+  const passDoneBtn          = document.getElementById("passDoneBtn");
+  const boardEl              = document.getElementById("board");
+  const keyboardEl           = document.getElementById("keyboard");
+  const messageEl            = document.getElementById("message");
+  const nextRoundBtn         = document.getElementById("nextRoundBtn");
+  const secretReminderEl     = document.getElementById("secretReminder");
+  const disconnectedBannerEl = document.getElementById("disconnectedBanner");
+  const roundBadgeEl         = document.getElementById("roundBadge");
+  const exitBtn              = document.getElementById("exitBtn");
+
+  /* =====================================================================
+     Состояние
+     ===================================================================== */
+  const state = {
+    mode: "menu",              // 'menu' | 'local' | 'network'
+    menu: "landing",           // 'landing' | 'menu-local' | 'menu-network' — какой экран меню открыт
+    gameMode: null,            // 'turn' | 'race' | 'solo'
+    roomId: null,
+    role: null,
+    isSetter: false,
+    token: null,
+    serverState: "landing",
+    round: 1,
+    wordLength: 0,
+    maxTries: 6,
+    guesses: [],
+    secret: null,
+    hasHost: false,
+    hasGuest: false,
+    current: "",
+    busy: false,
+    disconnectedOpponent: false,
+    keyEls: {},
+    animatedGuessCount: 0,
+    // race-специфика
+    winner: null,
+    myFinished: false,
+    opponentTries: 0
+  };
+
+  // «Друг с другом» на одном устройстве: игроки загадывают по очереди
+  const hotseat = {
+    phase: "setting",
+    setter: "p1",
+    round: 1,
+    secret: null,
+    wordLength: 0,
+    guesses: [],
+    maxTries: 6
+  };
+
+  // «Против бота»: компьютер загадывает слово из словаря, игрок угадывает
+  const solo = {
+    phase: "playing",
+    round: 1,
+    secret: null,
+    wordLength: 0,
+    guesses: [],
+    maxTries: 6
+  };
+
+  /* =====================================================================
+     Словарь (локальные режимы)
+     ===================================================================== */
+  const DICTIONARY = window.WORDLE_WORDS || [];
+
+  function isKnownWord(n) {
+    return DICTIONARY.indexOf(n) !== -1;
+  }
+
+  function randomWord(len) {
+    const list = DICTIONARY.filter(w => w.length === len);
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  /* =====================================================================
+     Утилиты
+     ===================================================================== */
+  function normalize(s) {
+    return String(s || "").toLowerCase().replace(/ё/g, "е").trim();
+  }
+
+  function plural(n, forms) {
+    const mod10 = n % 10, mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) return forms[0];
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return forms[1];
+    return forms[2];
+  }
+
+  function evaluate(guess, answer) {
+    const n = answer.length;
+    const result = new Array(n).fill("absent");
+    const counts = {};
+    for (let i = 0; i < n; i++) counts[answer[i]] = (counts[answer[i]] || 0) + 1;
+    for (let i = 0; i < n; i++) {
+      if (guess[i] === answer[i]) { result[i] = "correct"; counts[guess[i]]--; }
+    }
+    for (let i = 0; i < n; i++) {
+      if (result[i] === "correct") continue;
+      const ch = guess[i];
+      if (counts[ch] > 0) { result[i] = "present"; counts[ch]--; }
+    }
+    return result;
+  }
+
+  function saveSession() {
+    if (state.mode !== "network") return;
+    if (!state.roomId || !state.token) return;
+    sessionStorage.setItem("wordle-room", state.roomId);
+    sessionStorage.setItem("wordle-token", state.token);
+  }
+
+  function clearSession() {
+    sessionStorage.removeItem("wordle-room");
+    sessionStorage.removeItem("wordle-token");
+  }
+
+  /* =====================================================================
+     Экраны
+     ===================================================================== */
+  const SCREEN_FADE_OUT_MS = 150;   // совпадает с длительностью анимации screen-out в styles.css
+
+  let screenTarget = "landing";     // экран, который показан или вот-вот появится
+  let screenTimer = null;
+
+  function computeScreen() {
+    if (state.mode === "menu") return state.menu;
+
+    if (state.mode === "local") {
+      switch (state.serverState) {
+        case "setting": return "setup";
+        case "pass":    return "local-pass";
+        case "playing":
+        case "won":
+        case "lost":    return "game";
+      }
+      return "menu-local";
+    }
+
+    if (state.gameMode === "race") {
+      switch (state.serverState) {
+        case "waiting":  return "lobby";
+        case "playing":
+        case "finished": return "game";
+      }
+    } else {
+      switch (state.serverState) {
+        case "waiting": return "lobby";
+        case "setting": return state.isSetter ? "setup" : "waiting-setup";
+        case "playing":
+        case "won":
+        case "lost":    return "game";
+      }
+    }
+    return "menu-network";
+  }
+
+  function setScreen(target) {
+    if (target === screenTarget) return;
+
+    const from = appEl.dataset.screen;
+    const fromEl = appEl.querySelector(".s-" + from);
+
+    clearTimeout(screenTimer);
+    screenTimer = null;
+    screenTarget = target;
+    if (fromEl) fromEl.classList.remove("is-leaving");
+
+    // Возврат назад, пока экран ещё гаснет, — просто оставляем его
+    if (target === from || !fromEl) {
+      appEl.dataset.screen = target;
+      return;
+    }
+
+    // Текущий экран плавно гаснет, и только потом сменяется data-screen —
+    // новый экран появляется уже с анимацией появления (см. styles.css)
+    fromEl.classList.add("is-leaving");
+    screenTimer = setTimeout(() => {
+      appEl.dataset.screen = target;
+      fromEl.classList.remove("is-leaving");
+      screenTimer = null;
+    }, SCREEN_FADE_OUT_MS);
+  }
+
+  function updateScreen() {
+    setScreen(computeScreen());
+    exitBtn.hidden = state.mode !== "local";
+  }
+
+  /* =====================================================================
+     Доска
+     ===================================================================== */
+  function computeTileSize() {
+    if (!state.wordLength) return 60;
+    const GAP = 8;
+    const availW = Math.min(500, window.innerWidth - 32);
+    const availH = Math.max(window.innerHeight - 420, 180);
+    const byWidth = Math.floor((availW - (state.wordLength - 1) * GAP) / state.wordLength);
+    const byHeight = Math.floor((availH - (state.maxTries - 1) * GAP) / state.maxTries);
+    return Math.max(Math.min(byWidth, byHeight, 76), 22);
+  }
+
+  function canType() {
+    if (state.serverState !== "playing") return false;
+    if (state.busy) return false;
+    if (state.mode === "network" && state.gameMode === "race") {
+      return !state.myFinished;
+    }
+    return !state.isSetter;
+  }
+
+  function renderBoard() {
+    if (!state.wordLength) { boardEl.innerHTML = ""; return; }
+    boardEl.style.setProperty("--tile", computeTileSize() + "px");
+
+    boardEl.innerHTML = "";
+    const n = state.wordLength;
+    const editableRow = canType() ? state.guesses.length : -1;
+
+    for (let r = 0; r < state.maxTries; r++) {
+      const rowEl = document.createElement("div");
+      rowEl.className = "row";
+      rowEl.style.gridTemplateColumns = `repeat(${n}, var(--tile))`;
+      const g = state.guesses[r];
+      for (let c = 0; c < n; c++) {
+        const tile = document.createElement("div");
+        tile.className = "tile";
+        if (g) {
+          tile.textContent = g.guess[c];
+          tile.classList.add(g.result[c]);
+        } else if (r === editableRow) {
+          const ch = state.current[c] || "";
+          tile.textContent = ch;
+          if (ch) tile.classList.add("filled");
+        }
+        rowEl.appendChild(tile);
+      }
+      boardEl.appendChild(rowEl);
+    }
+  }
+
+  function animateLastRow() {
+    const r = state.guesses.length - 1;
+    const rowEl = boardEl.children[r];
+    if (!rowEl) return;
+    const last = state.guesses[r];
+    if (!last) return;
+    for (let c = 0; c < state.wordLength; c++) {
+      (function (i) {
+        const tile = rowEl.children[i];
+        if (!tile) return;
+        tile.classList.remove("correct", "present", "absent");
+        tile.classList.remove("flip");
+        tile.classList.add("flip");
+        setTimeout(() => tile.classList.add(last.result[i]), 160);
+      })(c);
+    }
+  }
+
+  function updateKeysFromHistory() {
+    state.guesses.forEach(g => {
+      for (let i = 0; i < g.guess.length; i++) updateKey(g.guess[i], g.result[i]);
+    });
+  }
+
+  /* =====================================================================
+     Клавиатура
+     ===================================================================== */
+  function buildKeyboard() {
+    if (keyboardEl.dataset.built === "1") return;
+    keyboardEl.dataset.built = "1";
+    KB_LAYOUT.forEach(rowKeys => {
+      const rowEl = document.createElement("div");
+      rowEl.className = "kb-row";
+      rowKeys.forEach(k => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "key";
+        if (k === "enter") {
+          btn.classList.add("wide");
+          btn.textContent = "Ввод";
+          btn.dataset.key = "enter";
+        } else if (k === "back") {
+          btn.classList.add("wide");
+          btn.textContent = "⌫";
+          btn.dataset.key = "back";
+        } else {
+          btn.textContent = k;
+          btn.dataset.key = k;
+          state.keyEls[k] = btn;
+        }
+        btn.addEventListener("click", () => handleKey(k));
+        rowEl.appendChild(btn);
+      });
+      keyboardEl.appendChild(rowEl);
+    });
+  }
+
+  function refreshKeyboardDisabled() {
+    const enabled = canType();
+    keyboardEl.querySelectorAll(".key").forEach(btn => { btn.disabled = !enabled; });
+  }
+
+  function resetKeyboard() {
+    keyboardEl.querySelectorAll(".key").forEach(btn => {
+      btn.classList.remove("absent", "present", "correct");
+      delete btn.dataset.state;
+    });
+  }
+
+  function updateKey(letter, res) {
+    const el = state.keyEls[letter];
+    if (!el) return;
+    const prev = el.dataset.state;
+    if (prev && STATE_RANK[prev] >= STATE_RANK[res]) return;
+    el.dataset.state = res;
+    el.classList.remove("absent", "present", "correct");
+    el.classList.add(res);
+  }
+
+  /* =====================================================================
+     Ввод
+     ===================================================================== */
+  function handleKey(k) {
+    if (!canType()) return;
+
+    if (k === "enter") {
+      submitGuess();
+    } else if (k === "back") {
+      if (state.current.length > 0) {
+        state.current = state.current.slice(0, -1);
+        renderBoard();
+      }
+    } else {
+      if (state.current.length < state.wordLength) {
+        state.current += k;
+        renderBoard();
+      }
+    }
+  }
+
+  function submitGuess() {
+    if (state.current.length < state.wordLength) {
+      flash("Слишком короткое слово", "warn");
+      return;
+    }
+
+    if (state.mode === "local") {
+      if (state.gameMode === "solo") soloGuess(state.current);
+      else hotseatGuess(state.current);
+      return;
+    }
+
+    state.busy = true;
+    refreshKeyboardDisabled();
+    socket.emit("guess", { word: state.current }, res => {
+      state.busy = false;
+      refreshKeyboardDisabled();
+      if (res && res.error) flash(res.error, "warn");
+      else { state.current = ""; renderBoard(); }
+    });
+  }
+
+  /* =====================================================================
+     Режим «Друг с другом» на одном устройстве
+     ===================================================================== */
+  function startHotseat() {
+    state.mode = "local";
+    state.gameMode = "turn";
+    state.role = null;
+    state.roomId = null;
+    state.token = null;
+    state.disconnectedOpponent = false;
+    state.animatedGuessCount = 0;
+    state.current = "";
+    resetKeyboard();
+
+    hotseat.phase = "setting";
+    hotseat.setter = "p1";
+    hotseat.round = 1;
+    hotseat.secret = null;
+    hotseat.wordLength = 0;
+    hotseat.guesses = [];
+    hotseat.maxTries = 6;
+
+    hotseatApply();
+  }
+
+  function hotseatApply() {
+    applyServerState({
+      state: hotseat.phase,
+      mode: "turn",
+      round: hotseat.round,
+      wordLength: hotseat.wordLength,
+      maxTries: hotseat.maxTries,
+      guesses: hotseat.guesses,
+      isSetter: hotseat.phase === "setting" || hotseat.phase === "pass",
+      secret: hotseat.secret,
+      hasHost: true,
+      hasGuest: true
+    });
+  }
+
+  function hotseatSetSecret(word) {
+    const n = normalize(word).replace(/\s+/g, "");
+    if (n.length < 5 || n.length > 6) { setupError.textContent = "Слово должно быть из 5–6 букв"; return; }
+    if (!/^[а-я]+$/.test(n)) { setupError.textContent = "Только русские буквы"; return; }
+    if (!isKnownWord(n)) { setupError.textContent = "Нет такого слова в словаре"; return; }
+    setupError.textContent = "";
+    hotseat.secret = n;
+    hotseat.wordLength = n.length;
+    hotseat.guesses = [];
+    hotseat.phase = "pass";
+    secretInput.value = "";
+    state.current = "";
+    hotseatApply();
+  }
+
+  function hotseatPassDone() {
+    if (hotseat.phase !== "pass") return;
+    hotseat.phase = "playing";
+    hotseatApply();
+  }
+
+  function hotseatGuess(word) {
+    const n = normalize(word);
+    if (n.length !== hotseat.wordLength) { flash("Слово должно быть из " + hotseat.wordLength + " букв", "warn"); return; }
+    if (!/^[а-я]+$/.test(n)) { flash("Только русские буквы", "warn"); return; }
+    if (!isKnownWord(n)) { flash("Такого слова нет", "warn"); return; }
+    if (hotseat.guesses.some(g => g.guess === n)) { flash("Это слово уже было", "warn"); return; }
+
+    const result = evaluate(n, hotseat.secret);
+    hotseat.guesses.push({ guess: n, result });
+    state.current = "";
+
+    if (n === hotseat.secret) hotseat.phase = "won";
+    else if (hotseat.guesses.length >= hotseat.maxTries) hotseat.phase = "lost";
+
+    hotseatApply();
+  }
+
+  function hotseatNextRound() {
+    hotseat.setter = hotseat.setter === "p1" ? "p2" : "p1";
+    hotseat.round++;
+    hotseat.secret = null;
+    hotseat.wordLength = 0;
+    hotseat.guesses = [];
+    hotseat.phase = "setting";
+    state.current = "";
+    resetKeyboard();
+    hotseatApply();
+  }
+
+  /* =====================================================================
+     Режим «Против бота»
+     ===================================================================== */
+  function startSolo() {
+    state.mode = "local";
+    state.gameMode = "solo";
+    state.role = null;
+    state.roomId = null;
+    state.token = null;
+    state.disconnectedOpponent = false;
+    state.animatedGuessCount = 0;
+    state.current = "";
+    resetKeyboard();
+
+    solo.round = 1;
+    solo.maxTries = 6;
+    soloNewWord();
+    soloApply();
+  }
+
+  // Новое слово из словаря — без таймера, игрок думает сколько угодно
+  function soloNewWord() {
+    solo.wordLength = SOLO_WORD_LENGTH;
+    solo.secret = randomWord(SOLO_WORD_LENGTH);
+    solo.guesses = [];
+    solo.phase = "playing";
+  }
+
+  function soloApply() {
+    applyServerState({
+      state: solo.phase,
+      mode: "solo",
+      round: solo.round,
+      wordLength: solo.wordLength,
+      maxTries: solo.maxTries,
+      guesses: solo.guesses,
+      isSetter: false,
+      secret: solo.secret,
+      hasHost: true,
+      hasGuest: true
+    });
+  }
+
+  function soloGuess(word) {
+    const n = normalize(word);
+    if (!isKnownWord(n)) { flash("Такого слова нет", "warn"); return; }
+    if (solo.guesses.some(g => g.guess === n)) { flash("Это слово уже было", "warn"); return; }
+
+    const result = evaluate(n, solo.secret);
+    solo.guesses.push({ guess: n, result });
+    state.current = "";
+
+    if (n === solo.secret) solo.phase = "won";
+    else if (solo.guesses.length >= solo.maxTries) solo.phase = "lost";
+
+    soloApply();
+  }
+
+  function soloNextWord() {
+    solo.round++;
+    state.current = "";
+    soloNewWord();
+    soloApply();
+  }
+
+  /* =====================================================================
+     Сообщения
+     ===================================================================== */
+  let flashTimer = null;
+  function flash(text, cls) {
+    messageEl.textContent = text;
+    messageEl.className = cls || "";
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => {
+      if (["playing", "won", "lost", "finished"].includes(state.serverState)) {
+        renderGameMessage();
+      }
+    }, 1600);
+  }
+
+  /* =====================================================================
+     Применение состояния
+     ===================================================================== */
+  function applyServerState(s) {
+    const prevState = state.serverState;
+    const prevRound = state.round;
+
+    state.serverState = s.state;
+    state.round       = s.round || 1;
+    state.wordLength  = s.wordLength || 0;
+    state.maxTries    = s.maxTries || 6;
+    state.guesses     = s.guesses || [];
+    state.hasHost     = s.hasHost;
+    state.hasGuest    = s.hasGuest;
+    if (s.role) state.role = s.role;
+    state.isSetter    = !!s.isSetter;
+    state.secret      = ("secret" in s) ? s.secret : null;
+
+    // 'turn' | 'race' | 'solo'
+    if (s.mode) state.gameMode = s.mode;
+    state.winner       = s.winner || null;
+    state.myFinished   = !!s.finished;
+    state.opponentTries = s.opponentTries || 0;
+
+    updateScreen();
+
+    /* ---- Лобби ---- */
+    if (state.serverState === "waiting") {
+      roomCodeDisplay.textContent = state.roomId || "----";
+      if (state.gameMode === "race") {
+        lobbyHeading.textContent = "Комната создана";
+        lobbySubheading.textContent = "Отправьте другу код:";
+        lobbyStatus.textContent = state.hasGuest
+          ? "Второй игрок подключился. Нажмите «Начать игру»."
+          : "Ожидание второго игрока…";
+        startRaceBtn.hidden = !(state.role === "host" && state.hasGuest);
+      } else {
+        lobbyStatus.textContent = "Ожидание второго игрока…";
+        startRaceBtn.hidden = true;
+      }
+    } else {
+      startRaceBtn.hidden = true;
+    }
+
+    /* ---- Turn-based setup ---- */
+    if (state.gameMode === "turn" && state.serverState === "setting") {
+      if (state.mode === "local") {
+        const setterNum = hotseat.setter === "p1" ? 1 : 2;
+        const guesserNum = setterNum === 1 ? 2 : 1;
+        setupHeading.textContent = `Раунд ${state.round}. Игрок ${setterNum} загадывает слово`;
+        setupBody.textContent = `Игрок ${guesserNum}, отвернитесь. Слово будет скрыто.`;
+        setupError.textContent = "";
+      } else if (state.isSetter) {
+        setupHeading.textContent = `Раунд ${state.round}. Загадайте слово`;
+        setupBody.textContent = "Соперник будет его угадывать. Слово скрыто — он его не увидит.";
+        setupError.textContent = "";
+      } else {
+        waitHeading.textContent = `Раунд ${state.round}. Соперник загадывает слово`;
+      }
+    }
+
+    /* ---- Local pass ---- */
+    if (state.serverState === "pass" && state.mode === "local") {
+      const guesserNum = hotseat.setter === "p1" ? 2 : 1;
+      passHeading.textContent = `Передайте устройство Игроку ${guesserNum}`;
+      passBody.textContent = `Игрок ${guesserNum} будет угадывать слово.`;
+    }
+
+    /* ---- Игровые состояния ---- */
+    if (["playing", "won", "lost", "finished"].includes(state.serverState)) {
+      buildKeyboard();
+      renderBoard();
+      renderRoundBadge();
+      renderSecretReminder();
+      renderGameMessage();
+      refreshKeyboardDisabled();
+
+      if (state.guesses.length > state.animatedGuessCount) {
+        state.animatedGuessCount = state.guesses.length;
+        animateLastRow();
+      }
+      if (prevRound !== state.round) {
+        state.animatedGuessCount = state.guesses.length;
+        resetKeyboard();
+      }
+      updateKeysFromHistory();
+    }
+
+    /* ---- Кнопка «Следующий раунд» ---- */
+    const roundOver = state.serverState === "won" || state.serverState === "lost";
+    let showNext = false;
+    if (state.gameMode === "race") {
+      // В гонке — оба могут нажать (кто первый)
+      showNext = state.serverState === "finished" && state.hasHost && state.hasGuest;
+    } else if (state.gameMode === "solo") {
+      showNext = roundOver;
+    } else {
+      // В turn-based — только угадывавший (теперь он загадывает)
+      showNext = roundOver && !state.isSetter && state.hasHost && state.hasGuest;
+    }
+    nextRoundBtn.hidden = !showNext;
+    if (showNext) nextRoundBtn.disabled = false;
+
+    // Кнопка разная по смыслу
+    nextRoundBtn.textContent =
+      state.gameMode === "race" ? "Следующий раунд" :
+      state.gameMode === "solo" ? "Следующее слово" :
+                                  "Следующий раунд — загадать слово";
+
+    saveSession();
+  }
+
+  /* =====================================================================
+     Рендеры
+     ===================================================================== */
+  function renderRoundBadge() {
+    if (!state.round) { roundBadgeEl.hidden = true; return; }
+    roundBadgeEl.hidden = false;
+
+    if (state.gameMode === "race") {
+      let extra = "";
+      if (state.serverState === "playing") {
+        extra = state.myFinished
+          ? " — вы закончили"
+          : ` — соперник: ${state.opponentTries} ${plural(state.opponentTries, ["попытка", "попытки", "попыток"])}`;
+      } else if (state.serverState === "finished") {
+        extra = " — раунд окончен";
+      }
+      roundBadgeEl.textContent = `Раунд ${state.round}${extra}`;
+      return;
+    }
+
+    if (state.gameMode === "solo") {
+      roundBadgeEl.textContent = `Слово ${state.round}`;
+      return;
+    }
+
+    let roleText = "";
+    if (state.mode === "local") {
+      const setterNum = hotseat.setter === "p1" ? 1 : 2;
+      const guesserNum = setterNum === 1 ? 2 : 1;
+      if (state.serverState === "playing") roleText = `Игрок ${guesserNum} угадывает`;
+      else if (state.serverState === "won" || state.serverState === "lost") roleText = `Игрок ${guesserNum} угадывал`;
+    } else {
+      if (state.serverState === "setting") roleText = state.isSetter ? "вы загадываете" : "соперник загадывает";
+      else if (state.serverState === "playing") roleText = state.isSetter ? "вы загадали слово" : "вы угадываете";
+      else if (state.serverState === "won" || state.serverState === "lost") roleText = state.isSetter ? "ваше слово угадывали" : "вы угадывали";
+    }
+    roundBadgeEl.textContent = `Раунд ${state.round}` + (roleText ? " — " + roleText : "");
+  }
+
+  function renderSecretReminder() {
+    let show;
+    if (state.gameMode === "race") {
+      show = !!state.secret && state.serverState === "finished";
+    } else {
+      show = !!state.secret && (state.isSetter
+        || state.serverState === "won" || state.serverState === "lost");
+    }
+    if (show) {
+      secretReminderEl.hidden = false;
+      secretReminderEl.innerHTML = `Загаданное слово: <b>${state.secret.toUpperCase()}</b>`;
+    } else {
+      secretReminderEl.hidden = true;
+    }
+  }
+
+  function renderGameMessage() {
+    /* ---- Race ---- */
+    if (state.gameMode === "race") {
+      if (state.serverState === "playing") {
+        if (state.myFinished) {
+          messageEl.textContent = "Вы закончили. Ждём соперника…";
+          messageEl.className = "hint";
+        } else {
+          const left = state.maxTries - state.guesses.length;
+          messageEl.textContent = `Ваш ход. Осталось попыток: ${left}`;
+          messageEl.className = "hint";
+        }
+        return;
+      }
+      if (state.serverState === "finished") {
+        const w = state.winner;
+        const myTries = state.guesses.length;
+        const oppTries = state.opponentTries;
+        if (w === "draw") {
+          messageEl.textContent = "Ничья — никто не угадал слово";
+          messageEl.className = "lose";
+        } else if (w === state.role) {
+          messageEl.textContent = `Вы победили! ${myTries} ${plural(myTries, ["попытка", "попытки", "попыток"])} против ${oppTries}`;
+          messageEl.className = "win";
+        } else {
+          messageEl.textContent = `Соперник победил: ${oppTries} ${plural(oppTries, ["попытка", "попытки", "попыток"])} против ${myTries}`;
+          messageEl.className = "lose";
+        }
+        return;
+      }
+    }
+
+    /* ---- Против бота ---- */
+    if (state.gameMode === "solo") {
+      if (state.serverState === "playing") {
+        messageEl.textContent = `Осталось попыток: ${state.maxTries - state.guesses.length}`;
+        messageEl.className = "hint";
+      } else if (state.serverState === "won") {
+        const tries = state.guesses.length;
+        messageEl.textContent = `Угадано за ${tries} ${plural(tries, ["попытку", "попытки", "попыток"])}`;
+        messageEl.className = "win";
+      } else {
+        messageEl.textContent = `Попытки кончились. Слово: ${state.secret.toUpperCase()}`;
+        messageEl.className = "lose";
+      }
+      return;
+    }
+
+    /* ---- Turn-based / local ---- */
+    if (state.serverState === "playing") {
+      if (state.mode === "local" || !state.isSetter) {
+        const left = state.maxTries - state.guesses.length;
+        messageEl.textContent = (state.mode === "local" ? "" : "Ваш ход. ") + `Осталось попыток: ${left}`;
+        messageEl.className = "hint";
+      } else {
+        messageEl.textContent = "Соперник угадывает ваше слово…";
+        messageEl.className = "hint";
+      }
+      return;
+    }
+
+    if (state.serverState === "won") {
+      const tries = state.guesses.length;
+      if (state.mode === "local") {
+        const setterNum = hotseat.setter === "p1" ? 1 : 2;
+        const guesserNum = setterNum === 1 ? 2 : 1;
+        messageEl.textContent = `Игрок ${guesserNum} угадал за ${tries} ${plural(tries, ["попытку", "попытки", "попыток"])}`;
+      } else if (!state.isSetter) {
+        messageEl.textContent = `Угадано за ${tries} ${plural(tries, ["попытку", "попытки", "попыток"])}`;
+      } else {
+        messageEl.textContent = "Соперник угадал ваше слово";
+      }
+      messageEl.className = "win";
+      return;
+    }
+
+    if (state.serverState === "lost") {
+      const secretText = state.secret ? state.secret.toUpperCase() : "?";
+      if (state.mode === "local") {
+        const setterNum = hotseat.setter === "p1" ? 1 : 2;
+        const guesserNum = setterNum === 1 ? 2 : 1;
+        messageEl.textContent = `Игрок ${guesserNum} не угадал. Слово: ${secretText}`;
+      } else if (state.isSetter) {
+        messageEl.textContent = "Соперник не угадал ваше слово";
+      } else {
+        messageEl.textContent = `Попытки кончились. Слово: ${secretText}`;
+      }
+      messageEl.className = "lose";
+    }
+  }
+
+  function renderDisconnectedBanner() {
+    if (state.disconnectedOpponent) {
+      disconnectedBannerEl.hidden = false;
+      disconnectedBannerEl.textContent = "Соперник отключился — ждём возвращения…";
+    } else {
+      disconnectedBannerEl.hidden = true;
+    }
+  }
+
+  /* =====================================================================
+     Меню и выход
+     ===================================================================== */
+  function openMenu(name) {
+    state.menu = name;
+    updateScreen();
+  }
+
+  // Сброс игры и возврат в меню (name — какой экран меню показать)
+  function leaveToMenu(name) {
+    state.mode = "menu";
+    state.menu = name;
+    state.gameMode = null;
+    state.serverState = "landing";
+    state.roomId = null;
+    state.role = null;
+    state.isSetter = false;
+    state.token = null;
+    state.round = 1;
+    state.wordLength = 0;
+    state.secret = null;
+    state.guesses = [];
+    state.current = "";
+    state.hasHost = false;
+    state.hasGuest = false;
+    state.disconnectedOpponent = false;
+    state.animatedGuessCount = 0;
+    state.busy = false;
+    state.winner = null;
+    state.myFinished = false;
+    state.opponentTries = 0;
+
+    hotseat.phase = "setting";
+    hotseat.setter = "p1";
+    hotseat.round = 1;
+    hotseat.secret = null;
+    hotseat.wordLength = 0;
+    hotseat.guesses = [];
+
+    startRaceBtn.hidden = true;
+    nextRoundBtn.hidden = true;
+    updateScreen();
+  }
+
+  /* =====================================================================
+     Действия
+     ===================================================================== */
+  localBtn.addEventListener("click", () => openMenu("menu-local"));
+  networkBtn.addEventListener("click", () => openMenu("menu-network"));
+  localBackBtn.addEventListener("click", () => openMenu("landing"));
+  networkBackBtn.addEventListener("click", () => openMenu("landing"));
+
+  soloBtn.addEventListener("click", startSolo);
+  hotseatBtn.addEventListener("click", startHotseat);
+
+  // Без соединения emit просто зависнет в очереди — лучше сразу показать ошибку
+  function serverReachable() {
+    if (socket.connected) return true;
+    menuError.textContent = "Нет соединения с сервером";
+    return false;
+  }
+
+  createBtn.addEventListener("click", () => {
+    menuError.textContent = "";
+    if (!serverReachable()) return;
+    createBtn.disabled = true;
+    socket.emit("create-room", res => {
+      createBtn.disabled = false;
+      if (!res || res.error) { menuError.textContent = (res && res.error) || "Ошибка"; return; }
+      state.mode = "network";
+      state.roomId = res.roomId;
+      state.role = res.role;
+      state.token = res.token;
+      saveSession();
+    });
+  });
+
+  createRaceBtn.addEventListener("click", () => {
+    menuError.textContent = "";
+    if (!serverReachable()) return;
+    createRaceBtn.disabled = true;
+    socket.emit("create-race-room", res => {
+      createRaceBtn.disabled = false;
+      if (!res || res.error) { menuError.textContent = (res && res.error) || "Ошибка"; return; }
+      state.mode = "network";
+      state.gameMode = "race";
+      state.roomId = res.roomId;
+      state.role = res.role;
+      state.token = res.token;
+      saveSession();
+    });
+  });
+
+  joinBtn.addEventListener("click", () => {
+    const code = joinCodeInput.value.toUpperCase().trim();
+    if (code.length !== 4) { menuError.textContent = "Введите 4-символьный код комнаты"; return; }
+    menuError.textContent = "";
+    if (!serverReachable()) return;
+    joinBtn.disabled = true;
+    socket.emit("join-room", { roomId: code }, res => {
+      joinBtn.disabled = false;
+      if (!res || res.error) { menuError.textContent = (res && res.error) || "Ошибка"; return; }
+      state.mode = "network";
+      state.roomId = res.roomId;
+      state.role = res.role;
+      state.token = res.token;
+      saveSession();
+    });
+  });
+
+  joinCodeInput.addEventListener("keydown", e => { if (e.key === "Enter") joinBtn.click(); });
+
+  cancelLobbyBtn.addEventListener("click", () => {
+    socket.emit("leave-room");
+    clearSession();
+    leaveToMenu("menu-network");
+  });
+
+  startRaceBtn.addEventListener("click", () => {
+    startRaceBtn.disabled = true;
+    socket.emit("start-race", res => {
+      startRaceBtn.disabled = false;
+      if (res && res.error) flash(res.error, "warn");
+    });
+  });
+
+  setSecretBtn.addEventListener("click", () => {
+    const raw = normalize(secretInput.value).replace(/\s+/g, "");
+    if (raw.length < 5 || raw.length > 6) { setupError.textContent = "Слово должно быть из 5–6 букв"; return; }
+    if (!/^[а-я]+$/.test(raw)) { setupError.textContent = "Только русские буквы"; return; }
+
+    if (state.mode === "local") { hotseatSetSecret(raw); return; }
+
+    setupError.textContent = "";
+    setSecretBtn.disabled = true;
+    socket.emit("set-secret", { word: raw }, res => {
+      setSecretBtn.disabled = false;
+      if (res && res.error) setupError.textContent = res.error;
+      else secretInput.value = "";
+    });
+  });
+
+  secretInput.addEventListener("keydown", e => { if (e.key === "Enter") setSecretBtn.click(); });
+
+  passDoneBtn.addEventListener("click", hotseatPassDone);
+
+  nextRoundBtn.addEventListener("click", () => {
+    nextRoundBtn.disabled = true;
+
+    if (state.gameMode === "solo") { soloNextWord(); return; }
+    if (state.mode === "local") { hotseatNextRound(); return; }
+
+    if (state.gameMode === "race") {
+      socket.emit("next-race-round", res => {
+        nextRoundBtn.disabled = false;
+        if (res && res.error) flash(res.error, "warn");
+        else { state.current = ""; resetKeyboard(); }
+      });
+    } else {
+      socket.emit("next-round", res => {
+        nextRoundBtn.disabled = false;
+        if (res && res.error) flash(res.error, "warn");
+        else { state.current = ""; resetKeyboard(); }
+      });
+    }
+  });
+
+  exitBtn.addEventListener("click", () => leaveToMenu("landing"));
+
+  /* =====================================================================
+     Физическая клавиатура
+     ===================================================================== */
+  document.addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (appEl.dataset.screen !== "game") return;
+    if (!canType()) return;
+
+    if (e.key === "Backspace") { e.preventDefault(); handleKey("back"); return; }
+    if (e.key === "Enter")     { e.preventDefault(); handleKey("enter"); return; }
+
+    const ch = normalize(e.key);
+    if (ch.length === 1 && LETTERS.indexOf(ch) !== -1) {
+      e.preventDefault();
+      handleKey(ch);
+    }
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key !== "Enter") return;
+    if (appEl.dataset.screen === "local-pass") { e.preventDefault(); passDoneBtn.click(); }
+  });
+
+  document.addEventListener("mousedown", e => {
+    if (e.target.closest && e.target.closest("button")) e.preventDefault();
+  });
+
+  /* =====================================================================
+     Socket.IO
+     ===================================================================== */
+  socket.on("connect", () => {
+    if (state.mode === "menu" && state.menu === "menu-network") menuError.textContent = "";
+    if (state.mode === "local") return;
+
+    const room  = sessionStorage.getItem("wordle-room");
+    const token = sessionStorage.getItem("wordle-token");
+    if (room && token) {
+      socket.emit("rejoin", { roomId: room, token }, res => {
+        if (state.mode === "local") return;
+        if (!res || res.error) {
+          clearSession();
+          state.serverState = "landing";
+          updateScreen();
+        } else {
+          state.mode = "network";
+          state.roomId = res.roomId;
+          state.role = res.role;
+          state.token = token;
+        }
+      });
+    }
+  });
+
+  socket.on("state", s => {
+    if (state.mode !== "network" && state.mode !== "local") return;
+    state.disconnectedOpponent = false;
+    renderDisconnectedBanner();
+    applyServerState(s);
+  });
+
+  socket.on("opponent-disconnected", () => {
+    if (state.mode !== "network") return;
+    state.disconnectedOpponent = true;
+    renderDisconnectedBanner();
+  });
+
+  socket.on("opponent-left", () => {
+    if (state.mode !== "network") return;
+    state.disconnectedOpponent = false;
+    renderDisconnectedBanner();
+    flash("Соперник покинул комнату", "warn");
+  });
+
+  socket.on("connect_error", err => {
+    console.error("Socket error:", err.message);
+    if (state.mode === "menu" && state.menu === "menu-network") {
+      menuError.textContent = "Не удалось подключиться к серверу";
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    if (appEl.dataset.screen === "game") renderBoard();
+  });
+
+  // Локальные режимы не работают без словаря
+  if (!DICTIONARY.length) {
+    soloBtn.disabled = true;
+    hotseatBtn.disabled = true;
+    localMenuError.hidden = false;
+    localMenuError.textContent = "Словарь не загрузился — обновите страницу";
+  }
+
+  updateScreen();
+})();
