@@ -112,16 +112,17 @@
        Словарь (локальные режимы)
        ===================================================================== */
     const DICTIONARY = window.WORDLE_WORDS || [];
+    const ANSWERS = window.WORDLE_ANSWERS || DICTIONARY;
 
     function isKnownWord(n) {
         return DICTIONARY.indexOf(n) !== -1;
     }
 
     function randomWord(len) {
-        const list = DICTIONARY.filter(w => w.length === len);
-        if (!list.length) return null;
-        return list[Math.floor(Math.random() * list.length)];
-    }
+  const list = ANSWERS.filter(w => w.length === len);
+  if (!list.length) return null;
+  return list[Math.floor(Math.random() * list.length)];
+}
 
     /* =====================================================================
        Утилиты
