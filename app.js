@@ -703,18 +703,26 @@
         updateScreen();
 
         /* ---- Лобби ---- */
+        /* ---- Лобби ---- */
         if (state.serverState === "waiting") {
             roomCodeDisplay.textContent = state.roomId || "----";
-            if (state.gameMode === "race") {
+
+            if (state.role === "host") {
                 lobbyHeading.textContent = "Комната создана";
-                lobbySubheading.textContent = "Отправьте другу код:";
+                lobbySubheading.textContent = "Отправьте другу код комнаты:";
                 lobbyStatus.textContent = state.hasGuest ?
                     "Второй игрок подключился. Нажмите «Начать игру»." :
                     "Ожидание второго игрока…";
-                startRaceBtn.hidden = !(state.role === "host" && state.hasGuest);
+                startRaceBtn.hidden = !state.hasGuest;
+                cancelLobbyBtn.textContent = "Отменить";
             } else {
-                lobbyStatus.textContent = "Ожидание второго игрока…";
+                lobbyHeading.textContent = "Лобби";
+                lobbySubheading.textContent = "Код комнаты:";
+                lobbyStatus.textContent = state.hasHost ?
+                    "Ожидание начала игры…" :
+                    "Ожидание первого игрока…";
                 startRaceBtn.hidden = true;
+                cancelLobbyBtn.textContent = "Выйти из комнаты";
             }
         } else {
             startRaceBtn.hidden = true;
