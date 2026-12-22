@@ -84,7 +84,16 @@
         winner: null,
         myFinished: false,
         opponentTries: 0,
-        opponentFinished: false
+        opponentFinished: false,
+        opponentSolved: false,
+        myReady: false,
+        opponentReady: false,
+        myScore: 0,
+        opponentScore: 0,
+        totalRounds: 5,
+        matchOver: false,
+        matchWinner: null,
+        roundHistory: [],
     };
 
     // «Друг с другом» на одном устройстве: игроки загадывают по очереди
@@ -608,7 +617,7 @@
     function soloGuess(word) {
         const n = normalize(word);
         if (!isKnownWord(n)) {
-            flash("Такого слова нет", "warn");
+            flash("Такого слова нет в словаре", "warn");
             return;
         }
         if (solo.guesses.some(g => g.guess === n)) {
@@ -680,6 +689,16 @@
         state.myFinished = !!s.finished;
         state.opponentTries = s.opponentTries || 0;
         state.opponentFinished = !!s.opponentFinished;
+        state.opponentSolved = !!s.opponentSolved;
+        state.myReady = !!s.myReady;
+        state.opponentReady = !!s.opponentReady;
+        state.myScore = s.myScore || 0;
+        state.opponentScore = s.opponentScore || 0;
+        state.totalRounds = s.totalRounds || 5;
+        state.matchOver = !!s.matchOver;
+        state.matchWinner = s.matchWinner || null;
+        state.roundHistory = s.roundHistory || [];
+
 
         updateScreen();
 
@@ -749,22 +768,26 @@
         const roundOver = state.serverState === "won" || state.serverState === "lost";
         let showNext = false;
         if (state.gameMode === "race") {
-            // В гонке — оба могут нажать (кто первый)
             showNext = state.serverState === "finished" && state.hasHost && state.hasGuest;
         } else if (state.gameMode === "solo") {
             showNext = roundOver;
         } else {
-            // В turn-based — только угадывавший (теперь он загадывает)
             showNext = roundOver && !state.isSetter && state.hasHost && state.hasGuest;
         }
         nextRoundBtn.hidden = !showNext;
-        if (showNext) nextRoundBtn.disabled = false;
 
-        // Кнопка разная по смыслу
-        nextRoundBtn.textContent =
-            state.gameMode === "race" ? "Следующий раунд" :
-            state.gameMode === "solo" ? "Следующее слово" :
-            "Следующий раунд — загадать слово";
+        if (showNext) {
+            if (state.gameMode === "race") {
+                nextRoundBtn.disabled = state.myReady;
+                if (state.myReady) nextRoundBtn.textContent = "Ждём соперника…";
+                else if (state.opponentReady) nextRoundBtn.textContent = "Начать (соперник готов)";
+                else nextRoundBtn.textContent = "Следующий раунд";
+            } else {
+                nextRoundBtn.disabled = false;
+                nextRoundBtn.textContent =
+                    state.gameMode === "solo" ? "Следующее слово" : "Следующий раунд — загадать слово";
+            }
+        }
 
         saveSession();
     }
@@ -790,9 +813,9 @@
                     extra = ` — соперник: ${state.opponentTries} ${plural(state.opponentTries, ["попытка", "попытки", "попыток"])}`;
                 }
             } else if (state.serverState === "finished") {
-                extra = " — раунд окончен";
+                extra = state.matchOver ? " — матч окончен" : " — раунд окончен";
             }
-            roundBadgeEl.textContent = `Раунд ${state.round}${extra}`;
+            roundBadgeEl.textContent = `Раунд ${state.round}/${state.totalRounds} · Счёт ${state.myScore}:${state.opponentScore}${extra}`;
             return;
         }
 
@@ -845,20 +868,59 @@
                 }
                 return;
             }
+
             if (state.serverState === "finished") {
+                // Матч завершён
+                if (state.matchOver) {
+                    const mw = state.matchWinner;
+                    let head;
+                    if (mw === "draw") head = `Ничья в матче! Счёт ${state.myScore}:${state.opponentScore}`;
+                    else if (mw === state.role) head = `Вы победили в матче! Счёт ${state.myScore}:${state.opponentScore}`;
+                    else head = `Вы проиграли матч. Счёт ${state.myScore}:${state.opponentScore}`;
+
+                    const history = state.roundHistory || [];
+                    const lines = history.map(h => {
+                        const myTries = state.role === "host" ? h.hostTries : h.guestTries;
+                        const oppTries = state.role === "host" ? h.guestTries : h.hostTries;
+                        let res;
+                        if (h.winner === "draw") res = "ничья";
+                        else if (h.winner === state.role) res = "победа";
+                        else res = "поражение";
+                        return `Раунд ${h.round}: вы ${myTries} — соперник ${oppTries} (${res})`;
+                    }).join("\n");
+
+                    messageEl.textContent = head + "\n\n" + lines;
+                    messageEl.className = (mw === state.role) ? "win" : (mw === "draw" ? "hint" : "lose");
+                    return;
+                }
+
+                // Обычный конец раунда
                 const w = state.winner;
                 const myTries = state.guesses.length;
                 const oppTries = state.opponentTries;
+                const mySolved = state.secret ?
+                    state.guesses.some(g => g.guess === state.secret) :
+                    false;
+                const bothSolved = mySolved && state.opponentSolved;
+
+                let text;
+                let cls;
+
                 if (w === "draw") {
-                    messageEl.textContent = "Ничья — никто не угадал слово";
-                    messageEl.className = "lose";
+                    text = "Ничья — никто не угадал слово";
+                    cls = "lose";
                 } else if (w === state.role) {
-                    messageEl.textContent = `Вы победили! ${myTries} ${plural(myTries, ["попытка", "попытки", "попыток"])} против ${oppTries}`;
-                    messageEl.className = "win";
+                    const suffix = (bothSolved && myTries === oppTries) ? " — но быстрее" : "";
+                    text = `Вы победили! ${myTries} ${plural(myTries, ["попытка", "попытки", "попыток"])} против ${oppTries}${suffix}`;
+                    cls = "win";
                 } else {
-                    messageEl.textContent = `Соперник победил: ${oppTries} ${plural(oppTries, ["попытка", "попытки", "попыток"])} против ${myTries}`;
-                    messageEl.className = "lose";
+                    const suffix = (bothSolved && myTries === oppTries) ? " — но позже" : "";
+                    text = `Соперник победил: ${oppTries} ${plural(oppTries, ["попытка", "попытки", "попыток"])} против ${myTries}${suffix}`;
+                    cls = "lose";
                 }
+
+                messageEl.textContent = text + `\nСчёт матча: ${state.myScore}:${state.opponentScore}`;
+                messageEl.className = cls;
                 return;
             }
         }
@@ -1133,16 +1195,16 @@
         }
 
         if (state.gameMode === "race") {
-            emitAck("next-race-round", undefined, res => {
-                nextRoundBtn.disabled = false;
-                if (res && res.error && res.error !== "Раунд ещё не закончен") flash(res.error, "warn");
-                else {
-                    state.current = "";
-                    resetKeyboard();
+            socket.emit("next-race-round", res => {
+                if (!res || res.error) {
+                    nextRoundBtn.disabled = false;
+                    flash((res && res.error) || "Ошибка", "warn");
                 }
+                // Если res.waiting или res.ok — ждём state; кнопка остаётся disabled,
+                // состояние кнопки придёт в applyServerState (myReady / opponentReady).
             });
         } else {
-            emitAck("next-round", undefined, res => {
+            socket.emit("next-round", res => {
                 nextRoundBtn.disabled = false;
                 if (res && res.error) flash(res.error, "warn");
                 else {
