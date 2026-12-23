@@ -242,7 +242,6 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
   gap: 8px;
   width: 100%;
   max-width: 520px;
-  background: #18181a;
 }
 
 .kb-row {
@@ -283,7 +282,7 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
 
 /* Ввод — акцентная зелёная */
 .key.key-enter {
-  background: linear-gradient(180deg, #5b9c55 0%, #4a8045 100%);
+  background: linear-gradient(180deg, #2d2d31 0%, #252528 100%);
   color: #fff;
 }
 
