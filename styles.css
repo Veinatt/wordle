@@ -233,30 +233,96 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
 /* =========================================================================
    КЛАВИАТУРА
    ========================================================================= */
-#keyboard { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 500px; }
-.kb-row { display: flex; gap: 5px; justify-content: center; }
+/* =========================================================================
+   КЛАВИАТУРА
+   ========================================================================= */
+#keyboard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+  padding: 8px;
+  border-radius: 16px;
+  background: #18181a;
+  border: 1px solid #262629;
+}
+
+.kb-row {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+
 .key {
   flex: 1 1 0;
   min-width: 0;
-  height: 48px;
+  height: 50px;
   padding: 0;
   border: none;
-  border-radius: 6px;
-  background: #818384;
-  color: #fff;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #414145 0%, #343437 100%);
+  color: #f2f2f2;
   font-weight: 600;
-  font-size: clamp(10px, 2.8vw, 15px);
+  font-size: clamp(12px, 3vw, 16px);
   text-transform: uppercase;
   user-select: none;
-  transition: background-color .2s, filter .15s;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: background-color .15s, filter .12s, transform .08s, box-shadow .08s, opacity .15s;
 }
-.key:hover { filter: brightness(1.12); }
-.key:active { filter: brightness(.9); }
-.key.wide { flex: 1.7 1 0; font-size: clamp(9px, 2.4vw, 13px); text-transform: none; }
-.key.correct { background: #538d4e; }
-.key.present { background: #b59f3b; }
-.key.absent  { background: #3a3a3c; color: #8a8a8a; }
-.key:disabled { opacity: .4; cursor: not-allowed; }
+
+.key:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.key:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 rgba(0, 0, 0, 0.45), inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.key.wide {
+  flex: 1.75 1 0;
+  font-size: clamp(11px, 2.6vw, 14px);
+  text-transform: none;
+}
+
+/* Ввод — акцентная зелёная */
+.key.key-enter {
+  background: linear-gradient(180deg, #5b9c55 0%, #4a8045 100%);
+  color: #fff;
+  box-shadow: 0 2px 0 #2d5229, inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* Удаление — приглушённая тёмная */
+.key.key-back {
+  background: linear-gradient(180deg, #2d2d31 0%, #252528 100%);
+  color: #d2d2d6;
+  box-shadow: 0 2px 0 #141416, inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Цветовые состояния после проверки буквы */
+.key.correct {
+  background: linear-gradient(180deg, #5fa057 0%, #4c8346 100%);
+  color: #fff;
+  box-shadow: 0 2px 0 #335b2f, inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.key.present {
+  background: linear-gradient(180deg, #c9b147 0%, #a89436 100%);
+  color: #fff;
+  box-shadow: 0 2px 0 #7b6b24, inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.key.absent {
+  background: linear-gradient(180deg, #222224 0%, #1b1b1d 100%);
+  color: #66666b;
+  box-shadow: 0 2px 0 #0e0e10, inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.key:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
 
 /* =========================================================================
    СООБЩЕНИЯ И ПЛАШКИ
@@ -318,7 +384,9 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
 @media (max-width: 420px) {
   h1 { font-size: 24px; }
   .room-code { font-size: 36px; padding: 12px 18px; }
-  .key { height: 42px; }
+  #keyboard { gap: 6px; padding: 6px; border-radius: 12px; }
+  .kb-row { gap: 4px; }
+  .key { height: 44px; border-radius: 8px; }
 }
 
 /* =========================================================================
@@ -345,7 +413,6 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 12px;
   width: 100%;
-  max-width: 460px;
 }
 
 .mode-card {
@@ -357,6 +424,7 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
   gap: 8px;
   width: 100%;

@@ -511,11 +511,11 @@
                 btn.type = "button";
                 btn.className = "key";
                 if (k === "enter") {
-                    btn.classList.add("wide");
+                    btn.classList.add("wide", "key-enter");
                     btn.textContent = "Ввод";
                     btn.dataset.key = "enter";
                 } else if (k === "back") {
-                    btn.classList.add("wide");
+                    btn.classList.add("wide", "key-back");
                     btn.textContent = "⌫";
                     btn.dataset.key = "back";
                 } else {
