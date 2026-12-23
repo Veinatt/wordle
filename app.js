@@ -55,6 +55,7 @@
     const disconnectedBannerEl = document.getElementById("disconnectedBanner");
     const roundBadgeEl = document.getElementById("roundBadge");
     const exitBtn = document.getElementById("exitBtn");
+    const soloStatsLine = document.getElementById("soloStatsLine");
 
     /* =====================================================================
        Состояние
@@ -114,7 +115,8 @@
         secret: null,
         wordLength: 0,
         guesses: [],
-        maxTries: 6
+        maxTries: 6,
+        lastWord: null
     };
 
     /* =====================================================================
@@ -122,6 +124,7 @@
        ===================================================================== */
     const DICTIONARY = window.WORDLE_WORDS || [];
     const ANSWERS = window.WORDLE_ANSWERS || DICTIONARY;
+    const ANSWER_TIERS = window.WORDLE_ANSWERS_TIERS || null;
 
     function isKnownWord(n) {
         return DICTIONARY.indexOf(n) !== -1;
@@ -130,6 +133,55 @@
     function randomWord(len) {
         const list = ANSWERS.filter(w => w.length === len);
         if (!list.length) return null;
+        return list[Math.floor(Math.random() * list.length)];
+    }
+
+    function pickSoloAnswer(len, streak) {
+        const tiers = ANSWER_TIERS && ANSWER_TIERS[String(len)];
+        let list;
+
+        if (tiers) {
+            const easy = tiers.easy || [];
+            const medium = tiers.medium || [];
+            const hard = tiers.hard || [];
+
+            // Пороги перехода:
+            // серия 0–4   → easy
+            // серия 5–11  → medium
+            // серия 12+   → hard
+            const EASY_UNTIL = 6;
+            const MEDIUM_UNTIL = 12;
+
+            let pool;
+            if (streak < EASY_UNTIL) pool = easy;
+            else if (streak < MEDIUM_UNTIL) pool = medium;
+            else pool = hard;
+
+            // Плавный переход: за один шаг до смены уровня
+            // иногда подкидываем слово следующего уровня (25%)
+            const r = Math.random();
+            if (streak === EASY_UNTIL - 1 && medium.length && r < 0.25) pool = medium;
+            else if (streak === MEDIUM_UNTIL - 1 && hard.length && r < 0.25) pool = hard;
+
+            // Если выбранный уровень пуст — берём любой непустой
+            if (!pool.length) {
+                pool = easy.length ? easy : (medium.length ? medium : hard);
+            }
+
+            list = pool.length ? pool : ANSWERS.filter(w => w.length === len);
+        } else {
+            // fallback, если words.js ещё без уровней
+            list = ANSWERS.filter(w => w.length === len);
+        }
+
+        if (!list || !list.length) return null;
+
+        // Не повторяем слово, которое только что было
+        if (solo.lastWord && list.length > 1) {
+            const filtered = list.filter(w => w !== solo.lastWord);
+            if (filtered.length) list = filtered;
+        }
+
         return list[Math.floor(Math.random() * list.length)];
     }
 
@@ -146,6 +198,95 @@
         if (mod10 === 1 && mod100 !== 11) return forms[0];
         if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return forms[1];
         return forms[2];
+    }
+
+    /* =====================================================================
+     Статистика solo в localStorage
+     ===================================================================== */
+    const SOLO_STATS_KEY = "wordle-solo-stats-v1";
+
+    const soloStats = (() => {
+        const DEFAULT = {
+            streak: 0,
+            bestStreak: 0,
+            totalWins: 0,
+            totalGames: 0,
+            lastBrokenStreak: 0
+        };
+
+        function load() {
+            try {
+                const raw = localStorage.getItem(SOLO_STATS_KEY);
+                if (!raw) return {
+                    ...DEFAULT
+                };
+                const d = JSON.parse(raw) || {};
+                return {
+                    streak: Math.max(0, Number(d.streak) || 0),
+                    bestStreak: Math.max(0, Number(d.bestStreak) || 0),
+                    totalWins: Math.max(0, Number(d.totalWins) || 0),
+                    totalGames: Math.max(0, Number(d.totalGames) || 0),
+                    lastBrokenStreak: Math.max(0, Number(d.lastBrokenStreak) || 0)
+                };
+            } catch (e) {
+                return {
+                    ...DEFAULT
+                };
+            }
+        }
+
+        function save(d) {
+            try {
+                localStorage.setItem(SOLO_STATS_KEY, JSON.stringify(d));
+            } catch (e) {}
+        }
+
+        let data = load();
+
+        return {
+            get streak() {
+                return data.streak;
+            },
+            get bestStreak() {
+                return data.bestStreak;
+            },
+            get totalWins() {
+                return data.totalWins;
+            },
+            get totalGames() {
+                return data.totalGames;
+            },
+            get lastBrokenStreak() {
+                return data.lastBrokenStreak;
+            },
+
+            addWin() {
+                data.streak += 1;
+                data.totalGames += 1;
+                data.totalWins += 1;
+                data.lastBrokenStreak = 0;
+                if (data.streak > data.bestStreak) data.bestStreak = data.streak;
+                save(data);
+            },
+
+            addLoss() {
+                data.lastBrokenStreak = data.streak;
+                data.streak = 0;
+                data.totalGames += 1;
+                save(data);
+            }
+        };
+    })();
+
+    function renderSoloStatsLine() {
+        if (!soloStatsLine) return;
+        if (soloStats.totalGames === 0) {
+            soloStatsLine.hidden = true;
+            return;
+        }
+        soloStatsLine.hidden = false;
+        soloStatsLine.textContent =
+            `Серия: ${soloStats.streak} · Рекорд: ${soloStats.bestStreak}`;
     }
 
     function evaluate(guess, answer) {
@@ -577,24 +718,30 @@
         state.current = "";
         resetKeyboard();
 
-        solo.round = 1;
+        solo.round = soloStats.totalGames + 1;
         solo.maxTries = 6;
+        solo.maxTries = 6;
+        solo.lastWord = null;
         soloNewWord();
         soloApply();
     }
 
     // Новое слово из словаря — без таймера, игрок думает сколько угодно
     function soloNewWord() {
-        const w = randomWord(SOLO_WORD_LENGTH);
-        if (!w) { // словарь не подходит — выходим в меню
+        solo.wordLength = SOLO_WORD_LENGTH;
+        const w = pickSoloAnswer(SOLO_WORD_LENGTH, soloStats.streak);
+
+        if (!w) {
+            // словарь не подошёл — не даём упасть
             solo.secret = null;
             solo.wordLength = 0;
             solo.guesses = [];
             solo.phase = "lost";
             return;
         }
-        solo.wordLength = SOLO_WORD_LENGTH;
+
         solo.secret = w;
+        solo.lastWord = w;
         solo.guesses = [];
         solo.phase = "playing";
     }
@@ -699,6 +846,15 @@
         state.matchWinner = s.matchWinner || null;
         state.roundHistory = s.roundHistory || [];
 
+        if (state.mode === "local" && state.gameMode === "solo") {
+            if (prevState === "playing" && s.state === "won") {
+                soloStats.addWin();
+                renderSoloStatsLine();
+            } else if (prevState === "playing" && s.state === "lost") {
+                soloStats.addLoss();
+                renderSoloStatsLine();
+            }
+        }
 
         updateScreen();
 
@@ -828,7 +984,8 @@
         }
 
         if (state.gameMode === "solo") {
-            roundBadgeEl.textContent = `Слово ${state.round}`;
+            roundBadgeEl.textContent =
+                `Слово ${state.round} · Серия: ${soloStats.streak} · Рекорд: ${soloStats.bestStreak}`;
             return;
         }
 
@@ -936,14 +1093,22 @@
         /* ---- Против бота ---- */
         if (state.gameMode === "solo") {
             if (state.serverState === "playing") {
-                messageEl.textContent = `Осталось попыток: ${state.maxTries - state.guesses.length}`;
+                const left = state.maxTries - state.guesses.length;
+                messageEl.textContent =
+                    `Осталось попыток: ${left} · Серия: ${soloStats.streak} · Рекорд: ${soloStats.bestStreak}`;
                 messageEl.className = "hint";
             } else if (state.serverState === "won") {
                 const tries = state.guesses.length;
-                messageEl.textContent = `Угадано за ${tries} ${plural(tries, ["попытку", "попытки", "попыток"])}`;
+                messageEl.textContent =
+                    `Угадано за ${tries} ${plural(tries, ["попытку", "попытки", "попыток"])} · Серия: ${soloStats.streak} · Рекорд: ${soloStats.bestStreak}`;
                 messageEl.className = "win";
             } else {
-                messageEl.textContent = `Попытки кончились. Слово: ${state.secret.toUpperCase()}`;
+                const secretText = state.secret ? state.secret.toUpperCase() : "?";
+                const broken = soloStats.lastBrokenStreak > 0 ?
+                    ` (был ${soloStats.lastBrokenStreak})` :
+                    "";
+                messageEl.textContent =
+                    `Вы проиграли! Слово: ${secretText} · Серия: ${soloStats.streak}${broken} · Рекорд: ${soloStats.bestStreak}`;
                 messageEl.className = "lose";
             }
             return;
@@ -1007,6 +1172,7 @@
     function openMenu(name) {
         state.menu = name;
         updateScreen();
+        renderSoloStatsLine();
     }
 
     // Сброс игры и возврат в меню (name — какой экран меню показать)
@@ -1356,6 +1522,6 @@
         localMenuError.hidden = false;
         localMenuError.textContent = "В словаре нет слов на " + SOLO_WORD_LENGTH + " букв";
     }
-
+    renderSoloStatsLine();
     updateScreen();
 })();

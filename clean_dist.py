@@ -1,7 +1,8 @@
 import csv
 import re
 import pymorphy3
-from collections import Counter
+import json
+from collections import defaultdict, Counter
 
 # ================== НАСТРОЙКИ ==================
 FREQ_FILE      = "freqrnc2011.csv"
@@ -152,11 +153,40 @@ words_raw = sorted(set(norm(w) for w in re.findall(r"[а-яёА-ЯЁ]{4,7}", wt)
 words_valid   = sorted(set(w for w in words_raw if keep_valid(w)))
 words_answers = sorted(set(w for w in words_raw if keep_answer(w)))
 
+# Частота слова (по лемме) — для сортировки по сложности
+def word_ipm(w):
+    info = parse_word(w)
+    return info["noun_ipm"] if info else 0
+
+by_len = defaultdict(list)
+for w in words_answers:
+    by_len[len(w)].append(w)
+
+# Делим ответы каждой длины на 3 уровня по частоте:
+# top 35% IPM — easy, следующие 40% — medium, остальные 25% — hard
+tiers_by_len = {}
+for length, lst in by_len.items():
+    lst_sorted = sorted(lst, key=word_ipm, reverse=True)
+    n = len(lst_sorted)
+    if n < 10:
+        tiers_by_len[length] = {"easy": lst_sorted, "medium": [], "hard": []}
+        continue
+    e_end = max(1, int(n * 0.35))
+    m_end = max(e_end + 1, int(n * 0.75))
+    tiers_by_len[length] = {
+        "easy":   sorted(lst_sorted[:e_end]),
+        "medium": sorted(lst_sorted[e_end:m_end]),
+        "hard":   sorted(lst_sorted[m_end:]),
+    }
+
 print(f"\nwords.js:")
 print(f"  всего было: {len(words_raw)}")
 print(f"  WORDLE_WORDS (попытки):   {len(words_valid)}")
 print(f"  WORDLE_ANSWERS (ответы):  {len(words_answers)}")
 print("  Длины WORDLE_ANSWERS:", dict(sorted(Counter(len(w) for w in words_answers).items())))
+for length in sorted(tiers_by_len):
+    t = tiers_by_len[length]
+    print(f"  Уровни для длины {length}: easy {len(t['easy'])}, medium {len(t['medium'])}, hard {len(t['hard'])}")
 
 with open("words_clean.js", "w", encoding="utf-8") as f:
     f.write("window.WORDLE_WORDS = `\n")
@@ -164,4 +194,8 @@ with open("words_clean.js", "w", encoding="utf-8") as f:
     f.write("\n`.trim().split(/\\s+/);\n\n")
     f.write("window.WORDLE_ANSWERS = `\n")
     f.write("\n".join(words_answers))
+    f.write("\n`.trim().split(/\\s+/);\n\n")
+    f.write("window.WORDLE_ANSWERS_TIERS = ")
+    f.write(json.dumps(tiers_by_len, ensure_ascii=False))
+    f.write(";\n")
     f.write("\n`.trim().split(/\\s+/);\n")

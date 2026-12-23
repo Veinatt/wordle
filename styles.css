@@ -274,6 +274,8 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
 #message.warn { color: #d4a72c; }
 #message.hint { color: #a0c4ff; }
 
+#soloStatsLine { color: #a0c4ff; }
+
 .game-header {
   width: 100%;
   display: flex;
@@ -334,3 +336,105 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
   gap: 6px;
 }
 .menu-item .hint-text { max-width: 320px; text-wrap: balance; }
+
+/* =========================================================================
+   КАРТОЧКИ РЕЖИМОВ
+   ========================================================================= */
+.cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 460px;
+}
+
+.mode-card {
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  width: 100%;
+  padding: 18px 16px;
+  border-radius: 14px;
+  border: 1px solid #2e2e30;
+  background: linear-gradient(180deg, #1c1c1e 0%, #171718 100%);
+  transition: border-color .15s, background .15s, transform .1s;
+}
+
+.mode-card:hover {
+  border-color: #565758;
+  background: linear-gradient(180deg, #202022 0%, #1a1a1b 100%);
+}
+
+.mode-card:active {
+  transform: scale(0.985);
+}
+
+.mode-card:focus-visible {
+  outline: 2px solid #538d4e;
+  outline-offset: 2px;
+}
+
+.mode-card:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.mode-card-icon {
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: rgba(83, 141, 78, 0.16);
+  color: #6aaa64;
+  flex: none;
+}
+
+.mode-card-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* Второй карточке в сетке — синий акцент, чтобы карточки различались */
+.cards-grid .mode-card:nth-child(2) .mode-card-icon {
+  background: rgba(160, 196, 255, 0.14);
+  color: #a0c4ff;
+}
+
+.mode-card-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #e7e7e7;
+  line-height: 1.25;
+}
+
+.mode-card-desc {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #9b9b9d;
+}
+
+.mode-card-stats {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #a0c4ff;
+  background: rgba(160, 196, 255, 0.1);
+  border: 1px solid rgba(160, 196, 255, 0.2);
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* Если сообщение в игре с переносом строк — пригодится */
+#message {
+  white-space: pre-line;
+}
