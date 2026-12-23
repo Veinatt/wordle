@@ -500,3 +500,140 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
   color: #6aaa64;
   font-weight: 600;
 }
+
+/* Скрытие по атрибуту hidden должно работать даже для display:flex элементов */
+[hidden] { display: none !important; }
+
+/* ===== Компактная раскладка, чтобы всё влезало на ПК и телефон ===== */
+html, body { height: 100%; }
+body {
+  padding: 8px 12px;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.app {
+  gap: 8px;
+  min-height: calc(100dvh - 16px);
+}
+.app[data-screen="game"] {
+  height: calc(100dvh - 16px);
+  min-height: 0;
+  overflow: hidden;
+}
+.app[data-screen="game"] h1 { display: none; }
+
+.app[data-screen="game"] .s-game {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  gap: 8px;
+  justify-content: flex-start;
+}
+
+.game-header { gap: 4px; flex: 0 0 auto; }
+.round-badge { padding: 3px 10px; font-size: 12px; }
+.secret-reminder { padding: 4px 10px; font-size: 13px; }
+.disconnected-banner { padding: 4px 10px; font-size: 12px; }
+
+#board { flex: 0 0 auto; gap: 8px; }
+.row { gap: 8px; }
+
+#message {
+  flex: 0 0 auto;
+  min-height: 22px;
+  font-size: 14px;
+  line-height: 1.3;
+  white-space: pre-line;
+}
+
+/* Клавиатура компактнее */
+#keyboard {
+  flex: 0 0 auto;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 12px;
+  max-width: 500px;
+}
+.kb-row { gap: 5px; }
+.key { height: 44px; border-radius: 8px; }
+.key.wide { flex: 1.7 1 0; }
+
+/* Нижняя панель кнопок */
+.app-footer {
+  width: 100%;
+  max-width: 500px;
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+}
+.app-footer button {
+  flex: 1 1 0;
+  max-width: 230px;
+  min-width: 0;
+  padding: 10px 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* Окно статистики в конце матча */
+.match-summary {
+  width: 100%;
+  max-width: 500px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid #2e2e30;
+  background: #18181a;
+}
+.ms-title {
+  text-align: center;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.ms-title.win { color: #6aaa64; }
+.ms-title.lose { color: #e05c5c; }
+.ms-title.draw { color: #a0c4ff; }
+.ms-table-wrap { overflow-x: auto; }
+.ms-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ms-table th {
+  text-align: center;
+  color: #a8a8a8;
+  font-weight: 500;
+  padding: 6px 4px;
+  border-bottom: 1px solid #3a3a3c;
+}
+.ms-table td {
+  text-align: center;
+  padding: 8px 4px;
+  border-bottom: 1px solid #262629;
+  color: #d0d0d3;
+  vertical-align: middle;
+}
+.ms-table tr:last-child td { border-bottom: none; }
+.ms-table td.ms-win {
+  color: #fff;
+  font-weight: 600;
+  background: rgba(83, 141, 78, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(106, 170, 100, 0.45);
+}
+.ms-round { color: #8f8f92; font-weight: 600; }
+
+@media (max-width: 420px) {
+  body { padding: 6px 8px; }
+  .app { min-height: calc(100dvh - 12px); }
+  .app[data-screen="game"] { height: calc(100dvh - 12px); }
+  #keyboard { gap: 4px; padding: 5px; border-radius: 10px; }
+  .kb-row { gap: 4px; }
+  .key { height: 40px; border-radius: 7px; font-size: clamp(11px, 2.8vw, 14px); }
+  .key.wide { font-size: clamp(10px, 2.4vw, 12px); }
+  .app-footer button { padding: 9px 8px; font-size: 13px; }
+  .ms-table { font-size: 12px; }
+}

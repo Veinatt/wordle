@@ -142,21 +142,24 @@
     <button class="primary" id="passDoneBtn" type="button">Готово</button>
   </section>
 
-  <section class="screen s-game">
+    <section class="screen s-game">
     <div class="game-header">
       <div id="roundBadge" class="round-badge"></div>
       <div id="secretReminder" class="secret-reminder" hidden></div>
       <div id="disconnectedBanner" class="disconnected-banner" hidden></div>
     </div>
     <div id="board"></div>
+    <div id="matchSummary" class="match-summary" hidden></div>
     <div id="message"></div>
     <div id="keyboard"></div>
-    <button class="ghost" id="nextRoundBtn" type="button" hidden>
-      Следующий раунд
-    </button>
   </section>
 
-  <button class="exit-btn" id="exitBtn" type="button" hidden>Выйти в меню</button>
+    <div class="app-footer">
+    <button class="primary" id="nextRoundBtn" type="button" hidden>
+      Следующий раунд
+    </button>
+    <button class="ghost" id="exitBtn" type="button" hidden>Выйти в меню</button>
+  </div>
 </div>
 
 <script src="config.js" defer></script>

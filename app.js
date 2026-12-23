@@ -56,6 +56,7 @@
     const roundBadgeEl = document.getElementById("roundBadge");
     const exitBtn = document.getElementById("exitBtn");
     const soloStatsLine = document.getElementById("soloStatsLine");
+    const matchSummaryEl = document.getElementById("matchSummary");
 
     /* =====================================================================
        Состояние
@@ -338,6 +339,96 @@
     }
 
     /* =====================================================================
+     Сохранение локальной игры между перезагрузками и вкладками
+     ===================================================================== */
+    const LOCAL_STATE_KEY = "wordle-local-state-v1";
+
+    function saveLocalState() {
+        if (state.mode !== "local") return;
+        try {
+            if (state.gameMode === "solo") {
+                localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify({
+                    gameMode: "solo",
+                    solo
+                }));
+            } else if (state.gameMode === "turn") {
+                localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify({
+                    gameMode: "turn",
+                    hotseat
+                }));
+            }
+        } catch (e) {}
+    }
+
+    function clearLocalState() {
+        try {
+            localStorage.removeItem(LOCAL_STATE_KEY);
+        } catch (e) {}
+    }
+
+    function restoreLocalState() {
+        try {
+            const raw = localStorage.getItem(LOCAL_STATE_KEY);
+            if (!raw) return false;
+            const saved = JSON.parse(raw);
+            if (!saved || !saved.gameMode) return false;
+
+            if (saved.gameMode === "solo" && saved.solo && DICTIONARY.length) {
+                if (!saved.solo.secret || !saved.solo.wordLength) {
+                    clearLocalState();
+                    return false;
+                }
+                Object.assign(solo, {
+                    phase: saved.solo.phase || "playing",
+                    round: saved.solo.round || 1,
+                    secret: saved.solo.secret,
+                    wordLength: saved.solo.wordLength,
+                    guesses: Array.isArray(saved.solo.guesses) ? saved.solo.guesses : [],
+                    maxTries: saved.solo.maxTries || 6,
+                    lastWord: saved.solo.lastWord || null
+                });
+                state.mode = "local";
+                state.gameMode = "solo";
+                state.roomId = null;
+                state.role = null;
+                state.token = null;
+                state.disconnectedOpponent = false;
+                state.current = "";
+                state.animatedGuessCount = solo.guesses.length;
+                resetKeyboard();
+                soloApply();
+                return true;
+            }
+
+            if (saved.gameMode === "turn" && saved.hotseat && DICTIONARY.length) {
+                Object.assign(hotseat, {
+                    phase: saved.hotseat.phase || "setting",
+                    setter: saved.hotseat.setter || "p1",
+                    round: saved.hotseat.round || 1,
+                    secret: saved.hotseat.secret || null,
+                    wordLength: saved.hotseat.wordLength || 0,
+                    guesses: Array.isArray(saved.hotseat.guesses) ? saved.hotseat.guesses : [],
+                    maxTries: saved.hotseat.maxTries || 6
+                });
+                state.mode = "local";
+                state.gameMode = "turn";
+                state.roomId = null;
+                state.role = null;
+                state.token = null;
+                state.disconnectedOpponent = false;
+                state.current = "";
+                state.animatedGuessCount = hotseat.guesses.length;
+                resetKeyboard();
+                hotseatApply();
+                return true;
+            }
+        } catch (e) {
+            console.warn("restoreLocalState failed", e);
+        }
+        return false;
+    }
+
+    /* =====================================================================
        Экраны
        ===================================================================== */
     const SCREEN_FADE_OUT_MS = 150; // совпадает с длительностью анимации screen-out в styles.css
@@ -423,8 +514,9 @@
     function computeTileSize() {
         if (!state.wordLength) return 60;
         const GAP = 8;
-        const availW = Math.min(500, window.innerWidth - 32);
-        const availH = Math.max(window.innerHeight - 420, 180);
+        const availW = Math.min(500, window.innerWidth - 24);
+        const extra = ["won", "lost", "finished"].includes(state.serverState) ? 42 : 0;
+        const availH = Math.max(window.innerHeight - 330 - extra, 140);
         const byWidth = Math.floor((availW - (state.wordLength - 1) * GAP) / state.wordLength);
         const byHeight = Math.floor((availH - (state.maxTries - 1) * GAP) / state.maxTries);
         return Math.max(Math.min(byWidth, byHeight, 76), 22);
@@ -925,9 +1017,9 @@
         /* ---- Игровые состояния ---- */
         if (["playing", "won", "lost", "finished"].includes(state.serverState)) {
             buildKeyboard();
-            renderBoard();
             renderRoundBadge();
             renderSecretReminder();
+            renderBoard();
             renderGameMessage();
             refreshKeyboardDisabled();
 
@@ -935,7 +1027,7 @@
                 state.animatedGuessCount = state.guesses.length;
                 animateLastRow();
             }
-            if (prevRound !== state.round || state.guesses.length === 0) {
+            if (prevRound !== state.round) {
                 state.animatedGuessCount = state.guesses.length;
                 resetKeyboard();
             }
@@ -945,6 +1037,7 @@
         /* ---- Кнопка «Следующий раунд» ---- */
         const roundOver = state.serverState === "won" || state.serverState === "lost";
         let showNext = false;
+
         if (state.gameMode === "race") {
             showNext = state.serverState === "finished" && state.hasHost && state.hasGuest;
         } else if (state.gameMode === "solo") {
@@ -952,14 +1045,22 @@
         } else {
             showNext = roundOver && !state.isSetter && state.hasHost && state.hasGuest;
         }
+
         nextRoundBtn.hidden = !showNext;
 
         if (showNext) {
             if (state.gameMode === "race") {
-                nextRoundBtn.disabled = state.myReady;
-                if (state.myReady) nextRoundBtn.textContent = "Ждём соперника…";
-                else if (state.opponentReady) nextRoundBtn.textContent = "Начать (соперник готов)";
-                else nextRoundBtn.textContent = "Следующий раунд";
+                const baseLabel = state.matchOver ? "Сыграть ещё раз" : "Следующий раунд";
+                if (state.myReady) {
+                    nextRoundBtn.disabled = false;
+                    nextRoundBtn.textContent = "Ждём соперника…";
+                } else if (state.opponentReady) {
+                    nextRoundBtn.disabled = false;
+                    nextRoundBtn.textContent = baseLabel + " (соперник готов)";
+                } else {
+                    nextRoundBtn.disabled = false;
+                    nextRoundBtn.textContent = baseLabel;
+                }
             } else {
                 nextRoundBtn.disabled = false;
                 nextRoundBtn.textContent =
@@ -967,12 +1068,100 @@
             }
         }
 
+        updateMatchSummaryVisibility();
+        if (state.mode === "local") saveLocalState();
         saveSession();
     }
 
     /* =====================================================================
        Рендеры
        ===================================================================== */
+
+    function formatMatchTime(sec) {
+        if (sec === null || sec === undefined || !isFinite(Number(sec))) return "—";
+        return Number(sec).toFixed(1).replace(".", ",") + "с";
+    }
+
+    function renderMatchSummary() {
+        if (!matchSummaryEl) return;
+
+        const mw = state.matchWinner;
+        let title, titleClass;
+        if (mw === state.role) {
+            title = "Вы победили в матче!";
+            titleClass = "win";
+        } else if (mw === "draw") {
+            title = "Ничья в матче!";
+            titleClass = "draw";
+        } else {
+            title = "Вы проиграли матч";
+            titleClass = "lose";
+        }
+
+        const history = state.roundHistory || [];
+        const iAmHost = state.role === "host";
+
+        const rowsHtml = history.map(h => {
+            const myTries = iAmHost ? h.hostTries : h.guestTries;
+            const oppTries = iAmHost ? h.guestTries : h.hostTries;
+            const mySolved = iAmHost ? h.hostSolved : h.guestSolved;
+            const oppSolved = iAmHost ? h.guestSolved : h.hostSolved;
+            const myTime = iAmHost ? h.hostTime : h.guestTime;
+            const oppTime = iAmHost ? h.guestTime : h.hostTime;
+
+            const myCell = mySolved ?
+                `${myTries} поп. · ${formatMatchTime(myTime)}` :
+                `не угадал · ${formatMatchTime(myTime)}`;
+            const oppCell = oppSolved ?
+                `${oppTries} поп. · ${formatMatchTime(oppTime)}` :
+                `не угадал · ${formatMatchTime(oppTime)}`;
+
+            const myWin = h.winner === state.role;
+            const oppWin = h.winner && h.winner !== "draw" && h.winner !== state.role;
+
+            return `<tr>
+        <td class="ms-round">${h.round}</td>
+        <td class="${myWin ? "ms-win" : ""}">${myCell}</td>
+        <td class="${oppWin ? "ms-win" : ""}">${oppCell}</td>
+      </tr>`;
+        }).join("");
+
+        matchSummaryEl.innerHTML = `
+      <div class="ms-title ${titleClass}">${title}</div>
+      <div class="ms-table-wrap">
+        <table class="ms-table">
+          <thead>
+            <tr>
+              <th>Раунд</th>
+              <th>Вы</th>
+              <th>Противник</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `;
+    }
+
+    function updateMatchSummaryVisibility() {
+        const showSummary =
+            state.mode === "network" &&
+            state.gameMode === "race" &&
+            state.serverState === "finished" &&
+            state.matchOver;
+
+        boardEl.hidden = showSummary;
+        keyboardEl.hidden = showSummary;
+        messageEl.hidden = showSummary;
+        matchSummaryEl.hidden = !showSummary;
+
+        if (showSummary) {
+            secretReminderEl.hidden = true;
+            renderMatchSummary();
+        }
+    }
+
+
     function renderRoundBadge() {
         if (!state.round) {
             roundBadgeEl.hidden = true;
@@ -1052,31 +1241,12 @@
             }
 
             if (state.serverState === "finished") {
-                // Матч завершён
                 if (state.matchOver) {
-                    const mw = state.matchWinner;
-                    let head;
-                    if (mw === "draw") head = `Ничья в матче! Счёт ${state.myScore}:${state.opponentScore}`;
-                    else if (mw === state.role) head = `Вы победили в матче! Счёт ${state.myScore}:${state.opponentScore}`;
-                    else head = `Вы проиграли матч. Счёт ${state.myScore}:${state.opponentScore}`;
-
-                    const history = state.roundHistory || [];
-                    const lines = history.map(h => {
-                        const myTries = state.role === "host" ? h.hostTries : h.guestTries;
-                        const oppTries = state.role === "host" ? h.guestTries : h.hostTries;
-                        let res;
-                        if (h.winner === "draw") res = "ничья";
-                        else if (h.winner === state.role) res = "победа";
-                        else res = "поражение";
-                        return `Раунд ${h.round}: вы ${myTries} — соперник ${oppTries} (${res})`;
-                    }).join("\n");
-
-                    messageEl.textContent = head + "\n\n" + lines;
-                    messageEl.className = (mw === state.role) ? "win" : (mw === "draw" ? "hint" : "lose");
+                    messageEl.textContent = "";
+                    messageEl.className = "";
                     return;
                 }
 
-                // Обычный конец раунда
                 const w = state.winner;
                 const myTries = state.guesses.length;
                 const oppTries = state.opponentTries;
@@ -1085,24 +1255,18 @@
                     false;
                 const bothSolved = mySolved && state.opponentSolved;
 
-                let text;
-                let cls;
-
                 if (w === "draw") {
-                    text = "Ничья — никто не угадал слово";
-                    cls = "lose";
+                    messageEl.textContent = "Ничья — никто не угадал слово";
+                    messageEl.className = "lose";
                 } else if (w === state.role) {
                     const suffix = (bothSolved && myTries === oppTries) ? " — но быстрее" : "";
-                    text = `Вы победили! ${myTries} ${plural(myTries, ["попытка", "попытки", "попыток"])} против ${oppTries}${suffix}`;
-                    cls = "win";
+                    messageEl.textContent = `Вы победили! ${myTries} ${plural(myTries, ["попытка", "попытки", "попыток"])} против ${oppTries}${suffix}`;
+                    messageEl.className = "win";
                 } else {
                     const suffix = (bothSolved && myTries === oppTries) ? " — но позже" : "";
-                    text = `Соперник победил: ${oppTries} ${plural(oppTries, ["попытка", "попытки", "попыток"])} против ${myTries}${suffix}`;
-                    cls = "lose";
+                    messageEl.textContent = `Соперник победил: ${oppTries} ${plural(oppTries, ["попытка", "попытки", "попыток"])} против ${myTries}${suffix}`;
+                    messageEl.className = "lose";
                 }
-
-                messageEl.textContent = text + `\nСчёт матча: ${state.myScore}:${state.opponentScore}`;
-                messageEl.className = cls;
                 return;
             }
         }
@@ -1194,6 +1358,7 @@
 
     // Сброс игры и возврат в меню (name — какой экран меню показать)
     function leaveToMenu(name) {
+        clearLocalState();
         state.mode = "menu";
         state.menu = name;
         state.gameMode = null;
@@ -1374,16 +1539,18 @@
     passDoneBtn.addEventListener("click", hotseatPassDone);
 
     nextRoundBtn.addEventListener("click", () => {
-        nextRoundBtn.disabled = true;
-
         if (state.gameMode === "solo") {
+            nextRoundBtn.disabled = true;
             soloNextWord();
             return;
         }
         if (state.mode === "local") {
+            nextRoundBtn.disabled = true;
             hotseatNextRound();
             return;
         }
+
+        nextRoundBtn.disabled = true;
 
         if (state.gameMode === "race") {
             socket.emit("next-race-round", res => {
@@ -1391,8 +1558,7 @@
                     nextRoundBtn.disabled = false;
                     flash((res && res.error) || "Ошибка", "warn");
                 }
-                // Если res.waiting или res.ok — ждём state; кнопка остаётся disabled,
-                // состояние кнопки придёт в applyServerState (myReady / opponentReady).
+                // при успехе состояние кнопки придёт в applyServerState
             });
         } else {
             socket.emit("next-round", res => {
@@ -1534,10 +1700,11 @@
         hotseatBtn.disabled = true;
         localMenuError.hidden = false;
         localMenuError.textContent = "Словарь не загрузился — обновите страницу";
-    } else if (!DICTIONARY.some(w => w.length === SOLO_WORD_LENGTH)) {
-        soloBtn.disabled = true;
-        localMenuError.hidden = false;
-        localMenuError.textContent = "В словаре нет слов на " + SOLO_WORD_LENGTH + " букв";
+    }
+
+    renderSoloStatsLine();
+    if (!restoreLocalState()) {
+        updateScreen();
     }
     renderSoloStatsLine();
     updateScreen();
