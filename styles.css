@@ -438,3 +438,8 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
 #message {
   white-space: pre-line;
 }
+
+.round-badge .record-beaten {
+  color: #6aaa64;
+  font-weight: 600;
+}

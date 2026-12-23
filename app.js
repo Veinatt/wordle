@@ -211,7 +211,8 @@
             bestStreak: 0,
             totalWins: 0,
             totalGames: 0,
-            lastBrokenStreak: 0
+            lastBrokenStreak: 0,
+            recordBroken: false
         };
 
         function load() {
@@ -226,7 +227,8 @@
                     bestStreak: Math.max(0, Number(d.bestStreak) || 0),
                     totalWins: Math.max(0, Number(d.totalWins) || 0),
                     totalGames: Math.max(0, Number(d.totalGames) || 0),
-                    lastBrokenStreak: Math.max(0, Number(d.lastBrokenStreak) || 0)
+                    lastBrokenStreak: Math.max(0, Number(d.lastBrokenStreak) || 0),
+                    recordBroken: !!d.recordBroken
                 };
             } catch (e) {
                 return {
@@ -259,19 +261,31 @@
             get lastBrokenStreak() {
                 return data.lastBrokenStreak;
             },
+            get recordBroken() {
+                return !!data.recordBroken;
+            },
 
             addWin() {
+                const prevBest = data.bestStreak;
                 data.streak += 1;
                 data.totalGames += 1;
                 data.totalWins += 1;
                 data.lastBrokenStreak = 0;
-                if (data.streak > data.bestStreak) data.bestStreak = data.streak;
+
+                if (data.streak > prevBest) {
+                    data.bestStreak = data.streak;
+                    data.recordBroken = true;
+                } else {
+                    data.recordBroken = false;
+                }
+
                 save(data);
             },
 
             addLoss() {
                 data.lastBrokenStreak = data.streak;
                 data.streak = 0;
+                data.recordBroken = false;
                 data.totalGames += 1;
                 save(data);
             }
@@ -718,7 +732,7 @@
         state.current = "";
         resetKeyboard();
 
-        solo.round = soloStats.totalGames + 1;
+        solo.round = soloStats.streak + 1;
         solo.maxTries = 6;
         solo.maxTries = 6;
         solo.lastWord = null;
@@ -786,7 +800,7 @@
     }
 
     function soloNextWord() {
-        solo.round++;
+        solo.round = soloStats.streak + 1;
         state.current = "";
         soloNewWord();
         soloApply();
@@ -984,8 +998,11 @@
         }
 
         if (state.gameMode === "solo") {
-            roundBadgeEl.textContent =
-                `Слово ${state.round} · Серия: ${soloStats.streak} · Рекорд: ${soloStats.bestStreak}`;
+            const wordNumber = soloStats.streak + 1;
+            const recClass = soloStats.recordBroken ? "record-beaten" : "";
+
+            roundBadgeEl.innerHTML =
+                `Слово ${wordNumber} · Рекорд: <span class="${recClass}">${soloStats.bestStreak}</span>`;
             return;
         }
 
@@ -1095,12 +1112,12 @@
             if (state.serverState === "playing") {
                 const left = state.maxTries - state.guesses.length;
                 messageEl.textContent =
-                    `Осталось попыток: ${left} · Серия: ${soloStats.streak} · Рекорд: ${soloStats.bestStreak}`;
+                    `Осталось попыток: ${left}`;
                 messageEl.className = "hint";
             } else if (state.serverState === "won") {
                 const tries = state.guesses.length;
                 messageEl.textContent =
-                    `Угадано за ${tries} ${plural(tries, ["попытку", "попытки", "попыток"])} · Серия: ${soloStats.streak} · Рекорд: ${soloStats.bestStreak}`;
+                    `Угадано за ${tries} ${plural(tries, ["попытку", "попытки", "попыток"])}`;
                 messageEl.className = "win";
             } else {
                 const secretText = state.secret ? state.secret.toUpperCase() : "?";
@@ -1108,7 +1125,7 @@
                     ` (был ${soloStats.lastBrokenStreak})` :
                     "";
                 messageEl.textContent =
-                    `Вы проиграли! Слово: ${secretText} · Серия: ${soloStats.streak}${broken} · Рекорд: ${soloStats.bestStreak}`;
+                    `Вы проиграли! Слово: ${secretText}`;
                 messageEl.className = "lose";
             }
             return;
