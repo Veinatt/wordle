@@ -759,6 +759,7 @@ io.on('connection', (socket) => {
       error: 'Только хост'
     });
     room.funMode = payload.on;
+    room.funHard = payload.on && payload.hard === true; // режим «Жесть»
     cb({
       ok: true
     });

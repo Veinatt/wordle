@@ -10,6 +10,16 @@
   pointer-events: none;
 }
 .fun-stage.on { pointer-events: auto; cursor: pointer; }
+/* Трёхмерный холст: лежит под надписями, виден только во время показа */
+.fun-film {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 59;
+  display: none;
+  pointer-events: none;
+}
 
 .fun-head {
   position: fixed;
@@ -161,6 +171,96 @@
 /* На узком экране это место занимает таймер гонки */
 @media (max-width: 700px) {
   body:has(.app[data-screen="game"] #raceTimer:not([hidden])) .fun-menu { display: none; }
+}
+
+/* ---- Режим «Жесть» ---- */
+/* Улетающие клавиши и клетки режет край экрана, а не край игры; прокрутки при этом нет */
+html:has(body.shaking) { overflow: hidden; }
+body.shaking { overflow: clip; }
+/* Сдвиги считает скрипт, а переходы только съедали бы время кадра */
+body.shaking :is(.key, .tile) { transition: none; }
+body.shaking .app[data-screen="game"] { overflow: visible; }
+body:is(.hard, .shaking) :is(#board, .game-header, #message, .opponent-boards, .side, #keyboard) { will-change: translate, rotate; }
+body.hard::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 43;
+  pointer-events: none;
+  will-change: transform;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(255, 90, 20, .28));
+}
+/* Трещины на «экране» */
+.hard-glass {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 44;
+  pointer-events: none;
+}
+/* Чужая картинка на клавише: настоящая буква остаётся в разметке */
+.key[data-fake] { font-size: 0; }
+.key[data-fake]::after { content: attr(data-fake); font-size: 22px; line-height: 1; }
+.hard-update {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px;
+  background: #14306e;
+  color: #fff;
+  text-align: center;
+  pointer-events: none;
+}
+.hard-update b { font-size: clamp(22px, 5vw, 34px); font-weight: 700; }
+.hard-update i { width: min(420px, 80vw); height: 14px; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, .22); }
+.hard-update s { display: block; width: 0; height: 100%; border-radius: 8px; background: #fff; }
+.hard-update span { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hard-update small { min-height: 1.3em; font-size: 17px; }
+.hard-ads { position: fixed; inset: 0; z-index: 48; pointer-events: none; }
+/* Окно в духе старых систем: чужеродное на экране игры — в этом и шутка */
+.hard-ad {
+  position: absolute;
+  width: min(270px, 72vw);
+  padding: 3px;
+  border: 2px solid;
+  border-color: #fff #6b6b6b #6b6b6b #fff;
+  background: #d4d0c8;
+  color: #111;
+  font-size: 15px;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  animation: hard-ad .18s ease-out;
+}
+.hard-ad b { display: flex; justify-content: space-between; align-items: center; padding: 3px 3px 3px 8px; background: linear-gradient(90deg, #0a246a, #a6caf0); color: #fff; }
+.hard-ad i { width: 24px; height: 22px; background: #d4d0c8; color: #111; font-style: normal; line-height: 20px; }
+.hard-ad p { margin: 14px 10px; color: inherit; font-size: inherit; }
+.hard-ad s { display: inline-block; margin-bottom: 10px; padding: 5px 14px; border: 2px solid; border-color: #fff #6b6b6b #6b6b6b #fff; text-decoration: none; }
+@keyframes hard-ad { from { transform: scale(.6); } }
+/* Клавиша во льду: цвет подсказки не видно, пока не расколешь */
+.key.iced {
+  background: linear-gradient(160deg, #f6fdff, #b4e1f7 42%, #6fb7de);
+  color: rgba(24, 66, 104, .62);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .8), inset 0 -7px 10px rgba(52, 122, 184, .45);
+}
+.hard-fly {
+  position: fixed;
+  z-index: 47;
+  pointer-events: none;
+  animation: hard-fly .9s ease-in forwards;
+}
+@keyframes hard-fly {
+  0% { transform: none; opacity: 1; }
+  35% { transform: translate(calc(var(--fx) * .5), -130px) rotate(calc(var(--fr) * .5)); opacity: 1; }
+  100% { transform: translate(var(--fx), 260px) rotate(var(--fr)); opacity: 0; }
 }
 
 .fun-quake { animation: fun-quake .6s linear; }

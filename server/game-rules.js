@@ -54,7 +54,7 @@ export function uniqueName(room, value) {
 }
 
 // Разовые приколы, которые хост может устроить всей комнате
-export const PRANKS = ['geese', 'boom', 'tipsy', 'rain', 'fart', 'honk'];
+export const PRANKS = ['rex', 'roar', 'stomp', 'ufo', 'boom', 'disco', 'keys', 'enter', 'dark', 'tiny', 'flood', 'ice', 'ads', 'rain', 'fart'];
 export const PRANK_PAUSE_MS = 2500;
 
 export function isHost(room, seat) {
@@ -225,6 +225,7 @@ export function buildTurnState(room, role, extras = {}) {
     maxTries: extras.maxTries || MAX_TRIES,
     guesses: room.guesses,
     funMode: !!room.funMode,
+    funHard: !!(room.funMode && room.funHard),
     opponentName: (room.seats.find(s => s.id !== role) || {}).name || '',
     hasHost: !!(seatById(room, 'host') || {}).socket,
     hasGuest: !!(seatById(room, 'guest') || {}).socket,
@@ -249,6 +250,7 @@ export function buildRaceState(room, id, { online = () => true } = {}) {
     wordLength: room.wordLength,
     randomLength: !!room.randomLength,
     funMode: !!room.funMode,
+    funHard: !!(room.funMode && room.funHard),
     raceGoal: room.raceGoal || 'accuracy',
     maxTries: room.maxTries,
     maxPlayers: MAX_RACE_PLAYERS,

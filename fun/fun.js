@@ -1,35 +1,44 @@
 /* =========================================================================
-   Режиссёр угара: решает, какой мультик показать, и рисует мелкие приколы.
+   Режиссёр угара: решает, какой мультик или прикол показать.
+   Мультики крутит проектор (fun/projector.js), неприятности устраивает fun/hard.js.
    Игра сообщает о событиях через WordleFun.on(имя, данные).
    ========================================================================= */
 (function () {
     "use strict";
 
-    const D = window.FunDraw, A = window.FunSound, SCENES = window.FunScenes, Head = window.FunHead;
-    const { TAU, clamp, seg, lerp, outBack } = D;
-    const SHOW_KEY = "wordle-fun-show-v1", SEEN_KEY = "wordle-fun-seen-v1";
+    const D = window.FunDraw, A = window.FunSound, Film = window.FunFilm, Head = window.FunHead;
+    const { seg, lerp, outC } = D;
+    const SHOW_KEY = "wordle-fun-show-v1", SEEN_KEY = "wordle-fun-seen-v2";
     const reduced = () => !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     let show = !reduced();
-    let room = null; // сетевая комната: { on, host, prank }
+    let room = null; // сетевая комната: { on, hard, host, prank, setHard }
+    const HARD_KEY = "wordle-fun-hard-v1";
+    let hardOwn = false; // «Жесть» вне комнаты, в комнате её включает хост
     // В комнате без хохотушек тихо у всех; свой выключатель сильнее режима комнаты
     const roomQuiet = () => !!room && !room.on;
     const live = () => show && !roomQuiet();
     let applied = null;
     function applyLive() {
+        // В меню и после раунда «Жесть» отдыхает — включает её checkHard
+        if (!live() || !(room ? room.hard : hardOwn)) hard.set(false);
         if (live() === applied) return;
         applied = live();
         Head.set(applied);
-        if (!applied) stop();
+        if (!applied) {
+            stop();
+            hard.stop();
+        }
         loop();
     }
     let seen = [];
     try {
         const saved = localStorage.getItem(SHOW_KEY);
         if (saved !== null) show = saved === "1";
+        hardOwn = localStorage.getItem(HARD_KEY) === "1";
         seen = JSON.parse(localStorage.getItem(SEEN_KEY)) || [];
     } catch (e) {}
-    if (/[?&]ugar=1/.test(location.search)) seen = Object.keys(SCENES);
+    const unlocked = /[?&]ugar=1/.test(location.search); // для показа: открыты все мультики
 
     const save = (key, value) => {
         try {
@@ -44,6 +53,8 @@
     const g = canvas.getContext("2d");
     let scene = null, toys = [], pending = null, looping = false, view = null, dirty = false;
     const now = () => performance.now() / 1000;
+    D.stage = g;
+    let prevTick = 0;
 
     function resize() {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -52,71 +63,101 @@
         return dpr;
     }
 
-    function drawScene(ctx, id, t, W, H, info) {
-        const S = SCENES[id];
-        const e = {
-            t, W, H, cx: W / 2, cy: H / 2, u: Math.min(W / 100, H / 138),
-            word: info.word, chars: Array.from(info.word), tries: info.tries || 3, rival: info.rival || ""
+    /* ---- Запасной финал: движок ещё не загрузился или видеокарта его не тянет ---- */
+    function finale(won, word) {
+        const text = won ? "ПОБЕДА!" : "МИМО!", shots = Array.from({ length: 6 }, (_, i) => ({ t: .5 + i * .38, x: .14 + .72 * ((i * 5 + 2) % 7) / 6, y: .2 + .55 * ((i * 3 + 1) % 5) / 4 }));
+        return {
+            T: 4.2,
+            cues: won ? [[.1, s => s.fanfare()], ...shots.map(b => [b.t, s => s.boom(.6)]), [1, s => s.cheer(2)]] : [[.1, s => s.whistleDown(.5)], [.6, s => { s.thud(); s.womp(); }]],
+            draw(t, W, H, u) {
+                const fall = won ? 0 : (1 - D.bounce(seg(t, .1, 1))) * H * .7;
+                D.rays(g, W, H, W / 2, H * .45, won ? "#3b1466" : "#1b2130", won ? "#5a1f94" : "#232b3d", t * .25);
+                if (won) shots.forEach((b, i) => {
+                    D.boom(g, i + 3, b.x * W, b.y * H, 15 * u, (t - b.t) / .9);
+                    D.burst(g, i + 20, 26, b.x * W, b.y * H, t - b.t, { u, speed: 90, size: 2, life: 1.6 });
+                });
+                D.title(g, text, W / 2, H * .42 - fall, W * .86, 19 * u, seg(t, .1, .8), won ? {} : { rot: -.06, cols: ["#fff", "#cfd8ea", "#7f8fb0"], side: "#2b3350" });
+                D.label(g, word.toUpperCase(), W / 2, H * .62, W * .8, 7 * u, { scale: D.elastic(seg(t, .9, 1.5)) });
+            }
         };
-        // Кадр открывается и закрывается кругом, как в старых мультиках
-        const r = Math.hypot(W, H) / 2 * Math.min(outC(seg(t, 0, .35)), outC(1 - seg(t, S.T - .35, S.T)));
-        ctx.save();
-        D.circle(ctx, e.cx, e.cy, r);
-        ctx.clip();
-        S.draw(ctx, e);
-        ctx.restore();
-        D.circle(ctx, e.cx, e.cy, r);
-        D.paint(ctx, null, D.INK, e.u * 2);
-        if (t > .8 && t < S.T - .5) {
-            ctx.font = `600 13px ${D.FONT}`;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "alphabetic";
-            ctx.lineWidth = 4;
-            ctx.lineJoin = "round";
-            ctx.strokeStyle = "rgba(0,0,0,.7)";
-            ctx.strokeText("Нажмите, чтобы пропустить", e.cx, H - 16);
-            ctx.fillStyle = "#fff";
-            ctx.fillText("Нажмите, чтобы пропустить", e.cx, H - 16);
-        }
     }
-    const outC = D.outC;
+
+    // Кадр мультика и подсказка, как его пропустить
+    function drawScene(t, dt, W, H) {
+        const T = scene.S.T, u = Math.min(W / 100, H / 130);
+        if (scene.id) Film.frame(t, dt, W, H, g);
+        else {
+            // Кадр открывается и закрывается кругом
+            const r = Math.hypot(W, H) / 2 * Math.min(outC(seg(t, 0, .35)), outC(1 - seg(t, T - .35, T)));
+            g.save();
+            D.circle(g, W / 2, H / 2, r);
+            g.clip();
+            scene.S.draw(t, W, H, u);
+            g.restore();
+        }
+        if (t < .8 || t > T - .5) return;
+        g.font = `600 13px ${D.FONT}`;
+        g.textAlign = "center";
+        g.textBaseline = "alphabetic";
+        g.lineWidth = 4;
+        g.lineJoin = "round";
+        g.strokeStyle = "rgba(0,0,0,.7)";
+        g.strokeText("Нажмите, чтобы пропустить", W / 2, H - 16);
+        g.fillStyle = "#fff";
+        g.fillText("Нажмите, чтобы пропустить", W / 2, H - 16);
+    }
 
     function loop() {
         if (looping) return;
         looping = true;
+        prevTick = now(); // пока спали, время не шло
         requestAnimationFrame(tick);
     }
 
     function tick() {
         let busy = false;
         try {
-            const t = now();
-            const dpr = Math.min(2, window.devicePixelRatio || 1), W = window.innerWidth, H = window.innerHeight;
-            if (scene || toys.length || dirty) {
+            const t = now(), gap = t - prevTick, dt = Math.min(.05, gap);
+            prevTick = t;
+            const dpr = Math.min(2, window.devicePixelRatio || 1), W = window.innerWidth, H = window.innerHeight, u = Math.min(W / 100, H / 130);
+            // Сначала двигаем доску и клавиши: рисунки смотрят, где они
+            if (hard.frame(dt, gap)) busy = true;
+            if (scene || toys.length || hard.busy || dirty) {
                 if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) resize();
                 g.setTransform(dpr, 0, 0, dpr, 0, 0);
                 g.clearRect(0, 0, W, H);
-                dirty = false;
+                dirty = scene || toys.length || hard.busy;
+            }
+            // Видеокарта забрала холст посреди мультика
+            if (scene && scene.id && !Film.ready) endScene();
+            if (scene) {
+                // Долгий кадр (первый, например) не должен съедать начало мультика
+                if (scene.start === null) scene.start = t;
+                else if (gap > .25) scene.start += gap - .05;
+                const q = t - scene.start, S = scene.S;
+                while (scene.cue < S.cues.length && S.cues[scene.cue][0] <= q) S.cues[scene.cue++][1](A);
+                if (q >= S.T) endScene();
+                else drawScene(q, gap, W, H);
+                busy = true;
+            } else {
+                hard.draw(g, W, H);
+                if (Film.over(gap, W, H, hard.solid ? hard.scene : null)) busy = true;
             }
             toys = toys.filter(toy => t - toy.start < toy.dur);
             toys.forEach(toy => {
-                if (t >= toy.start) toy.draw(t - toy.start, W, H, Math.min(W / 100, H / 130));
+                if (t >= toy.start) toy.draw(t - toy.start, W, H, u);
             });
-            if (scene) {
-                const q = t - scene.start, S = SCENES[scene.id];
-                while (scene.cue < S.cues.length && S.cues[scene.cue][0] <= q) S.cues[scene.cue++][1]();
-                if (q >= S.T) endScene();
-                else drawScene(g, scene.id, q, W, H, scene);
-            }
-            if (scene || toys.length) busy = dirty = true;
             // Под мультиком голову не видно
             if (!scene && Head.frame()) busy = true;
-            if (dirty) busy = true;
-            idleGoose();
+            if (toys.length || dirty) busy = true;
+            peek();
         } catch (err) {
             console.error("Угар сломался:", err);
             scene = null;
             toys = [];
+            Film.clear();
+            Film.hide();
+            hard.stop();
             canvas.classList.remove("on");
             g.setTransform(1, 0, 0, 1, 0, 0);
             g.clearRect(0, 0, canvas.width, canvas.height);
@@ -129,9 +170,12 @@
 
     function play(id, info) {
         stop();
-        scene = { id, start: now(), cue: 0, word: info.word, tries: info.tries, rival: info.rival };
+        hard.calm();
+        Film.clear();
+        const solid = Film.ready;
+        scene = { id: solid ? id : "", S: solid ? Film.start(id, info) : finale(info.won, info.word), start: null, cue: 0 };
         canvas.classList.add("on");
-        if (!seen.includes(id)) {
+        if (solid && !seen.includes(id)) {
             seen.push(id);
             save(SEEN_KEY, JSON.stringify(seen));
         }
@@ -141,6 +185,7 @@
     function endScene() {
         scene = null;
         canvas.classList.remove("on");
+        Film.hide();
         dirty = true;
         renderMenu();
         loop();
@@ -162,7 +207,11 @@
         if (type === "click") stop();
     }));
     window.addEventListener("keydown", e => {
-        if (!scene || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (!scene) {
+            if (root && !root.contains(e.target)) hard.press(e);
+            return;
+        }
         e.preventDefault();
         e.stopImmediatePropagation();
         if (!e.repeat) stop();
@@ -180,17 +229,17 @@
         return last = pool[Math.floor(Math.random() * pool.length)];
     }
 
+    const WINS = ["strike", "dance", "heist", "rocket", "neon", "kaiju"];
+    const FAILS = ["gutter", "funeral", "wasted", "meteor", "ufo", "toilet"];
     function sceneFor(end) {
-        if (end.setter) return end.won ? choose(["dance", "heist", "rocket"]) : "gutter";
-        if (end.match) return end.won ? "champion" : choose(["funeral", "wasted", "shades"]);
+        if (end.setter) return end.won ? choose(["dance", "heist", "rocket", "kaiju"]) : choose(["gutter", "ufo", "toilet"]);
+        if (end.match) return end.won ? "champion" : choose(["shades", "funeral", "wasted", "meteor"]);
         if (end.won) {
             if (end.tries === 1) return "arrest";
-            if (end.tries === 2) return "strike";
             if (end.tries === end.maxTries) return "bomb";
-            return choose(["strike", "dance", "heist", "rocket"]);
+            return choose(end.race ? ["knockout", ...WINS] : WINS);
         }
-        if (end.beaten) return choose(["shades", "gutter", "wasted"]);
-        return choose(["gutter", "funeral", "wasted"]);
+        return choose(end.beaten ? ["shades", ...FAILS] : FAILS);
     }
 
     /* ---- Мелкие приколы ---- */
@@ -204,17 +253,8 @@
         toy(1, q => D.burst(g, seed, n, x, y, q, { u: 4, speed: 75, life: .9, size: 1.5, cols }));
     }
 
-    function geese(n) {
-        const r = D.rng(Math.random() * 1e6 | 0);
-        const flock = Array.from({ length: n }, (_, i) => ({ d: r() * 1.3, y: .35 + .62 * (i + 1) / n, v: .8 + r() * .5, k: .7 + r() * .6 }));
-        toy(3.6, (q, W, H, u) => flock.forEach((f, i) => {
-            const s = (n > 1 ? 24 : 20) * u * f.k, x = -s + (q - f.d) * (W + s * 2) / 2 * f.v;
-            D.goose(g, { x, y: n > 1 ? H * f.y : H - 4, s, t: q + i, walk: q * 22 + i * 2, lean: .4, beak: Math.max(0, Math.sin(q * 9 + i * 2)), wing: Math.sin(q * 20 + i) * .6 });
-        }));
-        for (let i = 0; i < Math.min(5, n); i++) setTimeout(() => A.honk(1, .8 + Math.random() * .5), 250 + i * 420);
-    }
-
     function explosion() {
+        if (Film.ready) return hard.run("bomb");
         A.boom(1.2);
         const app = document.querySelector(".layout");
         if (app) {
@@ -263,37 +303,69 @@
         });
     }
 
-    const EGGS = {
-        гусь: () => geese(14), утка: () => geese(6), лебедь: () => geese(8), птица: () => geese(5),
-        бомба: explosion, взрыв: explosion, ракета: explosion, граната: explosion, мина: explosion, порох: explosion, динамит: explosion,
-        пиво: tipsy, водка: tipsy, вино: tipsy, коньяк: tipsy, виски: tipsy, самогон: tipsy
-    };
+    // Слова, на которые игра отвечает приколом
+    const EGGS = {};
+    const egg = (words, fn) => words.split(" ").forEach(w => EGGS[w] = fn);
+    egg("бомба взрыв граната мина порох снаряд", explosion);
+    egg("пиво водка вино коньяк виски самогон", tipsy);
+    Object.entries({
+        chase: "дракон тигр паника чудище", escape: "беглец побег", stomp: "нога лапа топот ботинок сапог", eat: "обед ужин клык зубок", roar: "крик вопль",
+        ufo: "космос ракета тарелка", meteors: "вулкан камень", fire: "пожар огонь костер пламя", dark: "мрак ночь тьма темнота фонарь", tiny: "гном карлик малыш",
+        mirror: "зеркало", disco: "танец пляска музыка песня", drift: "машина гонка мотор колесо", glitch: "робот вирус ошибка", hole: "дыра воронка", float: "облако воздух полет",
+        flood: "потоп море река волна океан паводок прилив цунами", ice: "снег зима мороз холод стужа метель вьюга", ads: "реклама"
+    }).forEach(([name, words]) => egg(words, () => hard.run(name)));
     Object.entries({
         "🐟": "рыба карп щука окунь", "🍌": "банан", "🥒": "огурец", "🍉": "арбуз", "🧦": "носок", "🐔": "курица петух", "❤️": "любовь сердце", "⭐": "звезда",
-        "💸": "рубль доллар монета", "🦀": "краб", "🤖": "робот", "🐈": "кошка", "🐷": "свинья кабан", "🐄": "корова", "🐸": "лягушка жаба", "🐻": "медведь", "👻": "призрак",
-        "🍄": "гриб", "🍅": "помидор томат", "🍞": "хлеб батон", "🌧️": "дождь ливень", "❄️": "снег зима мороз", "🍎": "яблоко", "🍋": "лимон", "🐍": "змея питон",
-        "🎈": "шарик", "👑": "король корона", "🐝": "пчела улей", "🐭": "мышь крыса", "🍬": "конфета", "🎂": "торт", "🍩": "пончик", "💩": "какашка навоз", "🥁": "барабан", "🐘": "слон"
-    }).forEach(([emoji, words]) => words.split(" ").forEach(w => EGGS[w] = () => rain(emoji)));
+        "💸": "рубль доллар монета", "🦀": "краб", "🐈": "кошка", "🐷": "свинья кабан", "🐄": "корова", "🐸": "лягушка жаба", "🐻": "медведь", "👻": "призрак",
+        "🍄": "гриб", "🍅": "помидор томат", "🍞": "хлеб батон", "🌧️": "дождь ливень", "🍎": "яблоко", "🍋": "лимон", "🐍": "змея питон",
+        "🎈": "шарик", "👑": "король корона", "🐝": "пчела улей", "🐭": "мышь крыса", "🍬": "конфета", "🎂": "торт", "🍩": "пончик", "💩": "какашка навоз", "🧻": "туалет унитаз", "🥁": "барабан", "🐘": "слон"
+    }).forEach(([emoji, words]) => egg(words, () => rain(emoji)));
 
     // Приколы, которые хост устраивает всей комнате (список повторён на сервере)
     const PRANKS = {
-        geese: { name: "Гуси", run: () => geese(14) },
-        boom: { name: "Взрыв", run: explosion },
-        tipsy: { name: "Качка", run: tipsy },
-        rain: { name: "Бананы", run: () => rain("🍌") },
-        fart: { name: "Пук", run: () => { A.puff(); combo("ПУК", document.getElementById("app")); } },
-        honk: { name: "Га-га", run: () => { A.honk(4); geese(1); } }
+        rex: ["Рекс", () => hard.run("chase")],
+        roar: ["Рёв", () => hard.run("roar")],
+        stomp: ["Топот", () => hard.run("stomp")],
+        ufo: ["НЛО", () => hard.run("ufo")],
+        boom: ["Бомба", explosion],
+        disco: ["Диско", () => hard.run("disco")],
+        keys: ["Клава", () => hard.run("drunk")],
+        enter: ["Ввод", () => hard.run("runner")],
+        dark: ["Свет", () => hard.run("dark")],
+        tiny: ["Гномы", () => hard.run("tiny")],
+        flood: ["Потоп", () => hard.run("flood")],
+        ice: ["Лёд", () => hard.run("ice")],
+        ads: ["Реклама", () => hard.run("ads")],
+        rain: ["Бананы", () => rain("🍌")],
+        fart: ["Пук", () => { A.puff(); combo("ПУК", document.getElementById("app")); }]
     };
 
-    // Долго никто не печатает — мимо пробегает гусь
-    let nextGoose = 0;
-    function idleGoose() {
+    // Долго никто не печатает — в экран стучится Рекс
+    let nextPeek = 0;
+    function peek() {
         const idle = Head.idle;
-        if (idle < 25) nextGoose = 25;
-        else if (idle > nextGoose && idle < 130) {
-            nextGoose = idle + 35;
-            geese(1);
+        if (idle < 25) nextPeek = 25;
+        else if (idle > nextPeek && idle < 160 && Film.ready && !hard.busy && !scene) {
+            nextPeek = idle + 35;
+            hard.run("peek");
         }
+    }
+
+    /* ---- Режим «Жесть» ---- */
+    const hard = window.FunHard({
+        toy,
+        film: Film,
+        wake: loop,
+        view: () => view && view()
+    });
+
+    function checkHard() {
+        const v = view && view(), wanted = live() && (room ? room.hard : hardOwn) && !!v && v.on;
+        // Идущие взрывы в конце раунда не обрываем: выключаем только при выходе или отмене
+        if (wanted !== hard.on && (!wanted || !v.over)) hard.set(wanted);
+        hard.check(!!v && v.typing && !v.over && !scene);
+        // Движок грузим, когда игра уже началась: первый экран не ждёт
+        if (live() && v && v.on) Film.load();
     }
 
     /* ---- «Подсказка» для тех, кто застрял. Честно ведёт на рикролл ---- */
@@ -319,13 +391,20 @@
             baitUsed = true;
             bait.hidden = true;
             lastInput = now();
-            // noreferrer: код комнаты из адреса наружу не уходит
-            window.open(RICKROLL, "_blank", "noopener,noreferrer");
+            // Настоящая ссылка: всегда новая вкладка. noreferrer — код комнаты наружу не уходит
+            const link = document.createElement("a");
+            link.href = RICKROLL;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.click();
             Head.react("zero", { name: "laugh", text: "АХАХА, повёлся!" });
             loop();
         });
         document.body.append(bait);
-        setInterval(checkBait, 500);
+        setInterval(() => {
+            checkBait();
+            checkHard();
+        }, 500);
         window.addEventListener("resize", placeBait);
     }
 
@@ -372,19 +451,29 @@
             loop();
         },
         room(info) {
-            const had = hostArmed();
+            const had = roomKey();
             room = info;
             applyLive();
-            if (had !== hostArmed()) renderRoom();
+            if (had !== roomKey()) renderRoom();
+        },
+        // Параметр urag вне комнаты: hard включает «Жесть» себе, on и off выключают
+        own(value) {
+            setHardOwn(value === "hard");
+            renderRoom();
         },
         prank(kind) {
-            if (live() && Object.prototype.hasOwnProperty.call(PRANKS, kind)) PRANKS[kind].run();
+            if (live() && Object.prototype.hasOwnProperty.call(PRANKS, kind)) PRANKS[kind][1]();
         },
         // Игра перерисовала экран — просыпаемся, если спали
         wake: loop,
         key(k) {
             lastInput = now();
             if (roomQuiet()) return;
+            if (show) {
+                hard.key(k);
+                loop();
+            }
+            if (hard.on) return;
             if (k === "back") A.back();
             else A.key();
         },
@@ -392,11 +481,13 @@
             warns++;
             lastInput = now();
             if (roomQuiet()) return;
+            hard.warn();
             if (show) Head.react("warn");
             else A.bonk();
         },
         tile({ el, mark, greens }) {
             if (roomQuiet()) return;
+            hard.tile(el, mark);
             if (mark === "correct") {
                 A.ding(greens);
                 if (show) sparks(el, 9, ["#69b265", "#93cf8e", "#fff"]);
@@ -410,6 +501,7 @@
             lastInput = now();
             if (!live()) return;
             if (EGGS[guess]) EGGS[guess]();
+            if (!over) hard.row(greens + near === 0);
             if (over) return;
             if (done || greens === n) { // своё в гонке отыграно, остальные ещё думают
                 Head.react(greens === n ? "win" : "lose");
@@ -421,6 +513,7 @@
         },
         end(end) {
             stop();
+            hard.end();
             if (roomQuiet()) return;
             if (!show) {
                 if (end.won) A.fanfare();
@@ -428,10 +521,13 @@
                 return;
             }
             Head.react(end.won ? "win" : "lose");
-            const info = { word: end.word || "слово", tries: end.tries, rival: end.rival };
+            const info = { word: end.word || "слово", tries: end.tries, rival: end.rival, won: end.won };
             pending = setTimeout(() => play(sceneFor(end), info), 1300);
         },
-        stop
+        stop() {
+            stop();
+            hard.calm();
+        }
     };
 
     /* ---- Кнопка и меню ---- */
@@ -473,12 +569,13 @@
             roomBox,
             toggle("Звук", () => A.on, value => {
                 A.set(value);
-                if (value) A.honk(1);
+                if (value) A.wow();
             }),
             toggle("Мультики и голова", () => show, value => {
                 show = value;
                 save(SHOW_KEY, value ? "1" : "0");
                 applyLive();
+                renderRoom();
             }),
             list
         );
@@ -505,14 +602,29 @@
     }
 
     const hostArmed = () => !!room && room.host && room.on;
+    const roomKey = () => `${!!room} ${hostArmed()} ${!!room && room.hard}`;
+
+    function setHardOwn(on) {
+        hardOwn = on;
+        save(HARD_KEY, on ? "1" : "0");
+        applyLive();
+        checkHard();
+    }
 
     // Пульт хоста появляется, только когда он сам включил хохотушки
     function renderRoom() {
         if (!roomBox) return;
+        const focused = roomBox.contains(document.activeElement);
         roomBox.replaceChildren();
         roomBox.className = hostArmed() ? "fun-room" : "";
         root.classList.toggle("armed", hostArmed());
+        if (!room) {
+            const own = toggle("Жесть", () => hardOwn && show, setHardOwn);
+            own.disabled = !show; // без мультиков жести не бывает
+            roomBox.append(own);
+        }
         if (!hostArmed()) return;
+        const everyone = toggle("Жесть для всех", () => room.hard, on => room.setHard(on));
         const title = document.createElement("div");
         title.className = "fun-count";
         title.textContent = "Устроить всем прямо сейчас:";
@@ -521,7 +633,7 @@
         const buttons = Object.entries(PRANKS).map(([kind, prank]) => {
             const b = document.createElement("button");
             b.type = "button";
-            b.textContent = prank.name;
+            b.textContent = prank[0];
             b.addEventListener("click", e => {
                 room.prank(kind);
                 if (e.detail) b.blur(); // после мыши буквы снова печатаются в игру
@@ -531,25 +643,27 @@
             return b;
         });
         pranks.append(...buttons);
-        roomBox.append(title, pranks);
+        roomBox.append(everyone, title, pranks);
+        if (focused) everyone.focus();
     }
 
     function renderMenu() {
         if (!list || panel.hidden) return;
-        const ids = Object.keys(SCENES), have = ids.filter(id => seen.includes(id)).length;
-        const head = document.createElement("div");
+        const head = document.createElement("div"), names = Film.names, ids = Object.keys(names), known = id => unlocked || seen.includes(id);
         head.className = "fun-count";
-        head.textContent = `Мультики: ${have} из ${ids.length}`;
+        head.textContent = Film.ready ? `Мультики: ${ids.filter(known).length} из ${ids.length}` : Film.failed ? "Мультики на этом устройстве не запускаются" : "Мультики загружаются…";
+        if (!Film.ready && live()) Film.load();
         list.replaceChildren(head, ...ids.map(id => {
-            const b = document.createElement("button"), known = seen.includes(id);
+            const b = document.createElement("button");
             b.type = "button";
-            b.textContent = known ? SCENES[id].name : "? ? ?";
-            b.disabled = !known;
-            if (!known) b.title = "Откроется в игре";
-            b.addEventListener("click", () => play(id, { word: "вордли", tries: 3, rival: "Гусь 3000" }));
+            b.textContent = known(id) ? names[id] : "? ? ?";
+            b.disabled = !known(id);
+            if (!known(id)) b.title = "Откроется в игре";
+            b.addEventListener("click", () => play(id, { word: "вордли", tries: 3, rival: "Лопоухий" }));
             return b;
         }));
     }
+    Film.wait(renderMenu);
 
     window.WordleFun = {
         on(name, data) {
@@ -560,14 +674,12 @@
                 console.error("Угар сломался:", err);
             }
         },
-        // Для проверки: кадр мультика в любой момент
-        _frame(ctx, id, t, W, H, word = "вордли", tries = 3) {
-            drawScene(ctx, id, t, W, H, { word, tries });
-        },
+        // Для проверки
         _play: play,
+        _trouble: name => hard.run(name),
         _egg: word => EGGS[word](),
         get _state() {
-            return { scene: scene && scene.id, pending: !!pending, toys: toys.length, looping, eggs: Object.keys(EGGS) };
+            return { scene: scene && (scene.id || "finale"), film: Film.ready, pending: !!pending, toys: toys.length, looping, hard: hard.on, busy: hard.busy, troubles: hard.names, eggs: Object.keys(EGGS) };
         }
     };
 })();
