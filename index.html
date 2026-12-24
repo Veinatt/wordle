@@ -2,9 +2,10 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Вордли</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="design.css">
 </head>
 <body>
 
@@ -80,6 +81,14 @@
 
     <section class="screen s-menu-network">
     <h2>По сети</h2>
+    <p class="or">войти по коду</p>
+    <div class="join-row">
+      <input id="joinCodeInput" type="text" placeholder="КОД" maxlength="4"
+             autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">
+      <button class="ghost" id="joinBtn" type="button">Войти</button>
+    </div>
+    <div class="error" id="menuError"></div>
+    <p class="or">или создать комнату</p>
     <div class="cards-grid">
       <button class="mode-card" id="createRaceBtn" type="button">
         <span class="mode-card-icon" aria-hidden="true">
@@ -102,20 +111,18 @@
         <span class="mode-card-desc">Загадывайте слова друг другу по очереди</span>
       </button>
     </div>
-    <p class="or">или войти по коду</p>
-    <div class="join-row">
-      <input id="joinCodeInput" type="text" placeholder="КОД" maxlength="4"
-             autocomplete="off" autocapitalize="characters" spellcheck="false">
-      <button class="ghost" id="joinBtn" type="button">Войти</button>
-    </div>
-    <div class="error" id="menuError"></div>
     <button class="ghost" id="networkBackBtn" type="button">Назад</button>
   </section>
 
   <section class="screen s-lobby">
     <h2 id="lobbyHeading">Комната создана</h2>
+    <p class="lobby-role" id="lobbyRole">Вы — хост</p>
     <p id="lobbySubheading">Отправьте другу код:</p>
     <div class="room-code" id="roomCodeDisplay">----</div>
+    <div class="lobby-actions">
+      <button class="ghost" id="copyCodeBtn" type="button">Скопировать код</button>
+      <button class="ghost" id="copyLinkBtn" type="button">Скопировать ссылку</button>
+    </div>
     <p id="lobbyStatus">Ожидание второго игрока…</p>
     <button class="primary" id="startRaceBtn" type="button" hidden>Начать игру</button>
     <button class="ghost" id="cancelLobbyBtn" type="button">Отменить</button>
@@ -126,6 +133,7 @@
     <p id="setupBody">Соперник будет его угадывать.<br>Слово скрыто — он его не увидит.</p>
     <input id="secretInput" type="password" placeholder="••••••" maxlength="7"
            autocomplete="new-password" spellcheck="false" autocapitalize="off">
+    <button class="ghost" id="toggleSecretBtn" type="button">Показать слово</button>
     <button class="primary" id="setSecretBtn" type="button">Загадать</button>
     <div class="error" id="setupError"></div>
     <p class="hint-text">Русские буквы, 4–7 символов, «ё» = «е». Можно любое слово — хоть прикол.</p>
@@ -146,10 +154,16 @@
     <div class="game-header">
       <div id="roundBadge" class="round-badge"></div>
       <div id="secretReminder" class="secret-reminder" hidden></div>
+      <div id="roundStats" class="round-stats" hidden></div>
+      <div id="matchSummary" class="match-summary" hidden></div>
       <div id="disconnectedBanner" class="disconnected-banner" hidden></div>
+      <div id="typingBanner" class="typing-banner" hidden></div>
+    </div>
+    <div id="opponentBoardWrap" class="opponent-board-wrap" hidden>
+      <div class="opponent-board-label">Соперник</div>
+      <div id="opponentBoard" class="opponent-board"></div>
     </div>
     <div id="board"></div>
-    <div id="matchSummary" class="match-summary" hidden></div>
     <div id="message"></div>
     <div id="keyboard"></div>
   </section>
@@ -164,7 +178,8 @@
 
 <script src="config.js" defer></script>
 <script src="words.js" defer></script>
-<script src="https://cdn.socket.io/4.7.5/socket.io.min.js" defer></script>
+<script src="evaluate.js" defer></script>
+<script src="socket.io.min.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

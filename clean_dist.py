@@ -198,4 +198,3 @@ with open("words_clean.js", "w", encoding="utf-8") as f:
     f.write("window.WORDLE_ANSWERS_TIERS = ")
     f.write(json.dumps(tiers_by_len, ensure_ascii=False))
     f.write(";\n")
-    f.write("\n`.trim().split(/\\s+/);\n")

@@ -1,0 +1,342 @@
+/* =========================================================================
+   Оформление поверх styles.css.
+   Чтобы откатить эти правки, уберите строку
+   <link rel="stylesheet" href="design.css">
+   из index.html. Файл styles.css при этом не меняется.
+   ========================================================================= */
+
+:root {
+  --design-bg: #101012;
+  --design-panel: #18181a;
+  --design-line: #3f3f43;
+  --design-line-strong: #6a6a70;
+  --design-text: #f0f0f2;
+  --design-muted: #b0b0b4;
+  --design-accent: #538d4e;
+  --design-radius: 12px;
+}
+
+body {
+  background:
+    radial-gradient(1200px 500px at 50% -80px, rgba(83, 141, 78, 0.12), transparent 60%),
+    var(--design-bg);
+  color: var(--design-text);
+}
+
+.app:not([data-screen="game"]) {
+  justify-content: flex-start;
+  padding-top: 28px;
+  gap: 22px;
+}
+
+.app:not([data-screen="game"]) h1 {
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--design-accent);
+}
+
+.app:not([data-screen="game"]) .screen {
+  margin: 0;
+}
+
+.app:not([data-screen="game"]) .app-footer {
+  margin-top: auto;
+}
+
+h2 {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.lead,
+.s-landing .lead {
+  color: var(--design-muted);
+}
+
+.mode-card {
+  border-radius: 16px;
+  border-color: #343438;
+  background: linear-gradient(180deg, #1e1e21 0%, #171719 100%);
+}
+
+.mode-card:hover {
+  border-color: #6a6a70;
+}
+
+#localBackBtn,
+#networkBackBtn {
+  width: 100%;
+}
+
+.join-row {
+  max-width: none;
+}
+
+#joinBtn {
+  background: var(--design-accent);
+  border-color: var(--design-accent);
+  color: #fff;
+}
+
+#joinBtn:hover {
+  background: #4a7d45;
+  border-color: #4a7d45;
+  color: #fff;
+}
+
+.s-lobby,
+.s-setup,
+.s-waiting-setup,
+.s-local-pass {
+  width: 100%;
+  max-width: 420px;
+  padding: 22px 18px 18px;
+  border: 1px solid #2e2e32;
+  border-radius: 18px;
+  background: var(--design-panel);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+}
+
+.s-setup input,
+.s-setup .primary,
+.s-setup .ghost,
+.s-lobby .primary,
+.s-lobby .ghost,
+.s-local-pass .primary,
+.lobby-actions {
+  width: 100%;
+  max-width: none;
+}
+
+.s-lobby .room-code {
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  letter-spacing: 0.28em;
+  text-indent: 0.28em;
+  background: #121214;
+}
+
+.tile {
+  border-radius: 10px;
+  border-color: var(--design-line-strong);
+  background: #1c1c1f;
+}
+
+.tile.filled {
+  border-color: #8a8a90;
+  background: #232326;
+}
+
+.opponent-board .tile {
+  border-radius: 5px;
+  background: #1c1c1f;
+}
+
+.app[data-screen="game"] .s-game {
+  justify-content: flex-start;
+}
+
+.app[data-screen="game"] #keyboard {
+  margin-top: auto;
+  background: #161618;
+  border: 1px solid #2a2a2e;
+}
+
+.key {
+  border-radius: 10px;
+}
+
+.round-badge {
+  border-radius: 999px;
+  padding: 5px 12px;
+  color: #d5d5d8;
+}
+
+.secret-reminder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px 12px;
+  border-radius: 14px;
+  border: 1px solid #3f4a3c;
+  background: #172016;
+  color: #d7ead4;
+}
+
+.secret-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #b7d3b3;
+}
+
+.secret-word {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.secret-letter {
+  min-width: 38px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: #538d4e;
+  color: #fff;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.round-stats {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid #2e2e32;
+  background: #18181a;
+}
+
+.app[data-screen="game"] .match-summary {
+  flex: 0 0 auto;
+  max-height: 42vh;
+}
+
+.app-footer {
+  align-items: stretch;
+}
+
+.app-footer button {
+  flex: 1 1 0;
+  max-width: none;
+  min-height: 42px;
+  white-space: normal;
+  line-height: 1.25;
+}
+
+#nextRoundBtn {
+  flex: 1.45 1 0;
+}
+
+#exitBtn {
+  flex: 0.9 1 0;
+}
+
+.tile.flip {
+  animation: tile-open .32s ease forwards;
+}
+
+@keyframes tile-open {
+  0% { transform: rotateX(0) scale(1); }
+  50% { transform: rotateX(90deg) scale(1.04); }
+  100% { transform: rotateX(0) scale(1); }
+}
+
+.tile.reveal-hit.correct {
+  animation: hit-correct .55s ease;
+  box-shadow: 0 0 0 0 rgba(106, 170, 100, 0.0), 0 0 18px rgba(106, 170, 100, 0.75);
+}
+
+.tile.reveal-hit.present {
+  animation: hit-present .55s ease;
+  box-shadow: 0 0 0 0 rgba(201, 180, 88, 0.0), 0 0 18px rgba(201, 180, 88, 0.7);
+}
+
+@keyframes hit-correct {
+  0% { transform: scale(1); filter: brightness(1); }
+  40% { transform: scale(1.12); filter: brightness(1.25); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+@keyframes hit-present {
+  0% { transform: scale(1); filter: brightness(1); }
+  40% { transform: scale(1.1); filter: brightness(1.2); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+.row.win-row .tile.win-bounce {
+  animation: win-bounce .7s cubic-bezier(.2, 1.4, .3, 1);
+}
+
+@keyframes win-bounce {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-14px) scale(1.08); }
+  70% { transform: translateY(2px) scale(0.98); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+.fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 40;
+}
+
+.fx-confetti {
+  position: absolute;
+  width: 11px;
+  height: 16px;
+  border-radius: 2px;
+  opacity: 1;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.25);
+  animation: confetti-fall 1.8s ease-in forwards;
+}
+
+@keyframes confetti-fall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); opacity: 1; }
+  100% { transform: translate3d(var(--dx), 78vh, 0) rotate(var(--rot)) scale(0.7); opacity: 0; }
+}
+
+.row.win-row {
+  filter: drop-shadow(0 0 16px rgba(106, 170, 100, 0.55));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile.flip,
+  .tile.reveal-hit.correct,
+  .tile.reveal-hit.present,
+  .row.win-row .tile.win-bounce,
+  .fx-confetti {
+    animation: none;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .app:not([data-screen="game"]) {
+    padding-top: 16px;
+    gap: 16px;
+  }
+
+  .app:not([data-screen="game"]) h1 {
+    font-size: 30px;
+  }
+
+  .s-lobby,
+  .s-setup,
+  .s-waiting-setup,
+  .s-local-pass {
+    padding: 18px 14px 14px;
+  }
+
+  .key {
+    height: 46px;
+    font-size: clamp(12px, 3.1vw, 15px);
+  }
+
+  .key.wide {
+    font-size: clamp(11px, 2.6vw, 13px);
+  }
+}

@@ -1,6 +1,9 @@
 # Зависимости Node.js (в корне и в папке server/)
 node_modules/
 
+# Снимок комнат на диске
+server/data/
+
 # Логи и кэш
 npm-debug.log*
 yarn-debug.log*

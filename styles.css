@@ -80,7 +80,7 @@ p {
 .screen.is-leaving { animation: screen-out .15s ease forwards; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .screen, .exit-btn { animation: none; }
+  .screen { animation: none; }
 }
 
 .app[data-screen="landing"]       .s-landing       { display: flex; flex-direction: column; align-items: center; gap: 12px; }
@@ -126,20 +126,6 @@ button { font-family: inherit; cursor: pointer; }
 }
 .ghost:hover { border-color: #565758; color: #fff; }
 .ghost:disabled { opacity: .5; cursor: not-allowed; }
-
-.exit-btn {
-  margin-top: 8px;
-  padding: 8px 16px;
-  font-size: 13px;
-  font-weight: 500;
-  border: 1px solid #3a3a3c;
-  border-radius: 8px;
-  background: transparent;
-  color: #a8a8a8;
-  transition: border-color .15s, color .15s;
-  animation: screen-in .25s ease both;
-}
-.exit-btn:hover { border-color: #565758; color: #fff; }
 
 /* =========================================================================
    ПОЛЯ ВВОДА
@@ -366,6 +352,46 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
   border-radius: 8px;
   background: #2a2000;
 }
+.typing-banner {
+  font-size: 12px;
+  font-weight: 500;
+  color: #a0c4ff;
+}
+.opponent-board-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.opponent-board-label {
+  font-size: 12px;
+  color: #a8a8a8;
+}
+.opponent-board {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+}
+.opponent-board .row { gap: 4px; }
+.opponent-board .tile {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  font-size: 0;
+}
+.lobby-role {
+  font-size: 13px;
+  font-weight: 600;
+  color: #a0c4ff;
+}
+.lobby-actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 360px;
+}
+.lobby-actions button { flex: 1 1 0; }
 
 /* =========================================================================
    АДАПТИВ
@@ -382,17 +408,7 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
    МЕНЮ
    ========================================================================= */
 /* Кнопки режимов — одной ширины, подпись вплотную под своей кнопкой */
-.s-landing > .primary,
-.menu-item > .primary { width: 100%; max-width: 320px; }
-
-.menu-item {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-.menu-item .hint-text { max-width: 320px; text-wrap: balance; }
+.s-landing > .primary { width: 100%; max-width: 320px; }
 
 /* =========================================================================
    КАРТОЧКИ РЕЖИМОВ
@@ -508,15 +524,16 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
 html, body { height: 100%; }
 body {
   padding: 8px 12px;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   min-height: 100vh;
   min-height: 100dvh;
 }
 .app {
   gap: 8px;
-  min-height: calc(100dvh - 16px);
+  min-height: calc(100dvh - 16px - env(safe-area-inset-bottom, 0px));
 }
 .app[data-screen="game"] {
-  height: calc(100dvh - 16px);
+  height: calc(100dvh - 16px - env(safe-area-inset-bottom, 0px));
   min-height: 0;
   overflow: hidden;
 }
@@ -567,6 +584,7 @@ body {
   gap: 8px;
   justify-content: center;
   align-items: center;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 .app-footer button {
   flex: 1 1 0;
@@ -627,9 +645,9 @@ body {
 .ms-round { color: #8f8f92; font-weight: 600; }
 
 @media (max-width: 420px) {
-  body { padding: 6px 8px; }
-  .app { min-height: calc(100dvh - 12px); }
-  .app[data-screen="game"] { height: calc(100dvh - 12px); }
+  body { padding: 6px 8px; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
+  .app { min-height: calc(100dvh - 12px - env(safe-area-inset-bottom, 0px)); }
+  .app[data-screen="game"] { height: calc(100dvh - 12px - env(safe-area-inset-bottom, 0px)); }
   #keyboard { gap: 4px; padding: 5px; border-radius: 10px; }
   .kb-row { gap: 4px; }
   .key { height: 40px; border-radius: 7px; font-size: clamp(11px, 2.8vw, 14px); }
