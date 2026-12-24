@@ -18,7 +18,8 @@
         }) : {
             connected: false,
             emit: function () {},
-            on: function () {}
+            on: function () {},
+            once: function () {}
         };
 
     /* =====================================================================
@@ -62,28 +63,23 @@
     const nextRoundBtn = document.getElementById("nextRoundBtn");
     const secretReminderEl = document.getElementById("secretReminder");
     const disconnectedBannerEl = document.getElementById("disconnectedBanner");
-    const typingBannerEl = document.getElementById("typingBanner");
-    const opponentBoardEl = document.getElementById("opponentBoard");
-    const opponentBoardWrapEl = document.getElementById("opponentBoardWrap");
+    const opponentBoardsEl = document.getElementById("opponentBoards");
+    const lobbyPlayersEl = document.getElementById("lobbyPlayers");
     const roundBadgeEl = document.getElementById("roundBadge");
     const exitBtn = document.getElementById("exitBtn");
+    const gameExitBtn = document.getElementById("gameExitBtn");
+    const raceTimerEl = document.getElementById("raceTimer");
+    const standingsEl = document.getElementById("standings");
+    const gameBottomEl = document.getElementById("gameBottom");
     const soloStatsLine = document.getElementById("soloStatsLine");
     const matchSummaryEl = document.getElementById("matchSummary");
-    const roundStatsEl = document.getElementById("roundStats");
-    // Общий слот под основной доской: поле соперника и загаданное слово
-    let secondaryAreaEl = null;
-
-    function setupSecondarySlot() {
-        if (!boardEl) return;
-        secondaryAreaEl = document.createElement("div");
-        secondaryAreaEl.id = "secondaryArea";
-        secondaryAreaEl.className = "secondary-area";
-        boardEl.insertAdjacentElement("afterend", secondaryAreaEl);
-        if (opponentBoardWrapEl) secondaryAreaEl.appendChild(opponentBoardWrapEl);
-        if (secretReminderEl) secondaryAreaEl.appendChild(secretReminderEl);
-    }
-    setupSecondarySlot();
-
+    // Боковые панели видны только на широком экране (та же граница в design.css)
+    const soloResultEl = document.getElementById("soloResult");
+    const layoutEl = document.querySelector(".layout");
+    const sideInfoEl = document.getElementById("sideInfo");
+    const sideExtraEl = document.getElementById("sideExtra");
+    const sideOpponentsEl = document.getElementById("sideOpponents");
+    const wideQuery = window.matchMedia("(min-width: 1120px)");
     /* =====================================================================
        Состояние
        ===================================================================== */
@@ -108,22 +104,21 @@
         disconnectedOpponent: false,
         keyEls: {},
         animatedGuessCount: 0,
+        revealRow: -1, // ряд, который сейчас переворачивается; -1 — анимации нет
         // race-специфика
         winner: null,
         myFinished: false,
-        opponentTries: 0,
-        opponentFinished: false,
-        opponentSolved: false,
-        myReady: false,
-        opponentReady: false,
+        players: [], // все места в комнате, включая своё
+        maxPlayers: 4,
+        hostId: null,
+        randomLength: false,
+        raceGoal: "accuracy",
         myScore: 0,
         opponentScore: 0,
         totalRounds: 5,
         matchOver: false,
-        matchWinner: null,
+        matchWinners: [],
         roundHistory: [],
-        opponentResults: [],
-        opponentTyping: 0,
         finishDeadline: null,
     };
 
@@ -159,6 +154,79 @@
     const DICTIONARY = window.WORDLE_WORDS || [];
     const ANSWERS = window.WORDLE_ANSWERS || DICTIONARY;
     const ANSWER_TIERS = window.WORDLE_ANSWERS_TIERS || null;
+
+    /* ---- Длина слова: выбирается в меню, общая для бота и соревнования ---- */
+    const WORD_LENGTHS = [4, 5, 6, 7];
+    const RANDOM_LENGTH = "random"; // своя длина у каждого слова или раунда
+    const WORD_LENGTH_KEY = "wordle-word-length-v1";
+
+    function loadWordLength() {
+        try {
+            const raw = localStorage.getItem(WORD_LENGTH_KEY);
+            if (raw === RANDOM_LENGTH) return raw;
+            if (WORD_LENGTHS.includes(Number(raw))) return Number(raw);
+        } catch (e) {}
+        return SOLO_WORD_LENGTH;
+    }
+
+    let chosenWordLength = loadWordLength();
+
+    /* ---- Режим соревнования: на точность или на скорость ---- */
+    const RACE_GOAL_KEY = "wordle-race-goal-v1";
+    const RACE_GOAL_HINTS = {
+        accuracy: "Победит тот, кому хватит меньше попыток",
+        speed: "Победит тот, кто угадает первым"
+    };
+
+    let chosenRaceGoal = "accuracy";
+    try {
+        if (localStorage.getItem(RACE_GOAL_KEY) === "speed") chosenRaceGoal = "speed";
+    } catch (e) {}
+
+    function setupGoalPicker() {
+        const buttons = document.querySelectorAll(".goal-picker button");
+        const refresh = () => {
+            buttons.forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.goal === chosenRaceGoal)));
+            document.getElementById("raceGoalHint").textContent = RACE_GOAL_HINTS[chosenRaceGoal];
+        };
+        buttons.forEach(btn => btn.addEventListener("click", () => {
+            chosenRaceGoal = btn.dataset.goal;
+            try {
+                localStorage.setItem(RACE_GOAL_KEY, chosenRaceGoal);
+            } catch (e) {}
+            refresh();
+        }));
+        refresh();
+    }
+
+    function setupLengthPickers() {
+        const pickers = document.querySelectorAll(".length-picker");
+        const refresh = () => {
+            pickers.forEach(picker => picker.querySelectorAll("button").forEach(btn => {
+                btn.setAttribute("aria-pressed", String(btn.dataset.length === String(chosenWordLength)));
+            }));
+        };
+        pickers.forEach(picker => [...WORD_LENGTHS, RANDOM_LENGTH].forEach(len => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.dataset.length = String(len);
+            btn.textContent = len === RANDOM_LENGTH ? "Любая" : String(len);
+            btn.setAttribute("aria-label", len === RANDOM_LENGTH ?
+                "Любая длина, каждый раз случайная" :
+                `${len} ${plural(len, ["буква", "буквы", "букв"])}`);
+            btn.addEventListener("click", () => {
+                chosenWordLength = len;
+                try {
+                    localStorage.setItem(WORD_LENGTH_KEY, String(len));
+                } catch (e) {}
+                refresh();
+            });
+            picker.appendChild(btn);
+        }));
+        refresh();
+    }
+    setupLengthPickers();
+    setupGoalPicker();
 
     function isKnownWord(n) {
         return DICTIONARY.indexOf(n) !== -1;
@@ -511,9 +579,15 @@
         screenTarget = target;
         if (fromEl) fromEl.classList.remove("is-leaving");
 
+        // Размеры доски можно измерить, только когда игровой экран уже показан
+        const show = () => {
+            appEl.dataset.screen = target;
+            if (target === "game" && inGameState()) renderGame();
+        };
+
         // Возврат назад, пока экран ещё гаснет, — просто оставляем его
         if (target === from || !fromEl) {
-            appEl.dataset.screen = target;
+            show();
             return;
         }
 
@@ -521,43 +595,86 @@
         // новый экран появляется уже с анимацией появления (см. styles.css)
         fromEl.classList.add("is-leaving");
         screenTimer = setTimeout(() => {
-            appEl.dataset.screen = target;
+            show();
             fromEl.classList.remove("is-leaving");
             screenTimer = null;
         }, SCREEN_FADE_OUT_MS);
     }
 
     function updateScreen() {
-        setScreen(computeScreen());
-        exitBtn.hidden = state.mode === "menu";
+        const screen = computeScreen();
+        setScreen(screen);
+        // В лобби и в игре выход свой: «Выйти из комнаты» и кнопка в шапке
+        exitBtn.hidden = state.mode === "menu" || screen === "lobby" || screen === "game";
+        if (!inGameState()) renderSidePanels();
+    }
+
+    function inGameState() {
+        return state.mode !== "menu" && ["playing", "won", "lost", "finished"].includes(state.serverState);
+    }
+
+    // Раунд закончен и последний ряд уже открылся
+    function isRoundOver() {
+        return inGameState() && state.serverState !== "playing" && state.revealRow < 0;
+    }
+
+    function isNetworkSetter() {
+        return state.mode === "network" && state.gameMode === "turn" && state.isSetter;
     }
 
     /* =====================================================================
        Доска
        ===================================================================== */
-        function computeTileSize() {
-        if (!state.wordLength) return 60;
-        const GAP = 8;
-        const availW = Math.min(500, window.innerWidth - 24);
+    let lastKeyboardHeight = 162;
 
-        const isRace = state.mode === "network" && state.gameMode === "race";
-        let reserved = 130; // бейдж, сообщение, футер, отступы
+    function keyboardHeight() {
+        const wasHidden = keyboardEl.hidden;
+        keyboardEl.hidden = false;
+        const h = keyboardEl.offsetHeight;
+        keyboardEl.hidden = wasHidden;
+        if (h) lastKeyboardHeight = h;
+        return lastKeyboardHeight;
+    }
 
-        if (isRace) {
-            if (state.matchOver) return 48; // в конце матча доска скрыта
-            reserved += 120; // единый слот: поле соперника ИЛИ загаданное слово
-            reserved += 165; // клавиатура
-        } else {
-            reserved += 165; // клавиатура
-            if (state.serverState === "won" || state.serverState === "lost") {
-                reserved += 85; // компактная плашка загаданного слова
-            }
-        }
+    // Поля соперников под доской (узкий экран): всегда шесть рядов
+    function opponentSlot() {
+        const count = Math.max(1, opponents().length);
+        const gap = 2;
+        const maxWidth = ((appEl.clientWidth || 340) - (count - 1) * 10) / count;
+        const byHeight = window.innerHeight < 700 ? 8 : window.innerHeight < 800 ? 9 : 11;
+        const tile = Math.max(5, Math.min(byHeight, Math.floor(maxWidth / state.wordLength) - gap));
+        return {
+            tile,
+            gap,
+            height: 30 + state.maxTries * (tile + gap)
+        };
+    }
 
-        const availH = Math.max(window.innerHeight - reserved, 140);
-        const byWidth = Math.floor((availW - (state.wordLength - 1) * GAP) / state.wordLength);
-        const byHeight = Math.floor((availH - (state.maxTries - 1) * GAP) / state.maxTries);
-        return Math.max(Math.min(byWidth, byHeight, 76), 22);
+    // Размер и место доски считаем так, будто клавиатура всегда на экране:
+    // тогда в конце раунда доска не прыгает и не меняет размер
+    function boardMetrics() {
+        const n = state.wordLength;
+        const rows = state.maxTries;
+        const gap = window.innerWidth <= 420 ? ({
+            4: 8,
+            5: 7,
+            6: 6,
+            7: 5
+        })[n] || 6 : 8;
+        const height = appEl.dataset.screen === "game" ? appEl.clientHeight : window.innerHeight - 16;
+        let reserved = 52 + 42 + 16 + keyboardHeight(); // шапка, сообщение, отступы
+        if (state.gameMode === "race" && !wideQuery.matches) reserved += opponentSlot().height;
+
+        const cap = !wideQuery.matches || window.innerHeight < 900 ? 76 : window.innerHeight < 1000 ? 84 : 96;
+        const byWidth = ((appEl.clientWidth || 340) - (n - 1) * gap) / n;
+        const byHeight = (height - reserved - (rows - 1) * gap) / rows;
+        const tile = Math.max(24, Math.floor(Math.min(byWidth, byHeight, cap)));
+        const free = height - reserved - rows * tile - (rows - 1) * gap;
+        return {
+            tile,
+            gap,
+            top: Math.max(0, Math.floor(free / 2))
+        };
     }
 
     function canType() {
@@ -575,83 +692,129 @@
             boardEl.innerHTML = "";
             return;
         }
-        const tileSize = computeTileSize();
-        boardEl.style.setProperty("--tile", tileSize + "px");
-        appEl.style.setProperty("--tile", tileSize + "px");
-        appEl.style.setProperty("--word-len", String(state.wordLength));
-
-        boardEl.innerHTML = "";
         const n = state.wordLength;
-        const editableRow = canType() ? state.guesses.length : -1;
+        const {
+            tile: tileSize,
+            gap,
+            top
+        } = boardMetrics();
+        boardEl.style.setProperty("--tile", tileSize + "px");
+        boardEl.style.setProperty("--gap", gap + "px");
+        boardEl.style.marginTop = top + "px";
+        // Боковые панели начинаются на уровне доски; 52px — шапка игры
+        layoutEl.style.setProperty("--board-top", 52 + top + "px");
 
-        for (let r = 0; r < state.maxTries; r++) {
-            const rowEl = document.createElement("div");
-            rowEl.className = "row";
-            rowEl.style.gridTemplateColumns = `repeat(${n}, var(--tile))`;
-            const g = state.guesses[r];
-            for (let c = 0; c < n; c++) {
-                const tile = document.createElement("div");
-                tile.className = "tile";
-                if (g) {
-                    tile.textContent = g.guess[c];
-                    tile.classList.add(g.result[c]);
-                } else if (r === editableRow) {
-                    const ch = state.current[c] || "";
-                    tile.textContent = ch;
-                    if (ch) tile.classList.add("filled");
+        // Клетки обновляем на месте: пересоздание обрывало бы переворот букв
+        const shape = `${n}x${state.maxTries}`;
+        if (boardEl.dataset.shape !== shape) {
+            boardEl.dataset.shape = shape;
+            boardEl.innerHTML = "";
+            for (let r = 0; r < state.maxTries; r++) {
+                const rowEl = document.createElement("div");
+                rowEl.className = "row";
+                rowEl.style.gridTemplateColumns = `repeat(${n}, var(--tile))`;
+                for (let c = 0; c < n; c++) {
+                    const tile = document.createElement("div");
+                    tile.className = "tile";
+                    rowEl.appendChild(tile);
                 }
-                rowEl.appendChild(tile);
+                boardEl.appendChild(rowEl);
             }
-            boardEl.appendChild(rowEl);
         }
+
+        const editableRow = canType() ? state.guesses.length : -1;
+        // Слово набрано целиком — подсвечиваем «Ввод»
+        const enterKey = keyboardEl.querySelector(".key-enter");
+        if (enterKey) enterKey.classList.toggle("ready", canType() && state.current.length === n);
+        // Угаданные места просвечивают в строке ввода, пока там нет своей буквы
+        const hints = [];
+        visibleGuesses().forEach(g => g.result.forEach((mark, i) => {
+            if (mark === "correct") hints[i] = g.guess[i];
+        }));
+        for (let r = 0; r < state.maxTries; r++) {
+            const rowEl = boardEl.children[r];
+            const g = state.guesses[r];
+            const revealing = r === state.revealRow;
+            rowEl.classList.toggle("active", r === editableRow);
+            for (let c = 0; c < n; c++) {
+                const tile = rowEl.children[c];
+                const ch = g ? g.guess[c] : r === editableRow ? state.current[c] || "" : "";
+                if (ch && !g && tile.textContent !== ch) replayClass(tile, "pop");
+                tile.textContent = ch;
+                if (r === editableRow && !ch && hints[c]) tile.dataset.hint = hints[c];
+                else delete tile.dataset.hint;
+                if (revealing) continue; // цвета по одному открывает revealLastRow
+                tile.classList.toggle("filled", !!ch && !g);
+                ["correct", "present", "absent"].forEach(mark => {
+                    tile.classList.toggle(mark, !!g && g.result[c] === mark);
+                });
+            }
+        }
+    }
+
+    function replayClass(node, name) {
+        node.classList.remove(name);
+        void node.offsetWidth;
+        node.classList.add(name);
+        node.addEventListener("animationend", () => node.classList.remove(name), {
+            once: true
+        });
     }
 
     function prefersReducedMotion() {
         return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     }
 
-    function animateLastRow() {
-        const r = state.guesses.length - 1;
-        const rowEl = boardEl.children[r];
-        if (!rowEl) return;
-        const last = state.guesses[r];
-        if (!last) return;
+    let revealToken = 0;
+    let raceWinPending = false; // победа в раунде гонки ждёт конца анимации
 
-        const reduced = prefersReducedMotion();
-        const step = reduced ? 0 : 180;
-        const revealAt = reduced ? 0 : 150;
-        const doneAt = reduced ? 0 : (state.wordLength - 1) * step + 320;
-
-        for (let c = 0; c < state.wordLength; c++) {
-            (function (i) {
-                const tile = rowEl.children[i];
-                if (!tile) return;
-                tile.classList.remove("correct", "present", "absent", "flip", "reveal-hit");
-                setTimeout(() => {
-                    tile.classList.add("flip");
-                    setTimeout(() => {
-                        const mark = last.result[i];
-                        tile.classList.add(mark);
-                        if (mark === "correct" || mark === "present") {
-                            tile.classList.add("reveal-hit");
-                        }
-                    }, revealAt);
-                }, i * step);
-            })(c);
-        }
-
-        setTimeout(() => {
-            updateKeysFromHistory();
-            if (last.result.every(mark => mark === "correct")) celebrateWin(rowEl);
-        }, doneAt);
+    function cancelReveal() {
+        revealToken++;
+        state.revealRow = -1;
+        raceWinPending = false;
     }
 
-    function celebrateWin(rowEl) {
-        if (!rowEl) return;
-        rowEl.classList.add("win-row");
-        Array.from(rowEl.children).forEach((tile, i) => {
-            setTimeout(() => tile.classList.add("win-bounce"), prefersReducedMotion() ? 0 : i * 70);
+    function revealLastRow() {
+        const token = ++revealToken;
+        const rowEl = boardEl.children[state.revealRow];
+        const last = state.guesses[state.revealRow];
+        const reduced = prefersReducedMotion();
+        const step = reduced ? 0 : 180;
+        const later = (fn, ms) => setTimeout(() => {
+            if (token === revealToken) fn();
+        }, ms);
+
+        last.result.forEach((mark, i) => {
+            const tile = rowEl.children[i];
+            later(() => {
+                if (!reduced) replayClass(tile, "flip");
+                later(() => {
+                    tile.classList.remove("filled");
+                    tile.classList.add(mark);
+                }, reduced ? 0 : 150);
+            }, i * step);
         });
+
+        later(() => {
+            state.revealRow = -1;
+            updateKeysFromHistory();
+            renderGame();
+            if (last.result.every(mark => mark === "correct")) celebrateRow(rowEl);
+            if (raceWinPending) celebrateRaceWin();
+        }, reduced ? 0 : (last.result.length - 1) * step + 340);
+    }
+
+    // В гонке угаданное слово ещё не победа — конфетти только победителю раунда
+    function celebrateRow(rowEl) {
+        if (prefersReducedMotion()) return;
+        Array.from(rowEl.children).forEach((tile, i) => {
+            setTimeout(() => replayClass(tile, "win-bounce"), i * 70);
+        });
+        if (state.gameMode !== "race" && !isNetworkSetter()) burstConfetti();
+    }
+
+    function celebrateRaceWin() {
+        raceWinPending = false;
         if (!prefersReducedMotion()) burstConfetti();
     }
 
@@ -665,7 +828,7 @@
             document.body.appendChild(layer);
         }
         layer.innerHTML = "";
-        const colors = ["#6aaa64", "#c9b458", "#f4f4f5", "#8fd18a", "#f0d56a", "#ffffff"];
+        const colors = ["#69b265", "#dcb64c", "#eff2ec", "#93cf8e", "#f0d27a"];
         for (let i = 0; i < 64; i++) {
             const piece = document.createElement("span");
             piece.className = "fx-confetti";
@@ -682,8 +845,13 @@
         }, 2200);
     }
 
+    // Без ряда, который ещё переворачивается, — чтобы не подсказать раньше времени
+    function visibleGuesses() {
+        return state.revealRow < 0 ? state.guesses : state.guesses.slice(0, state.revealRow);
+    }
+
     function updateKeysFromHistory() {
-        state.guesses.forEach(g => {
+        visibleGuesses().forEach(g => {
             for (let i = 0; i < g.guess.length; i++) updateKey(g.guess[i], g.result[i]);
         });
     }
@@ -707,7 +875,11 @@
                     btn.dataset.key = "enter";
                 } else if (k === "back") {
                     btn.classList.add("wide", "key-back");
-                    btn.textContent = "⌫";
+                    btn.setAttribute("aria-label", "Стереть букву");
+                    btn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" ' +
+                        'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ' +
+                        'aria-hidden="true"><path d="M8.5 5H20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H8.5L3 12z"/>' +
+                        '<path d="m11 9.5 5 5m0-5-5 5"/></svg>';
                     btn.dataset.key = "back";
                 } else {
                     btn.textContent = k;
@@ -726,6 +898,8 @@
         keyboardEl.querySelectorAll(".key").forEach(btn => {
             btn.disabled = !enabled;
         });
+        // На время отправки слова и переворота букв клавиатуру не гасим
+        keyboardEl.classList.toggle("dimmed", !enabled && !state.busy && state.revealRow < 0);
     }
 
     function resetKeyboard() {
@@ -764,14 +938,6 @@
                 renderBoard();
             }
         }
-        notifyTyping();
-    }
-
-    function notifyTyping() {
-        if (state.mode !== "network" || !socket.connected) return;
-        socket.emit("typing", {
-            length: state.current.length
-        });
     }
 
     function submitGuess() {
@@ -803,12 +969,8 @@
             word: state.current
         }, res => {
             finish();
+            // При успехе ряд заполнит state с сервера — он же очистит ввод
             if (res && res.error) flash(res.error, "warn");
-            else {
-                state.current = "";
-                renderBoard();
-                notifyTyping();
-            }
         });
     }
 
@@ -953,8 +1115,11 @@
 
     // Новое слово из словаря — без таймера, игрок думает сколько угодно
     function soloNewWord() {
-        solo.wordLength = SOLO_WORD_LENGTH;
-        const w = pickSoloAnswer(SOLO_WORD_LENGTH, soloStats.streak);
+        const len = chosenWordLength === RANDOM_LENGTH ?
+            WORD_LENGTHS[Math.floor(Math.random() * WORD_LENGTHS.length)] :
+            chosenWordLength;
+        solo.wordLength = len;
+        const w = pickSoloAnswer(len, soloStats.streak);
 
         if (!w) {
             // словарь не подошёл — не даём упасть
@@ -1030,6 +1195,8 @@
         if (cls === "warn") buzz();
         messageEl.textContent = text;
         messageEl.className = cls || "";
+        const row = boardEl.children[state.guesses.length];
+        if (cls === "warn" && row && !prefersReducedMotion()) replayClass(row, "shake");
         clearTimeout(flashTimer);
         flashTimer = setTimeout(() => {
             if (["playing", "won", "lost", "finished"].includes(state.serverState)) {
@@ -1044,6 +1211,7 @@
     function applyServerState(s) {
         const prevState = state.serverState;
         const prevRound = state.round;
+        const prevGuessCount = state.guesses.length;
 
         state.serverState = s.state;
         state.round = s.round || 1;
@@ -1056,28 +1224,32 @@
         state.isSetter = !!s.isSetter;
         state.secret = ("secret" in s) ? s.secret : null;
 
-        if (state.mode === "network" && "opponentOnline" in s) {
-            state.disconnectedOpponent = s.opponentOnline === false;
-            renderDisconnectedBanner();
-        }
         // 'turn' | 'race' | 'solo'
         if (s.mode) state.gameMode = s.mode;
+        if (state.mode === "network") {
+            state.disconnectedOpponent = s.opponentOnline === false;
+        }
         state.winner = s.winner || null;
         state.myFinished = !!s.finished;
-        state.opponentTries = s.opponentTries || 0;
-        state.opponentFinished = !!s.opponentFinished;
-        state.opponentSolved = !!s.opponentSolved;
-        state.myReady = !!s.myReady;
-        state.opponentReady = !!s.opponentReady;
+        state.players = s.players || [];
+        state.maxPlayers = s.maxPlayers || 4;
+        state.hostId = s.hostId || null;
+        state.randomLength = !!s.randomLength;
+        state.raceGoal = s.raceGoal || "accuracy";
         state.myScore = s.myScore || 0;
         state.opponentScore = s.opponentScore || 0;
         state.totalRounds = s.totalRounds || 5;
         state.matchOver = !!s.matchOver;
-        state.matchWinner = s.matchWinner || null;
+        state.matchWinners = s.matchWinners || [];
         state.roundHistory = s.roundHistory || [];
-        state.opponentResults = s.opponentResults || [];
-        state.opponentTyping = s.opponentTyping || 0;
         state.finishDeadline = s.finishDeadline || null;
+        if (state.mode === "network") renderDisconnectedBanner();
+
+        // Раунд могло закрыть время — недописанное слово в новый не переносим
+        if (state.gameMode === "race" && prevState === "finished" && s.state === "playing") {
+            state.current = "";
+        }
+        if (state.mode === "network" && state.guesses.length > prevGuessCount) state.current = "";
 
         if (state.mode === "local" && state.gameMode === "solo") {
             if (prevState === "playing" && s.state === "won") {
@@ -1092,38 +1264,31 @@
         updateScreen();
 
         /* ---- Лобби ---- */
-        /* ---- Лобби ---- */
-        if (state.serverState === "waiting" || state.serverState === "ready") {
-            roomCodeDisplay.textContent = state.roomId || "----";
+        if (state.serverState === "waiting") {
+            const isRace = state.gameMode === "race";
+            const isHost = isRace ? state.role === state.hostId : state.role === "host";
+            const count = activePlayers().length;
+            roomCodeDisplay.replaceChildren(...(state.roomId || "----").split("").map(ch => el("span", "", ch)));
+            startRaceBtn.hidden = !(isRace && isHost && count >= 2);
+            renderLobbyPlayers();
+            lobbyRoleEl.hidden = isRace; // своё место уже подсвечено в списке игроков
 
-            if (state.role === "host") {
+            if (isHost) {
                 lobbyHeading.textContent = "Комната создана";
                 lobbyRoleEl.textContent = "Вы — хост";
-                lobbySubheading.textContent = "Отправьте другу код или ссылку:";
-                if (state.gameMode === "race") {
-                    lobbyStatus.textContent = state.hasGuest ?
-                        "Второй игрок подключился. Нажмите «Начать игру»." :
-                        "Ожидание второго игрока…";
-                    startRaceBtn.hidden = !state.hasGuest;
-                } else {
-                    lobbyStatus.textContent = "Ожидание второго игрока…";
-                    startRaceBtn.hidden = true;
-                }
+                lobbySubheading.textContent = isRace ?
+                    "Отправьте друзьям код или ссылку:" :
+                    "Отправьте другу код или ссылку:";
+                if (!isRace) lobbyStatus.textContent = "Ожидание второго игрока…";
+                else if (count < 2) lobbyStatus.textContent = "Ждём игроков — нужен хотя бы ещё один";
+                else if (count < state.maxPlayers) lobbyStatus.textContent = "Можно начинать или подождать остальных";
+                else lobbyStatus.textContent = "Все в сборе. Нажмите «Начать игру»";
                 cancelLobbyBtn.textContent = "Отменить";
             } else {
                 lobbyHeading.textContent = "Лобби";
                 lobbyRoleEl.textContent = "Вы — гость";
                 lobbySubheading.textContent = "Код комнаты:";
-                if (state.gameMode === "race") {
-                    lobbyStatus.textContent = state.hasHost ?
-                        "Хост ещё не нажал «Начать игру»." :
-                        "Ожидание хоста…";
-                } else {
-                    lobbyStatus.textContent = state.hasHost ?
-                        "Ожидание начала игры…" :
-                        "Ожидание первого игрока…";
-                }
-                startRaceBtn.hidden = true;
+                lobbyStatus.textContent = "Хост ещё не нажал «Начать игру»";
                 cancelLobbyBtn.textContent = "Выйти из комнаты";
             }
         } else {
@@ -1155,68 +1320,32 @@
         }
 
         /* ---- Игровые состояния ---- */
-        if (["playing", "won", "lost", "finished"].includes(state.serverState)) {
+        if (inGameState()) {
             buildKeyboard();
-            renderRoundBadge();
-            renderBoard();
-            renderSecretReminder();
-            renderRoundStats();
-            renderOpponentBoard();
-            renderTypingBanner();
-            renderGameMessage();
-            refreshKeyboardDisabled();
-
-            if (state.guesses.length > state.animatedGuessCount) {
-                state.animatedGuessCount = state.guesses.length;
-                animateLastRow();
-            } else {
-                updateKeysFromHistory();
-            }
-            if (prevRound !== state.round) {
+            if (prevRound !== state.round || state.guesses.length < state.animatedGuessCount) {
+                cancelReveal();
                 state.animatedGuessCount = state.guesses.length;
                 resetKeyboard();
             }
-        }
-
-        /* ---- Кнопка «Следующий раунд» ---- */
-        const roundOver = state.serverState === "won" || state.serverState === "lost";
-        let showNext = false;
-
-        if (state.gameMode === "race") {
-            showNext = state.serverState === "finished" && state.hasHost && state.hasGuest;
-        } else if (state.gameMode === "solo") {
-            showNext = roundOver;
-        } else if (state.mode === "local") {
-            showNext = roundOver;
-        } else {
-            showNext = roundOver && state.hasHost && state.hasGuest;
-        }
-
-        nextRoundBtn.hidden = !showNext;
-
-        if (showNext) {
-            if (state.gameMode === "race") {
-                const baseLabel = state.matchOver ? "Сыграть ещё раз" : "Следующий раунд";
-                if (state.myReady) {
-                    nextRoundBtn.disabled = false;
-                    nextRoundBtn.textContent = "Ждём соперника…";
-                } else if (state.opponentReady) {
-                    nextRoundBtn.disabled = false;
-                    nextRoundBtn.textContent = baseLabel + " (соперник готов)";
-                } else {
-                    nextRoundBtn.disabled = false;
-                    nextRoundBtn.textContent = baseLabel;
-                }
-            } else {
-                nextRoundBtn.disabled = false;
-                nextRoundBtn.textContent =
-                    state.gameMode === "solo" ? "Следующее слово" :
-                    (state.mode === "network" && state.isSetter) ? "Следующий раунд" :
-                    "Следующий раунд — загадать слово";
+            if (state.gameMode === "race" && prevState === "playing" &&
+                s.state === "finished" && state.winner === state.role) {
+                raceWinPending = true;
             }
+
+            const reveal = state.guesses.length > state.animatedGuessCount;
+            if (reveal) {
+                state.animatedGuessCount = state.guesses.length;
+                state.revealRow = state.guesses.length - 1;
+            }
+            updateKeysFromHistory();
+            renderGame();
+            if (reveal) revealLastRow();
+            else if (raceWinPending && state.revealRow < 0) celebrateRaceWin();
+        } else {
+            cancelReveal();
+            renderSidePanels();
         }
 
-        updateMatchSummaryVisibility();
         if (state.mode === "local") saveLocalState();
         saveSession();
     }
@@ -1225,159 +1354,203 @@
        Рендеры
        ===================================================================== */
 
+    /* ---- Игроки гонки ---- */
+    function activePlayers() {
+        return state.players.filter(p => !p.left);
+    }
+
+    function opponents() {
+        return state.players.filter(p => p.id !== state.role);
+    }
+
+    // Вдвоём — «Соперник», в большой комнате — «Игрок N»
+    function playerName(p) {
+        if (p.id === state.role) return "Вы";
+        return opponents().length === 1 ? "Соперник" : `Игрок ${p.number}`;
+    }
+
+    function renderLobbyPlayers() {
+        const show = state.gameMode === "race";
+        lobbyPlayersEl.hidden = !show;
+        lobbyPlayersEl.innerHTML = "";
+        if (!show) return;
+        const title = document.createElement("div");
+        title.className = "lobby-players-title";
+        title.textContent = `Игроков: ${state.players.length} из ${state.maxPlayers} · ` +
+            (state.randomLength ? "длина слова меняется каждый раунд" : `слово из ${state.wordLength} букв`) +
+            (state.raceGoal === "speed" ? " · на скорость" : " · на точность");
+        lobbyPlayersEl.appendChild(title);
+        for (let number = 1; number <= state.maxPlayers; number++) {
+            const p = state.players.find(q => q.number === number);
+            const slot = document.createElement("div");
+            slot.className = "lobby-player" + (p ? "" : " empty") +
+                (p && p.id === state.role ? " me" : "");
+            slot.textContent = !p ? "Свободно" :
+                `Игрок ${number}` +
+                (p.id === state.role ? " — вы" : p.id === state.hostId ? " — хост" : "") +
+                (p.online ? "" : " (не в сети)");
+            lobbyPlayersEl.appendChild(slot);
+        }
+    }
+
+    function renderNextButton() {
+        let show = isRoundOver();
+        if (state.gameMode === "race") show = show && activePlayers().length >= 2;
+        else if (state.mode === "network") show = show && state.hasHost && state.hasGuest;
+        nextRoundBtn.hidden = !show;
+        if (!show) return;
+
+        nextRoundBtn.disabled = false;
+        if (state.gameMode === "solo") {
+            nextRoundBtn.textContent = "Следующее слово";
+        } else if (state.gameMode === "turn") {
+            nextRoundBtn.textContent = isNetworkSetter() ?
+                "Следующий раунд" : "Следующий раунд — загадать слово";
+        } else {
+            const baseLabel = state.matchOver ? "Сыграть ещё раз" : "Следующий раунд";
+            const active = activePlayers();
+            const ready = active.filter(p => p.ready).length;
+            const iAmReady = active.some(p => p.id === state.role && p.ready);
+            if (active.length === 2) {
+                nextRoundBtn.textContent = iAmReady ? "Ждём соперника…" :
+                    baseLabel + (ready ? " (соперник готов)" : "");
+            } else {
+                nextRoundBtn.textContent = (iAmReady ? "Ждём остальных" : baseLabel) +
+                    (ready ? ` (готовы ${ready} из ${active.length})` : "");
+            }
+        }
+    }
+
+    // Весь игровой экран. Итог раунда появляется, только когда открылся последний ряд
+    function renderGame() {
+        const over = isRoundOver();
+        const matchEnd = over && state.gameMode === "race" && state.matchOver;
+        appEl.classList.toggle("is-round-over", over);
+        appEl.classList.toggle("is-match-over", matchEnd);
+        appEl.classList.toggle("is-setter", isNetworkSetter());
+
+        boardEl.hidden = matchEnd;
+        messageEl.hidden = matchEnd;
+        matchSummaryEl.hidden = !matchEnd;
+        keyboardEl.hidden = over || isNetworkSetter();
+
+        if (state.revealRow < 0) renderRoundBadge();
+        renderRaceTimer();
+        renderBoard();
+        renderOpponentBoards();
+        renderStandings();
+        renderSoloResult();
+        renderSecretReminder();
+        if (matchEnd) renderMatchSummary();
+        else renderGameMessage();
+        renderNextButton();
+        refreshKeyboardDisabled();
+        if (state.revealRow < 0) renderSidePanels();
+    }
+
     function formatMatchTime(sec) {
         if (sec === null || sec === undefined || !isFinite(Number(sec))) return "—";
-        return Number(sec).toFixed(1).replace(".", ",") + "с";
+        return Number(sec).toFixed(1).replace(".", ",") + " с";
+    }
+
+    function lastRoundResult(p) {
+        const last = state.roundHistory[state.roundHistory.length - 1];
+        return last && last.round === state.round ? last.results[p.id] : null;
+    }
+
+    // Без времени — раунд закончился раньше, чем игрок (гонка на скорость)
+    function missText(res) {
+        return res.time === null ? "не успел" : "не угадал";
+    }
+
+    function resultText(res) {
+        if (!res) return "";
+        if (!res.solved) return missText(res);
+        const parts = [`${res.tries} поп.`, formatMatchTime(res.time)];
+        return (state.raceGoal === "speed" ? parts.reverse() : parts).join(" · ");
+    }
+
+    function byScore(a, b) {
+        return b.score - a.score || a.number - b.number;
+    }
+
+    // Счёт всех игроков после раунда; на широком экране он в левой панели
+    function renderStandings() {
+        const show = isRoundOver() && state.gameMode === "race" &&
+            !state.matchOver && !wideQuery.matches;
+        standingsEl.hidden = !show;
+        standingsEl.replaceChildren();
+        if (!show) return;
+        const head = el("div", "standing-head");
+        head.append(el("span", "", "Этот раунд"), el("span", "", "Победы"));
+        standingsEl.append(head);
+        state.players.slice().sort(byScore).forEach(p => {
+            const row = el("div", "standing-row" + (p.id === state.role ? " me" : ""));
+            row.append(el("span", "standing-name", playerName(p)),
+                el("span", "standing-detail", p.left ? "вышел" : resultText(lastRoundResult(p))),
+                el("b", "", p.score));
+            standingsEl.append(row);
+        });
     }
 
     function renderMatchSummary() {
-        if (!matchSummaryEl) return;
-
-        const mw = state.matchWinner;
-        let title, titleClass;
-        if (mw === state.role) {
+        const winners = state.matchWinners;
+        const iWon = winners.includes(state.role);
+        const names = state.players.filter(p => winners.includes(p.id));
+        const best = names.length ? names[0].score : 0;
+        const winsText = `${best} ${plural(best, ["победа", "победы", "побед"])} из ${state.totalRounds}`;
+        let title, titleClass, subtitle;
+        if (iWon && winners.length === 1) {
             title = "Вы победили в матче!";
             titleClass = "win";
-        } else if (mw === "draw") {
+            subtitle = winsText;
+        } else if (iWon) {
             title = "Ничья в матче!";
             titleClass = "draw";
+            subtitle = names.map(playerName).join(" и ") + ` — по ${best}`;
         } else {
             title = "Вы проиграли матч";
             titleClass = "lose";
+            subtitle = names.map(playerName).join(" и ") + ` — ${winsText}`;
         }
 
-        const history = state.roundHistory || [];
-        const iAmHost = state.role === "host";
-
-        const rowsHtml = history.map(h => {
-            const myTries = iAmHost ? h.hostTries : h.guestTries;
-            const oppTries = iAmHost ? h.guestTries : h.hostTries;
-            const mySolved = iAmHost ? h.hostSolved : h.guestSolved;
-            const oppSolved = iAmHost ? h.guestSolved : h.hostSolved;
-            const myTime = iAmHost ? h.hostTime : h.guestTime;
-            const oppTime = iAmHost ? h.guestTime : h.hostTime;
-
-            const myCell = mySolved ?
-                `${myTries} поп. · ${formatMatchTime(myTime)}` :
-                `не угадал · ${formatMatchTime(myTime)}`;
-            const oppCell = oppSolved ?
-                `${oppTries} поп. · ${formatMatchTime(oppTime)}` :
-                `не угадал · ${formatMatchTime(oppTime)}`;
-
-            const myWin = h.winner === state.role;
-            const oppWin = h.winner && h.winner !== "draw" && h.winner !== state.role;
-
-            return `<tr>
-        <td class="ms-round">${h.round}</td>
-        <td class="${myWin ? "ms-win" : ""}">${myCell}</td>
-        <td class="${oppWin ? "ms-win" : ""}">${oppCell}</td>
-      </tr>`;
+        const columns = state.players.filter(p => p.id === state.role).concat(opponents());
+        const headHtml = columns.map(p =>
+            `<th>${playerName(p)}${p.left ? "<small>вышел</small>" : ""}</th>`).join("");
+        const rowsHtml = state.roundHistory.map(h => {
+            const cells = columns.map(p => {
+                const res = h.results[p.id];
+                if (!res) return "<td>—</td>";
+                const time = formatMatchTime(res.time);
+                const tries = res.tries + " поп.";
+                const [main, detail] = !res.solved ? [missText(res), res.time === null ? tries : time] :
+                    state.raceGoal === "speed" ? [time, tries] : [tries, time];
+                return `<td class="${h.winner === p.id ? "ms-win" : ""}">${main}<small>${detail}</small></td>`;
+            }).join("");
+            return `<tr><td class="ms-round">${h.round}</td>${cells}</tr>`;
         }).join("");
+        const totalHtml = columns.map(p => `<td>${p.score}</td>`).join("");
 
         matchSummaryEl.innerHTML = `
       <div class="ms-title ${titleClass}">${title}</div>
+      <div class="ms-subtitle">${subtitle}</div>
       <div class="ms-table-wrap">
         <table class="ms-table">
-          <thead>
-            <tr>
-              <th>Раунд</th>
-              <th>Вы</th>
-              <th>Противник</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
+          <thead><tr><th>Раунд</th>${headHtml}</tr></thead>
+          <tbody>${rowsHtml}<tr class="ms-total"><td class="ms-round">Побед</td>${totalHtml}</tr></tbody>
         </table>
       </div>
     `;
     }
 
-    function updateMatchSummaryVisibility() {
-        const isRace = state.mode === "network" && state.gameMode === "race";
-        const showSummary = isRace && state.serverState === "finished" && state.matchOver;
-
-        boardEl.hidden = showSummary;
-        keyboardEl.hidden = showSummary;
-        messageEl.hidden = showSummary;
-        matchSummaryEl.hidden = !showSummary;
-
-        if (opponentBoardWrapEl) {
-            opponentBoardWrapEl.hidden = !isRace || state.serverState !== "playing";
-        }
-        if (roundStatsEl) {
-            roundStatsEl.hidden = true;
-            roundStatsEl.innerHTML = "";
-        }
-
-        if (showSummary) {
-            renderMatchSummary();
-        }
-        if (appEl.dataset.screen === "game") {
-            renderBoard();
-            renderOpponentBoard();
-        }
+    function renderRaceTimer() {
+        const show = state.gameMode === "race" && state.serverState === "playing" && !!state.finishDeadline;
+        raceTimerEl.hidden = !show;
+        if (!show) return;
+        const left = Math.max(0, Math.ceil((state.finishDeadline - Date.now()) / 1000));
+        raceTimerEl.textContent = `${left} с`;
+        raceTimerEl.classList.toggle("urgent", left <= 10);
     }
-
-    function renderRoundStats() {
-        if (!roundStatsEl) return;
-
-        roundStatsEl.hidden = true;
-        roundStatsEl.innerHTML = "";
-        return;
-
-        const history = state.roundHistory || [];
-        const last = history[history.length - 1] || {};
-        const iAmHost = state.role === "host";
-        const myTries = iAmHost ? last.hostTries : last.guestTries;
-        const oppTries = iAmHost ? last.guestTries : last.hostTries;
-        const mySolved = iAmHost ? last.hostSolved : last.guestSolved;
-        const oppSolved = iAmHost ? last.guestSolved : last.hostSolved;
-        const myTime = iAmHost ? last.hostTime : last.guestTime;
-        const oppTime = iAmHost ? last.guestTime : last.hostTime;
-        const myTriesText = mySolved ? String(myTries || state.guesses.length) : "не угадал";
-        const oppTriesText = oppSolved ? String(oppTries || state.opponentTries) : "не угадал";
-        const myWin = state.winner === state.role;
-        const oppWin = !!(state.winner && state.winner !== "draw" && state.winner !== state.role);
-
-        let title = "Раунд окончен";
-        let titleClass = "draw";
-        if (state.winner === "draw") {
-            title = "Ничья в раунде";
-        } else if (myWin) {
-            title = "Вы выиграли раунд";
-            titleClass = "win";
-        } else if (state.winner) {
-            title = "Соперник выиграл раунд";
-            titleClass = "lose";
-        }
-
-        roundStatsEl.innerHTML = `
-      <div class="ms-title ${titleClass}">${title}</div>
-      <div class="ms-table-wrap">
-        <table class="ms-table">
-          <thead>
-            <tr>
-              <th></th>
-              <th>Попытки</th>
-              <th>Время</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td class="ms-round">Вы</td>
-              <td class="${myWin ? "ms-win" : ""}">${myTriesText}</td>
-              <td class="${myWin ? "ms-win" : ""}">${formatMatchTime(myTime)}</td>
-            </tr>
-            <tr>
-              <td class="ms-round">Соперник</td>
-              <td class="${oppWin ? "ms-win" : ""}">${oppTriesText}</td>
-              <td class="${oppWin ? "ms-win" : ""}">${formatMatchTime(oppTime)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    `;
-    }
-
 
     function renderRoundBadge() {
         if (!state.round) {
@@ -1387,32 +1560,21 @@
         roundBadgeEl.hidden = false;
 
         if (state.gameMode === "race") {
-            let extra = "";
-            if (state.serverState === "playing") {
-                if (state.myFinished) {
-                    extra = " — вы закончили";
-                } else if (state.opponentFinished) {
-                    extra = " — соперник закончил";
-                } else {
-                    extra = ` — соперник: ${state.opponentTries} ${plural(state.opponentTries, ["попытка", "попытки", "попыток"])}`;
-                }
-                if (state.finishDeadline && (!state.myFinished || !state.opponentFinished)) {
-                    const left = Math.max(0, Math.ceil((state.finishDeadline - Date.now()) / 1000));
-                    extra += ` · ${left}с`;
-                }
-            } else if (state.serverState === "finished") {
-                extra = state.matchOver ? " — матч окончен" : " — раунд окончен";
-            }
-            roundBadgeEl.textContent = `Раунд ${state.round}/${state.totalRounds} · Счёт ${state.myScore}:${state.opponentScore}${extra}`;
+            const me = state.players.find(p => p.id === state.role);
+            const myScore = me ? me.score : 0;
+            let text = `Раунд ${state.round} из ${state.totalRounds}`;
+            if (isRoundOver() && state.matchOver) text = "Матч окончен";
+            else if (opponents().length === 1) text += ` · ${myScore}:${opponents()[0].score}`;
+            else if (!wideQuery.matches) text += ` · ваших побед: ${myScore}`;
+            roundBadgeEl.textContent = text;
             return;
         }
 
         if (state.gameMode === "solo") {
-            const wordNumber = soloStats.streak + 1;
             const recClass = soloStats.recordBroken ? "record-beaten" : "";
 
             roundBadgeEl.innerHTML =
-                `Слово ${wordNumber} · Рекорд: <span class="${recClass}">${soloStats.bestStreak}</span>`;
+                `Слово ${solo.round} · Рекорд: <span class="${recClass}">${soloStats.bestStreak}</span>`;
             return;
         }
 
@@ -1422,94 +1584,290 @@
             const setterNum = hotseat.setter === "p1" ? 1 : 2;
             const guesserNum = setterNum === 1 ? 2 : 1;
             if (state.serverState === "playing") roleText = `Игрок ${guesserNum} угадывает`;
-            else if (state.serverState === "won" || state.serverState === "lost") roleText = `Игрок ${guesserNum} угадывал`;
-            scoreText = ` · Счёт ${hotseat.score.p1}:${hotseat.score.p2}`;
+            scoreText = ` · ${hotseat.score.p1}:${hotseat.score.p2}`;
         } else {
-            if (state.serverState === "setting") roleText = state.isSetter ? "вы загадываете" : "соперник загадывает";
-            else if (state.serverState === "playing") roleText = state.isSetter ? "вы загадали слово" : "вы угадываете";
-            else if (state.serverState === "won" || state.serverState === "lost") roleText = state.isSetter ? "ваше слово угадывали" : "вы угадывали";
-            scoreText = ` · Счёт ${state.myScore}:${state.opponentScore}`;
+            if (state.serverState === "playing") roleText = state.isSetter ? "угадывает соперник" : "угадываете вы";
+            scoreText = ` · ${state.myScore}:${state.opponentScore}`;
         }
-        roundBadgeEl.textContent = `Раунд ${state.round}` + scoreText + (roleText ? " — " + roleText : "");
+        roundBadgeEl.textContent = `Раунд ${state.round}` + scoreText + (roleText ? " · " + roleText : "");
     }
 
-    function renderOpponentBoard() {
-        if (!opponentBoardEl || !opponentBoardWrapEl) return;
+    function opponentStatus(p) {
+        if (p.left) return "вышел";
+        if (state.serverState === "finished") return resultText(lastRoundResult(p));
+        if (p.solved) return "угадал";
+        if (p.finished) return "не угадал";
+        if (!p.online) return "не в сети";
+        return `${p.tries} из ${state.maxTries}`;
+    }
+
+    function sideOpponentTile(count) {
+        const width = sideOpponentsEl.clientWidth || 260;
+        const byWidth = width / state.wordLength - 4;
+        const byHeight = ((window.innerHeight - 24 - 52 - boardMetrics().top) / count - 48) / state.maxTries - 4;
+        return Math.max(10, Math.min(38, Math.floor(Math.min(byWidth, byHeight))));
+    }
+
+    // Чужое поле — всегда шесть рядов, чтобы был виден остаток попыток
+    function renderOpponentBoards() {
+        const wide = wideQuery.matches;
+        // Сбоку поля остаются и после раунда: можно посмотреть, кто как шёл
         const show = state.mode === "network" && state.gameMode === "race" &&
-            state.serverState === "playing";
-        opponentBoardWrapEl.hidden = !show;
-        if (!show) {
-            opponentBoardEl.innerHTML = "";
-            return;
+            (wide ? !(isRoundOver() && state.matchOver) : !isRoundOver());
+        if (wide && opponentBoardsEl.parentElement !== sideOpponentsEl) {
+            sideOpponentsEl.append(opponentBoardsEl);
+        } else if (!wide && opponentBoardsEl.parentElement === sideOpponentsEl) {
+            gameBottomEl.before(opponentBoardsEl);
         }
+        opponentBoardsEl.hidden = !show;
+        sideOpponentsEl.hidden = !(show && wide);
+        opponentBoardsEl.replaceChildren();
+        if (!show) return;
 
-        const n = state.wordLength || 5;
-        const tilePx = parseFloat(getComputedStyle(boardEl).getPropertyValue("--tile")) || 48;
-        const oppTile = Math.max(12, Math.min(18, Math.round(tilePx * 0.3)));
-        const oppGap = Math.max(3, Math.round(oppTile * 0.22));
+        const list = opponents();
+        const slot = opponentSlot();
+        opponentBoardsEl.style.setProperty("--opp-tile", (wide ? sideOpponentTile(list.length) : slot.tile) + "px");
+        opponentBoardsEl.style.setProperty("--opp-gap", (wide ? 4 : slot.gap) + "px");
 
-        opponentBoardEl.style.setProperty("--opp-tile", oppTile + "px");
-        opponentBoardEl.style.setProperty("--opp-gap", oppGap + "px");
-        opponentBoardEl.innerHTML = "";
-
-        (state.opponentResults || []).forEach(result => {
-            const rowEl = document.createElement("div");
-            rowEl.className = "row opp-row";
-            rowEl.style.gridTemplateColumns = `repeat(${n}, var(--opp-tile))`;
-            rowEl.style.gap = "var(--opp-gap)";
-            for (let c = 0; c < n; c++) {
-                const tile = document.createElement("div");
-                const mark = (result && result[c]) || "";
-                tile.className = "tile opp-tile " + mark;
-                rowEl.appendChild(tile);
+        list.forEach(p => {
+            const status = opponentStatus(p);
+            const wrap = el("div", "opponent-board-wrap" +
+                (p.left || !p.online ? " away" : "") +
+                (p.solved ? " solved" : p.finished ? " failed" : "") +
+                (isRoundOver() && state.winner === p.id ? " winner" : ""));
+            wrap.setAttribute("aria-label", `${playerName(p)}: ${status}`);
+            const label = el("div", "opponent-board-label");
+            label.append(el("span", "opp-name", playerName(p)), el("span", "opp-status", status));
+            const board = el("div", "opponent-board");
+            for (let r = 0; r < state.maxTries; r++) {
+                const rowEl = el("div", "opp-row");
+                for (let c = 0; c < state.wordLength; c++) {
+                    rowEl.append(el("div", "opp-tile " + ((p.results[r] || [])[c] || "")));
+                }
+                board.append(rowEl);
             }
-            opponentBoardEl.appendChild(rowEl);
+            wrap.append(label, board);
+            opponentBoardsEl.append(wrap);
         });
     }
 
-    function renderTypingBanner() {
-        if (!typingBannerEl) return;
-        const show = state.mode === "network" &&
-            state.serverState === "playing" &&
-            state.opponentTyping > 0 &&
-            (state.gameMode === "race" ? !state.opponentFinished : state.isSetter);
-        typingBannerEl.hidden = false;
-        typingBannerEl.style.visibility = show ? "visible" : "hidden";
-        typingBannerEl.textContent = show ? `Соперник печатает: ${state.opponentTyping}` : " ";
+    /* ---- Боковые панели ---- */
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
     }
 
-    function renderSecretReminder() {
-        let show;
-        if (state.gameMode === "race") {
-            show = !!state.secret && state.serverState === "finished";
-        } else {
-            show = !!state.secret && (state.isSetter ||
-                state.serverState === "won" || state.serverState === "lost");
+    function sideCard(title, ...children) {
+        const card = el("section", "side-card");
+        card.append(el("h2", "side-title", title), ...children);
+        return card;
+    }
+
+    function sideRow(label, value, className) {
+        const row = el("div", "side-row" + (className ? " " + className : ""));
+        row.append(el("span", "", label), el("b", "", value));
+        return row;
+    }
+
+    function legendCard() {
+        const items = [
+            ["correct", "А", "буква на своём месте"],
+            ["present", "Б", "буква есть, но в другом месте"],
+            ["absent", "В", "этой буквы в слове нет"]
+        ].map(([mark, letter, text]) => {
+            const row = el("div", "legend-row");
+            row.append(el("div", "tile " + mark, letter), el("span", "", text));
+            return row;
+        });
+        return sideCard("Что значат цвета", ...items);
+    }
+
+    function rulesCard() {
+        const list = el("ul", "side-list");
+        const anyWord = state.mode !== "menu" && state.gameMode === "turn";
+        [anyWord ? "Загадать можно любое слово, даже выдуманное" :
+            "Загадано существительное в единственном числе",
+            "В слове от 4 до 7 букв, на отгадку 6 попыток",
+            "«Ё» и «Е» — одна и та же буква"
+        ].forEach(text => list.append(el("li", "", text)));
+        return sideCard("Как играть", list);
+    }
+
+    function soloStatsCard() {
+        const games = soloStats.totalGames;
+        if (!games) {
+            return sideCard("Ваша статистика",
+                el("p", "side-note", "Сыграйте против бота — здесь появятся серия и рекорд"));
         }
-        if (show) {
-            const word = String(state.secret || "").toUpperCase();
-            secretReminderEl.hidden = false;
-            secretReminderEl.innerHTML =
-                `<span class="secret-label">Загаданное слово</span>` +
-                `<span class="secret-word">${
-                    Array.from(word).map(ch => `<span class="secret-letter">${ch}</span>`).join("")
-                }</span>`;
+        const toRecord = soloStats.bestStreak - soloStats.streak;
+        const card = sideCard("Против бота",
+            sideRow("Серия побед", soloStats.streak, "big"),
+            sideRow("Рекорд", soloStats.bestStreak),
+            ...(toRecord > 0 ? [sideRow("До рекорда", toRecord, "to-record")] : []),
+            sideRow("Сыграно слов", games),
+            sideRow("Угадано", Math.round(soloStats.totalWins / games * 100) + "%"));
+        card.classList.add("stats-card");
+        return card;
+    }
+
+    // На узком экране боковой панели нет — статистику показываем после каждого слова
+    function renderSoloResult() {
+        const show = isRoundOver() && state.gameMode === "solo" && !wideQuery.matches;
+        soloResultEl.hidden = !show;
+        soloResultEl.replaceChildren(...(show ? [soloStatsCard()] : []));
+    }
+
+    function raceRulesCard() {
+        const list = el("ul", "side-list");
+        ["Слово одно на всех, в матче 5 раундов",
+            ...(state.raceGoal === "speed" ? [
+                "На скорость: раунд берёт тот, кто угадал первым, и раунд сразу заканчивается",
+                "Число попыток не важно, но их всего 6"
+            ] : [
+                "На точность: раунд берёт тот, кто угадал за меньшее число попыток, при равенстве — кто раньше",
+                "Когда первый закончил, у остальных есть минута"
+            ])
+        ].forEach(text => list.append(el("li", "", text)));
+        return sideCard("Как проходит матч", list);
+    }
+
+    function raceCards() {
+        const pips = el("div", "round-pips");
+        for (let n = 1; n <= state.totalRounds; n++) {
+            const h = state.roundHistory.find(q => q.round === n);
+            pips.append(el("span", !h ? (n === state.round ? "now" : "") :
+                h.winner === state.role ? "won" : "played", n));
+        }
+        const standings = state.players.slice().sort(byScore)
+            .map(p => sideRow(playerName(p) + (p.left ? " (вышел)" : ""), p.score,
+                p.id === state.role ? "me" : ""));
+        const cards = [sideCard(state.matchOver ? "Итоговые места" : "Победы в раундах", pips, ...standings)];
+
+        if (state.roundHistory.length && !state.matchOver) {
+            const rounds = state.roundHistory.map(h => {
+                const winner = state.players.find(p => p.id === h.winner);
+                return sideRow(`Раунд ${h.round}`, winner ?
+                    `${playerName(winner)} · ${resultText(h.results[winner.id])}` : "никто не угадал");
+            });
+            cards.push(sideCard("Прошлые раунды", ...rounds));
+        }
+        return cards;
+    }
+
+    function myMatchCard() {
+        const mine = state.roundHistory.map(h => h.results[state.role]).filter(Boolean);
+        const solved = mine.filter(res => res.solved);
+        const rows = [sideRow("Угадано слов", `${solved.length} из ${mine.length}`)];
+        if (solved.length) {
+            const average = solved.reduce((sum, res) => sum + res.tries, 0) / solved.length;
+            rows.push(sideRow("Попыток в среднем", average.toFixed(1).replace(".", ",")),
+                sideRow("Лучшее время", formatMatchTime(Math.min(...solved.map(res => res.time)))));
+        }
+        return sideCard("Ваш матч", ...rows);
+    }
+
+    function turnScoreCard() {
+        if (state.mode === "local") {
+            return sideCard("Счёт",
+                sideRow("Игрок 1", hotseat.score.p1),
+                sideRow("Игрок 2", hotseat.score.p2));
+        }
+        return sideCard("Счёт",
+            sideRow("Вы", state.myScore, "me"),
+            sideRow("Соперник", state.opponentScore));
+    }
+
+    function renderSidePanels() {
+        let info, extra;
+        if (!inGameState()) {
+            info = [rulesCard(), legendCard()];
+            extra = [state.mode === "network" && state.gameMode === "race" ? raceRulesCard() : soloStatsCard()];
+        } else if (state.gameMode === "race") {
+            info = raceCards();
+            extra = state.matchOver ? [myMatchCard()] : [];
         } else {
-            secretReminderEl.hidden = true;
-            secretReminderEl.innerHTML = "";
+            info = state.gameMode !== "solo" ? [turnScoreCard()] : soloStats.totalGames ? [soloStatsCard()] : [];
+            extra = [];
+        }
+        sideInfoEl.replaceChildren(...info);
+        sideExtraEl.replaceChildren(...extra);
+        if (state.gameMode !== "race" || !inGameState()) sideOpponentsEl.hidden = true;
+    }
+
+    // Слово показываем, только если его нет на доске: угаданный ряд уже всё сказал
+    function renderSecretReminder() {
+        const over = isRoundOver();
+        const last = state.guesses[state.guesses.length - 1];
+        const solved = !!last && last.guess === state.secret;
+        const matchEnd = over && state.gameMode === "race" && state.matchOver;
+        const setterPlaying = isNetworkSetter() && state.serverState === "playing";
+        const show = !!state.secret && (setterPlaying || matchEnd || (over && !solved));
+        secretReminderEl.hidden = !show;
+        secretReminderEl.replaceChildren();
+        if (!show) return;
+        const word = el("span", "secret-word");
+        Array.from(state.secret.toUpperCase()).forEach(ch => word.append(el("span", "secret-letter", ch)));
+        secretReminderEl.append(el("span", "secret-label",
+            setterPlaying ? "Ваше слово" : matchEnd ? `Слово ${state.round}-го раунда` : "Загаданное слово"), word);
+    }
+
+    function renderRaceRoundResult() {
+        const triesText = n => `${n} ${plural(n, ["попытка", "попытки", "попыток"])}`;
+        const duel = opponents().length === 1;
+        const me = state.players.find(p => p.id === state.role);
+        const winner = state.players.find(p => p.id === state.winner);
+
+        if (!me || !winner) {
+            messageEl.textContent = "Никто не угадал слово";
+            messageEl.className = "lose";
+        } else if (state.raceGoal === "speed") {
+            const time = formatMatchTime((lastRoundResult(winner) || {}).time);
+            messageEl.textContent = winner === me ?
+                `Вы победили! Угадано первым за ${time}` :
+                `${playerName(winner)} победил: угадал за ${time}`;
+            messageEl.className = winner === me ? "win" : "near";
+        } else if (duel) {
+            const opp = opponents()[0];
+            const iWon = winner === me;
+            const sameTries = me.solved && opp.solved && me.tries === opp.tries;
+            const suffix = sameTries ? (iWon ? " — но быстрее" : " — но позже") : "";
+            messageEl.textContent = iWon ?
+                `Вы победили! ${triesText(me.tries)} против ${opp.tries}${suffix}` :
+                `Соперник победил: ${triesText(opp.tries)} против ${me.tries}${suffix}`;
+            messageEl.className = iWon ? "win" : me.solved ? "near" : "lose";
+        } else if (winner === me) {
+            messageEl.textContent = `Вы победили! ${triesText(me.tries)}`;
+            messageEl.className = "win";
+        } else {
+            messageEl.textContent = !me.solved ?
+                `${playerName(winner)} победил: ${triesText(winner.tries)}` :
+                me.tries === winner.tries ?
+                `Попыток поровну, но ${playerName(winner)} угадал раньше` :
+                `${playerName(winner)} победил: ${triesText(winner.tries)}, у вас ${me.tries}`;
+            messageEl.className = me.solved ? "near" : "lose";
         }
     }
 
     function renderGameMessage() {
+        // Раунд уже решён, но последний ряд ещё открывается
+        if (state.serverState !== "playing" && !isRoundOver()) {
+            messageEl.textContent = "";
+            return;
+        }
+
         /* ---- Race ---- */
         if (state.gameMode === "race") {
             if (state.serverState === "playing") {
                 if (state.myFinished) {
-                    messageEl.textContent = "Вы закончили. Ждём соперника…";
+                    messageEl.textContent = opponents().length === 1 ?
+                        "Вы закончили. Ждём соперника…" :
+                        "Вы закончили. Ждём остальных…";
                     messageEl.className = "hint";
                 } else {
                     const left = state.maxTries - state.guesses.length;
-                    messageEl.textContent = `Ваш ход. Осталось попыток: ${left}`;
+                    messageEl.textContent = `Осталось попыток: ${left}`;
                     messageEl.className = "hint";
                 }
                 return;
@@ -1522,26 +1880,7 @@
                     return;
                 }
 
-                const w = state.winner;
-                const myTries = state.guesses.length;
-                const oppTries = state.opponentTries;
-                const mySolved = state.secret ?
-                    state.guesses.some(g => g.guess === state.secret) :
-                    false;
-                const bothSolved = mySolved && state.opponentSolved;
-
-                if (w === "draw") {
-                    messageEl.textContent = "Ничья — никто не угадал слово";
-                    messageEl.className = "lose";
-                } else if (w === state.role) {
-                    const suffix = (bothSolved && myTries === oppTries) ? " — но быстрее" : "";
-                    messageEl.textContent = `Вы победили! ${myTries} ${plural(myTries, ["попытка", "попытки", "попыток"])} против ${oppTries}${suffix}`;
-                    messageEl.className = "win";
-                } else {
-                    const suffix = (bothSolved && myTries === oppTries) ? " — но позже" : "";
-                    messageEl.textContent = `Соперник победил: ${oppTries} ${plural(oppTries, ["попытка", "попытки", "попыток"])} против ${myTries}${suffix}`;
-                    messageEl.className = "lose";
-                }
+                renderRaceRoundResult();
                 return;
             }
         }
@@ -1559,12 +1898,9 @@
                     `Угадано за ${tries} ${plural(tries, ["попытку", "попытки", "попыток"])}`;
                 messageEl.className = "win";
             } else {
-                const secretText = state.secret ? state.secret.toUpperCase() : "?";
-                const broken = soloStats.lastBrokenStreak > 0 ?
-                    ` (был ${soloStats.lastBrokenStreak})` :
-                    "";
-                messageEl.textContent =
-                    `Вы проиграли! Слово: ${secretText}`;
+                const streak = soloStats.lastBrokenStreak;
+                messageEl.textContent = "Попытки кончились" +
+                    (streak > 0 ? ` — серия прервалась на ${streak}` : "");
                 messageEl.className = "lose";
             }
             return;
@@ -1574,7 +1910,7 @@
         if (state.serverState === "playing") {
             if (state.mode === "local" || !state.isSetter) {
                 const left = state.maxTries - state.guesses.length;
-                messageEl.textContent = (state.mode === "local" ? "" : "Ваш ход. ") + `Осталось попыток: ${left}`;
+                messageEl.textContent = `Осталось попыток: ${left}`;
                 messageEl.className = "hint";
             } else {
                 messageEl.textContent = "Соперник угадывает ваше слово…";
@@ -1599,24 +1935,29 @@
         }
 
         if (state.serverState === "lost") {
-            const secretText = state.secret ? state.secret.toUpperCase() : "?";
             if (state.mode === "local") {
                 const setterNum = hotseat.setter === "p1" ? 1 : 2;
                 const guesserNum = setterNum === 1 ? 2 : 1;
-                messageEl.textContent = `Игрок ${guesserNum} не угадал. Слово: ${secretText}`;
+                messageEl.textContent = `Игрок ${guesserNum} не угадал`;
             } else if (state.isSetter) {
                 messageEl.textContent = "Соперник не угадал ваше слово";
             } else {
-                messageEl.textContent = `Попытки кончились. Слово: ${secretText}`;
+                messageEl.textContent = "Попытки кончились";
             }
             messageEl.className = (state.mode === "network" && state.isSetter) ? "win" : "lose";
         }
     }
 
     function renderDisconnectedBanner() {
-        if (state.disconnectedOpponent) {
+        if (state.gameMode === "race") {
+            const offline = opponents().filter(p => !p.left && !p.online);
+            disconnectedBannerEl.hidden = !offline.length;
+            disconnectedBannerEl.textContent = offline.length > 1 ?
+                "Отключились: " + offline.map(playerName).join(", ") :
+                offline.length ? `${playerName(offline[0])} отключился, ждём…` : "";
+        } else if (state.disconnectedOpponent) {
             disconnectedBannerEl.hidden = false;
-            disconnectedBannerEl.textContent = "Соперник отключился — ждём возвращения…";
+            disconnectedBannerEl.textContent = "Соперник отключился, ждём…";
         } else {
             disconnectedBannerEl.hidden = true;
         }
@@ -1630,7 +1971,10 @@
         updateScreen();
         renderSoloStatsLine();
         if (name === "menu-network") {
-            setTimeout(() => joinCodeInput.focus(), 180);
+            // На телефоне фокус открыл бы системную клавиатуру поверх карточек
+            if (window.matchMedia("(hover: hover)").matches) {
+                setTimeout(() => joinCodeInput.focus(), 180);
+            }
         }
     }
 
@@ -1687,7 +2031,8 @@
         state.busy = false;
         state.winner = null;
         state.myFinished = false;
-        state.opponentTries = 0;
+        state.players = [];
+        state.hostId = null;
 
         hotseat.phase = "setting";
         hotseat.setter = "p1";
@@ -1762,7 +2107,10 @@
         menuError.textContent = "";
         if (!serverReachable()) return;
         createRaceBtn.disabled = true;
-        emitAck("create-race-room", undefined, res => {
+        emitAck("create-race-room", {
+            wordLength: chosenWordLength,
+            raceGoal: chosenRaceGoal
+        }, res => {
             createRaceBtn.disabled = false;
             if (!res || res.error) {
                 menuError.textContent = (res && res.error) || "Ошибка";
@@ -1922,16 +2270,21 @@
         }
     });
 
-    exitBtn.addEventListener("click", () => {
+    function exitGame() {
         if (state.mode === "network" && state.serverState === "playing") {
-            if (!confirm("Выйти из партии? Соперник тоже покинет комнату.")) return;
+            const othersStay = state.gameMode === "race" && activePlayers().length > 2;
+            if (!confirm(othersStay ?
+                    "Выйти из партии? Остальные продолжат без вас." :
+                    "Выйти из партии? Соперник тоже покинет комнату.")) return;
         }
         if (state.mode === "network") {
             socket.emit("leave-room");
             clearSession();
         }
         leaveToMenu("landing");
-    });
+    }
+    exitBtn.addEventListener("click", exitGame);
+    gameExitBtn.addEventListener("click", exitGame);
 
     /* =====================================================================
        Физическая клавиатура
@@ -2008,19 +2361,13 @@
     socket.on("disconnect", () => {
         if (state.mode !== "network") return;
         disconnectedBannerEl.hidden = false;
-        disconnectedBannerEl.textContent = "Соединение потеряно — переподключаемся…";
+        disconnectedBannerEl.textContent = "Нет связи, переподключаемся…";
         refreshKeyboardDisabled();
     });
 
     socket.on("state", s => {
         if (state.mode !== "network" && state.mode !== "local") return;
         applyServerState(s);
-    });
-
-    socket.on("opponent-typing", payload => {
-        if (state.mode !== "network") return;
-        state.opponentTyping = (payload && payload.length) || 0;
-        renderTypingBanner();
     });
 
     socket.on("opponent-disconnected", () => {
@@ -2052,12 +2399,12 @@
     setInterval(() => {
         if (state.mode === "network" && state.gameMode === "race" &&
             state.serverState === "playing" && state.finishDeadline) {
-            renderRoundBadge();
+            renderRaceTimer();
         }
     }, 1000);
 
     window.addEventListener("resize", () => {
-        if (appEl.dataset.screen === "game") renderBoard();
+        if (appEl.dataset.screen === "game" && inGameState()) renderGame();
     });
 
     // Локальные режимы не работают без словаря
@@ -2074,12 +2421,13 @@
     if (inviteCode && /^[A-Za-z0-9]{4}$/.test(inviteCode) && !restoreLocalState()) {
         joinCodeInput.value = inviteCode.toUpperCase();
         openMenu("menu-network");
-        const tryJoin = () => {
-            if (!socket.connected) return;
-            joinBtn.click();
-        };
-        if (socket.connected) tryJoin();
-        else socket.on("connect", tryJoin);
+        // Вход по ссылке — один раз. После перезагрузки страницы или обрыва связи
+        // в комнату возвращает rejoin, повторный join-room выкинул бы из партии.
+        const alreadyInRoom = sessionStorage.getItem("wordle-room") === inviteCode.toUpperCase();
+        if (!alreadyInRoom) {
+            if (socket.connected) joinBtn.click();
+            else socket.once("connect", () => joinBtn.click());
+        }
     } else if (!restoreLocalState()) {
         updateScreen();
     }

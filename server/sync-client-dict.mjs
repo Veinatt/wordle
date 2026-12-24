@@ -11,7 +11,7 @@ const oldTiers = tiersMatch ? JSON.parse(tiersMatch[1]) : {};
 const answerSet = new Set(ANSWER_WORDS);
 
 const tiers = {};
-for (const len of [5, 6]) {
+for (const len of [4, 5, 6, 7]) {
   const answers = ANSWER_WORDS.filter(w => w.length === len);
   const prev = oldTiers[String(len)] || { easy: [], medium: [], hard: [] };
   const used = new Set();

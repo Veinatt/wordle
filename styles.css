@@ -109,8 +109,6 @@ button { font-family: inherit; cursor: pointer; }
   color: #fff;
   transition: background-color .15s;
 }
-.primary:hover { background: #4a7d45; }
-.primary:active { background: #426f3e; }
 .primary:disabled { opacity: .5; cursor: not-allowed; background: #3a3a3c; }
 
 .ghost {
@@ -124,7 +122,6 @@ button { font-family: inherit; cursor: pointer; }
   color: #c9c9c9;
   transition: border-color .15s, color .15s;
 }
-.ghost:hover { border-color: #565758; color: #fff; }
 .ghost:disabled { opacity: .5; cursor: not-allowed; }
 
 /* =========================================================================
@@ -352,11 +349,6 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
   border-radius: 8px;
   background: #2a2000;
 }
-.typing-banner {
-  font-size: 12px;
-  font-weight: 500;
-  color: #a0c4ff;
-}
 .opponent-board-wrap {
   display: flex;
   flex-direction: column;
@@ -440,11 +432,6 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
   transition: border-color .15s, background .15s, transform .1s;
 }
 
-.mode-card:hover {
-  border-color: #565758;
-  background: linear-gradient(180deg, #202022 0%, #1a1a1b 100%);
-}
-
 .mode-card:active {
   transform: scale(0.985);
 }
@@ -457,29 +444,6 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
 .mode-card:disabled {
   opacity: .45;
   cursor: not-allowed;
-}
-
-.mode-card-icon {
-  width: 46px;
-  height: 46px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 12px;
-  background: rgba(83, 141, 78, 0.16);
-  color: #6aaa64;
-  flex: none;
-}
-
-.mode-card-icon svg {
-  width: 26px;
-  height: 26px;
-}
-
-/* Второй карточке в сетке — синий акцент, чтобы карточки различались */
-.cards-grid .mode-card:nth-child(2) .mode-card-icon {
-  background: rgba(160, 196, 255, 0.14);
-  color: #a0c4ff;
 }
 
 .mode-card-title {

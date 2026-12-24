@@ -15,12 +15,22 @@ import {
   normalize,
   evaluate,
   validateWord,
-  decideRaceWinner,
-  playerRole,
+  parseWordLength,
+  parseRaceGoal,
+  seatBySocket,
+  activeSeats,
+  addRaceSeat,
+  removeRaceSeat,
+  isRaceDecided,
+  allRaceReady,
+  startRaceRound,
+  closeRaceRound,
   buildTurnState,
   buildRaceState,
   MAX_TRIES,
-  TOTAL_ROUNDS
+  MAX_RACE_PLAYERS,
+  MIN_WORD_LENGTH,
+  MAX_WORD_LENGTH
 } from './game-rules.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -40,19 +50,18 @@ try {
 }
 
 const validSet = new Set(VALID_WORDS.map(w => normalize(w)));
-const answersByLength = {
-  5: ANSWER_WORDS.filter(w => w.length === 5),
-  6: ANSWER_WORDS.filter(w => w.length === 6)
-};
+const answersByLength = {};
+for (let len = MIN_WORD_LENGTH; len <= MAX_WORD_LENGTH; len++) {
+  answersByLength[len] = ANSWER_WORDS.filter(w => w.length === len);
+}
 
 const app = express();
 const httpServer = createServer(app);
 
 const ALLOWED_ORIGIN = process.env.FRONTEND_URL || '*';
-const DISCONNECT_GRACE_MS = 25000;
+const DISCONNECT_GRACE_MS = Number(process.env.DISCONNECT_GRACE_MS) || 25000;
 const ROOM_TTL_MS = 2 * 60 * 60 * 1000;
-const RACE_WORD_LENGTH = 5;
-const RACE_FINISH_LIMIT_MS = 60 * 1000;
+const RACE_FINISH_LIMIT_MS = Number(process.env.RACE_FINISH_LIMIT_MS) || 60 * 1000;
 const ROOMS_FILE = process.env.ROOMS_FILE || path.join(__dirname, 'data', 'rooms.json');
 const ROOM_ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
@@ -122,30 +131,19 @@ function persistRooms() {
   }
 }
 
+// Таймеры и socket id переживать перезапуск не должны
 function serializeRoom(room) {
+  const {
+    disconnectTimers,
+    raceFinishTimer,
+    ...saved
+  } = room;
   return {
-    id: room.id,
-    mode: room.mode,
-    hostToken: room.hostToken,
-    guestToken: room.guestToken,
-    secret: room.secret,
-    wordLength: room.wordLength,
-    guesses: room.guesses || [],
-    state: room.state,
-    setterRole: room.setterRole,
-    round: room.round,
-    score: room.score,
-    createdAt: room.createdAt,
-    lastActivity: room.lastActivity || room.createdAt,
-    maxTries: room.maxTries,
-    readyForNext: room.readyForNext,
-    players: room.players,
-    winner: room.winner,
-    roundHistory: room.roundHistory,
-    matchOver: room.matchOver,
-    matchWinner: room.matchWinner,
-    roundStartedAt: room.roundStartedAt,
-    raceFinishDeadline: room.raceFinishDeadline || null
+    ...saved,
+    seats: room.seats.map(seat => ({
+      ...seat,
+      socket: null
+    }))
   };
 }
 
@@ -156,17 +154,18 @@ function restoreRooms() {
     if (!Array.isArray(raw)) return;
     const now = Date.now();
     for (const saved of raw) {
-      if (!saved || !saved.id) continue;
+      // Снимки старого формата (без seats) пропускаем
+      if (!saved || !saved.id || !Array.isArray(saved.seats)) continue;
       const room = {
         ...saved,
-        hostSocket: null,
-        guestSocket: null,
         lastActivity: now
       };
       rooms.set(room.id, room);
       if (room.mode === 'race' && room.state === 'playing' && room.raceFinishDeadline) {
         scheduleRaceFinish(room);
       }
+      // Кто не вернётся после перезапуска, не должен держать остальных
+      for (const seat of activeSeats(room)) scheduleSeatRemoval(room, seat);
     }
     if (rooms.size) console.log(`Восстановлено комнат: ${rooms.size}`);
   } catch (e) {
@@ -189,19 +188,39 @@ function genToken() {
   return crypto.randomBytes(24).toString('hex');
 }
 
-function isSetterSocket(room, socketId) {
-  if (room.setterRole === 'host') return room.hostSocket === socketId;
-  return room.guestSocket === socketId;
-}
-
 function isSocketConnected(socketId) {
   if (!socketId) return false;
   const sock = io.sockets.sockets.get(socketId);
   return !!sock && sock.connected;
 }
 
-function bothPlayersConnected(room) {
-  return isSocketConnected(room.hostSocket) && isSocketConnected(room.guestSocket);
+function isSeatOnline(seat) {
+  return isSocketConnected(seat.socket);
+}
+
+function everyoneOnline(room) {
+  const seats = activeSeats(room);
+  return seats.length >= 2 && seats.every(isSeatOnline);
+}
+
+function otherSeats(room, seat) {
+  return activeSeats(room).filter(s => s !== seat);
+}
+
+function emitToSeats(seats, event, payload) {
+  for (const seat of seats) {
+    if (seat.socket) io.to(seat.socket).emit(event, payload);
+  }
+}
+
+function pickAnswer(length) {
+  const candidates = answersByLength[length] || [];
+  return candidates[Math.floor(Math.random() * candidates.length)] || null;
+}
+
+function pickRaceAnswer(room) {
+  return pickAnswer(room.randomLength ?
+    crypto.randomInt(MIN_WORD_LENGTH, MAX_WORD_LENGTH + 1) : room.wordLength);
 }
 
 function clearRaceFinishTimer(room) {
@@ -211,60 +230,22 @@ function clearRaceFinishTimer(room) {
   }
 }
 
-function closeRaceRound(room) {
+function finishRaceRound(room) {
   clearRaceFinishTimer(room);
-  room.raceFinishDeadline = null;
-  if (!room.score) room.score = {
-    host: 0,
-    guest: 0
-  };
-  if (!room.roundHistory) room.roundHistory = [];
-
-  room.state = 'finished';
-  room.winner = decideRaceWinner(room);
-
-  if (room.winner === 'host') room.score.host++;
-  else if (room.winner === 'guest') room.score.guest++;
-
-  const startTs = room.roundStartedAt || Date.now();
-  const hostTime = room.players.host.finishedAt ?
-    Math.max(0, Math.round((room.players.host.finishedAt - startTs) / 100) / 10) :
-    null;
-  const guestTime = room.players.guest.finishedAt ?
-    Math.max(0, Math.round((room.players.guest.finishedAt - startTs) / 100) / 10) :
-    null;
-
-  room.roundHistory.push({
-    round: room.round,
-    winner: room.winner,
-    hostTries: room.players.host.guesses.length,
-    guestTries: room.players.guest.guesses.length,
-    hostSolved: room.players.host.solvedAt !== null,
-    guestSolved: room.players.guest.solvedAt !== null,
-    hostTime,
-    guestTime
-  });
-
-  if (room.round >= TOTAL_ROUNDS) {
-    room.matchOver = true;
-    if (room.score.host > room.score.guest) room.matchWinner = 'host';
-    else if (room.score.guest > room.score.host) room.matchWinner = 'guest';
-    else room.matchWinner = 'draw';
-  }
+  closeRaceRound(room);
 }
 
 function forceFinishRace(roomId) {
   const room = rooms.get(roomId);
   if (!room || room.mode !== 'race' || room.state !== 'playing') return;
   const now = Date.now();
-  for (const role of ['host', 'guest']) {
-    const player = room.players[role];
-    if (!player.finished) {
-      player.finished = true;
-      player.finishedAt = now;
+  for (const seat of activeSeats(room)) {
+    if (!seat.finished) {
+      seat.finished = true;
+      seat.finishedAt = now;
     }
   }
-  closeRaceRound(room);
+  finishRaceRound(room);
   emitState(room);
 }
 
@@ -275,74 +256,96 @@ function scheduleRaceFinish(room) {
   room.raceFinishTimer = setTimeout(() => forceFinishRace(room.id), wait);
 }
 
-function leaveCurrentRoom(socket) {
-  const oldRoom = rooms.get(socket.data.roomId);
-  if (!oldRoom) return;
-  let role = null;
-  if (oldRoom.hostSocket === socket.id) {
-    role = 'host';
-    oldRoom.hostSocket = null;
-    oldRoom.hostToken = null;
-  } else if (oldRoom.guestSocket === socket.id) {
-    role = 'guest';
-    oldRoom.guestSocket = null;
-    oldRoom.guestToken = null;
-  }
-  if (role && oldRoom.disconnectTimers && oldRoom.disconnectTimers[role]) {
-    clearTimeout(oldRoom.disconnectTimers[role]);
-    delete oldRoom.disconnectTimers[role];
-  }
-  if (role && oldRoom.readyForNext) oldRoom.readyForNext[role] = false;
-  const other = oldRoom.hostSocket || oldRoom.guestSocket;
-  if (other) io.to(other).emit('opponent-left');
-  socket.leave(oldRoom.id);
-  socket.data.roomId = null;
-  socket.data.role = null;
-  socket.data.token = null;
-  if (!oldRoom.hostSocket && !oldRoom.guestSocket) {
-    clearRaceFinishTimer(oldRoom);
-    rooms.delete(oldRoom.id);
-  }
-  persistRooms();
+// Следующий раунд (или реванш) начинается, когда готовы и на связи все, кто остался
+function maybeStartNextRaceRound(room) {
+  if (room.mode !== 'race' || room.state !== 'finished') return;
+  if (!allRaceReady(room) || !everyoneOnline(room)) return;
+  clearRaceFinishTimer(room);
+  startRaceRound(room, pickRaceAnswer(room), {
+    newMatch: room.matchOver
+  });
 }
 
-function opponentTypingLength(room, role) {
-  const otherId = role === 'host' ? room.guestSocket : room.hostSocket;
-  if (!otherId) return 0;
-  const sock = io.sockets.sockets.get(otherId);
-  return sock && sock.data ? (sock.data.typingLength || 0) : 0;
+function clearDisconnectTimer(room, id) {
+  if (room.disconnectTimers && room.disconnectTimers[id]) {
+    clearTimeout(room.disconnectTimers[id]);
+    delete room.disconnectTimers[id];
+  }
+}
+
+// Освобождает место, если игрок не вернётся за DISCONNECT_GRACE_MS (rejoin снимает таймер)
+function scheduleSeatRemoval(room, seat) {
+  clearDisconnectTimer(room, seat.id);
+  if (!room.disconnectTimers) room.disconnectTimers = {};
+  room.disconnectTimers[seat.id] = setTimeout(() => removePlayer(room, seat), DISCONNECT_GRACE_MS);
+}
+
+function deleteRoom(room) {
+  clearRaceFinishTimer(room);
+  Object.values(room.disconnectTimers || {}).forEach(clearTimeout);
+  room.disconnectTimers = {};
+  rooms.delete(room.id);
+}
+
+function removePlayer(room, seat) {
+  clearDisconnectTimer(room, seat.id);
+  if (room.mode === 'race') removeRaceSeat(room, seat.id);
+  else room.seats = room.seats.filter(s => s !== seat);
+
+  const rest = activeSeats(room);
+  if (!rest.length) {
+    deleteRoom(room);
+    persistRooms();
+    return;
+  }
+
+  // Вдвоём без соперника играть нельзя. В гонке одиночка остаётся только
+  // в лобби (можно ждать новых игроков) и на таблице итогов матча.
+  const canStay = room.mode === 'race' &&
+    (rest.length >= 2 || room.state === 'waiting' || room.matchOver);
+  if (!canStay) {
+    clearRaceFinishTimer(room);
+    emitToSeats(rest, 'opponent-left');
+    persistRooms();
+    return;
+  }
+
+  if (room.state === 'playing' && isRaceDecided(room)) finishRaceRound(room);
+  else maybeStartNextRaceRound(room);
+  emitState(room);
+}
+
+function leaveCurrentRoom(socket) {
+  const room = rooms.get(socket.data.roomId);
+  if (room) {
+    socket.leave(room.id);
+    const seat = seatBySocket(room, socket.id);
+    if (seat) removePlayer(room, seat);
+  }
+  socket.data.roomId = null;
+}
+
+function enterRoom(socket, room) {
+  socket.join(room.id);
+  socket.data.roomId = room.id;
 }
 
 function emitTurnState(room) {
-  if (room.hostSocket) {
-    io.to(room.hostSocket).emit('state', buildTurnState(room, 'host', {
+  for (const seat of room.seats) {
+    if (!seat.socket) continue;
+    const other = otherSeats(room, seat)[0];
+    io.to(seat.socket).emit('state', buildTurnState(room, seat.id, {
       maxTries: MAX_TRIES,
-      opponentOnline: isSocketConnected(room.guestSocket),
-      opponentTyping: opponentTypingLength(room, 'host')
-    }));
-  }
-  if (room.guestSocket) {
-    io.to(room.guestSocket).emit('state', buildTurnState(room, 'guest', {
-      maxTries: MAX_TRIES,
-      opponentOnline: isSocketConnected(room.hostSocket),
-      opponentTyping: opponentTypingLength(room, 'guest')
+      opponentOnline: !!other && isSeatOnline(other)
     }));
   }
 }
 
 function emitRaceState(room) {
-  if (room.hostSocket) {
-    io.to(room.hostSocket).emit('state', buildRaceState(room, 'host', {
-      totalRounds: TOTAL_ROUNDS,
-      opponentOnline: isSocketConnected(room.guestSocket),
-      opponentTyping: opponentTypingLength(room, 'host')
-    }));
-  }
-  if (room.guestSocket) {
-    io.to(room.guestSocket).emit('state', buildRaceState(room, 'guest', {
-      totalRounds: TOTAL_ROUNDS,
-      opponentOnline: isSocketConnected(room.hostSocket),
-      opponentTyping: opponentTypingLength(room, 'guest')
+  for (const seat of activeSeats(room)) {
+    if (!seat.socket) continue;
+    io.to(seat.socket).emit('state', buildRaceState(room, seat.id, {
+      online: isSeatOnline
     }));
   }
 }
@@ -354,33 +357,22 @@ function emitState(room) {
   persistRooms();
 }
 
-function emptyRacePlayer() {
-  return {
-    guesses: [],
-    solvedAt: null,
-    finishedAt: null,
-    finished: false
-  };
-}
-
 restoreRooms();
 
 io.on('connection', (socket) => {
-  socket.data.typingLength = 0;
-
   socket.on('create-room', (cb) => {
     if (typeof cb !== 'function') return;
     if (socket.data.roomId) leaveCurrentRoom(socket);
 
-    const roomId = genRoomId();
     const token = genToken();
     const room = {
-      id: roomId,
+      id: genRoomId(),
       mode: 'turn',
-      hostSocket: socket.id,
-      hostToken: token,
-      guestSocket: null,
-      guestToken: null,
+      seats: [{
+        id: 'host',
+        token,
+        socket: socket.id
+      }],
       secret: null,
       wordLength: null,
       guesses: [],
@@ -393,74 +385,76 @@ io.on('connection', (socket) => {
       },
       createdAt: Date.now()
     };
-    rooms.set(roomId, room);
-    socket.join(roomId);
-    socket.data.roomId = roomId;
-    socket.data.role = 'host';
-    socket.data.token = token;
+    rooms.set(room.id, room);
+    enterRoom(socket, room);
     cb({
       ok: true,
-      roomId,
+      roomId: room.id,
       role: 'host',
       token
     });
     emitState(room);
   });
 
-  socket.on('create-race-room', (cb) => {
+  socket.on('create-race-room', (data, cb) => {
+    // Старый клиент присылает только callback
+    if (typeof data === 'function') {
+      cb = data;
+      data = {};
+    }
     if (typeof cb !== 'function') return;
-    if (socket.data.roomId) leaveCurrentRoom(socket);
-
-    const len = RACE_WORD_LENGTH;
-    const candidates = answersByLength[len] || [];
-    if (candidates.length === 0) {
+    const payload = asPayload(data);
+    const wordLength = payload && parseWordLength(payload.wordLength);
+    if (!wordLength) {
+      logReject('create-race-room', 'bad payload');
+      return cb({
+        error: 'Некорректная длина слова'
+      });
+    }
+    const raceGoal = parseRaceGoal(payload.raceGoal);
+    if (!raceGoal) {
+      logReject('create-race-room', 'bad goal');
+      return cb({
+        error: 'Некорректный режим соревнования'
+      });
+    }
+    const randomLength = wordLength === 'random';
+    if (!pickAnswer(randomLength ? MIN_WORD_LENGTH : wordLength)) {
       return cb({
         error: 'Нет слов нужной длины в словаре'
       });
     }
-    const roomId = genRoomId();
+    if (socket.data.roomId) leaveCurrentRoom(socket);
+
     const token = genToken();
     const room = {
-      id: roomId,
+      id: genRoomId(),
       mode: 'race',
-      hostSocket: socket.id,
-      hostToken: token,
-      guestSocket: null,
-      guestToken: null,
+      seats: [],
+      hostId: null,
       secret: null,
-      wordLength: len,
+      wordLength: randomLength ? null : wordLength,
+      randomLength,
+      raceGoal,
       maxTries: MAX_TRIES,
       state: 'waiting',
       round: 1,
-      readyForNext: {
-        host: false,
-        guest: false
-      },
-      players: {
-        host: emptyRacePlayer(),
-        guest: emptyRacePlayer()
-      },
       winner: null,
-      score: {
-        host: 0,
-        guest: 0
-      },
       roundHistory: [],
       matchOver: false,
-      matchWinner: null,
+      matchWinners: [],
       roundStartedAt: null,
       raceFinishDeadline: null,
       createdAt: Date.now()
     };
-    rooms.set(roomId, room);
-    socket.join(roomId);
-    socket.data.roomId = roomId;
-    socket.data.role = 'host';
-    socket.data.token = token;
+    const seat = addRaceSeat(room, token, socket.id);
+    room.hostId = seat.id;
+    rooms.set(room.id, room);
+    enterRoom(socket, room);
     cb({
       ok: true,
-      roomId,
-      role: 'host',
+      roomId: room.id,
+      role: seat.id,
       token
     });
     emitState(room);
@@ -485,10 +479,8 @@ io.on('connection', (socket) => {
         error: 'Комната не найдена'
       });
     }
-    if (!room.hostSocket) return cb({
-      error: 'Комната закрыта'
-    });
-    if (room.guestSocket) return cb({
+    const maxPlayers = room.mode === 'race' ? MAX_RACE_PLAYERS : 2;
+    if (activeSeats(room).length >= maxPlayers) return cb({
       error: 'Комната уже заполнена'
     });
     if (room.state !== 'waiting') return cb({
@@ -496,23 +488,24 @@ io.on('connection', (socket) => {
     });
 
     const token = genToken();
-    room.guestSocket = socket.id;
-    room.guestToken = token;
-
-    if (room.mode === 'turn') {
-      room.state = 'setting';
+    let seat;
+    if (room.mode === 'race') {
+      seat = addRaceSeat(room, token, socket.id);
     } else {
-      room.state = 'ready';
+      seat = {
+        id: 'guest',
+        token,
+        socket: socket.id
+      };
+      room.seats.push(seat);
+      room.state = 'setting';
     }
 
-    socket.join(roomId);
-    socket.data.roomId = roomId;
-    socket.data.role = 'guest';
-    socket.data.token = token;
+    enterRoom(socket, room);
     cb({
       ok: true,
       roomId,
-      role: 'guest',
+      role: seat.id,
       token
     });
     emitState(room);
@@ -537,34 +530,23 @@ io.on('connection', (socket) => {
       });
     }
 
-    let role = null;
-    if (room.hostToken && room.hostToken === token) {
-      role = 'host';
-      room.hostSocket = socket.id;
-    } else if (room.guestToken && room.guestToken === token) {
-      role = 'guest';
-      room.guestSocket = socket.id;
-    } else {
+    const seat = activeSeats(room).find(s => s.token && s.token === token);
+    if (!seat) {
       logReject('rejoin', 'bad token', roomId);
       return cb({
         error: 'Неверный токен'
       });
     }
 
-    if (room.disconnectTimers && room.disconnectTimers[role]) {
-      clearTimeout(room.disconnectTimers[role]);
-      delete room.disconnectTimers[role];
-    }
-
-    socket.join(roomId);
-    socket.data.roomId = roomId;
-    socket.data.role = role;
-    socket.data.token = token;
+    seat.socket = socket.id;
+    clearDisconnectTimer(room, seat.id);
+    enterRoom(socket, room);
     cb({
       ok: true,
       roomId,
-      role
+      role: seat.id
     });
+    maybeStartNextRaceRound(room);
     emitState(room);
   });
 
@@ -584,11 +566,12 @@ io.on('connection', (socket) => {
     if (room.mode !== 'turn') return cb({
       error: 'Не та комната'
     });
-    if (!playerRole(room, socket.id)) return cb({
+    const seat = seatBySocket(room, socket.id);
+    if (!seat) return cb({
       error: 'Вы не в этой комнате'
     });
 
-    if (!isSetterSocket(room, socket.id)) {
+    if (room.setterRole !== seat.id) {
       return cb({
         error: 'Сейчас не ваша очередь загадывать'
       });
@@ -626,21 +609,21 @@ io.on('connection', (socket) => {
     if (!room) return cb({
       error: 'Комната не найдена'
     });
-    if (!playerRole(room, socket.id)) return cb({
+    const seat = seatBySocket(room, socket.id);
+    if (!seat) return cb({
       error: 'Вы не в этой комнате'
     });
 
-    socket.data.typingLength = 0;
 
     if (room.mode === 'race') {
-      handleRaceGuess(room, socket, payload.word, cb);
+      handleRaceGuess(room, seat, payload.word, cb);
     } else {
-      handleTurnGuess(room, socket, payload.word, cb);
+      handleTurnGuess(room, seat, payload.word, cb);
     }
   });
 
-  function handleTurnGuess(room, socket, word, cb) {
-    if (isSetterSocket(room, socket.id)) {
+  function handleTurnGuess(room, seat, word, cb) {
+    if (room.setterRole === seat.id) {
       return cb({
         error: 'Сейчас угадывает другой игрок'
       });
@@ -674,8 +657,7 @@ io.on('connection', (socket) => {
 
     if (validated === room.secret) {
       room.state = 'won';
-      const guesser = room.setterRole === 'host' ? 'guest' : 'host';
-      room.score[guesser]++;
+      room.score[seat.id]++;
     } else if (room.guesses.length >= MAX_TRIES) {
       room.state = 'lost';
       room.score[room.setterRole]++;
@@ -687,22 +669,13 @@ io.on('connection', (socket) => {
     emitState(room);
   }
 
-  function handleRaceGuess(room, socket, word, cb) {
+  function handleRaceGuess(room, seat, word, cb) {
     if (room.state !== 'playing') {
       return cb({
         error: 'Игра не активна'
       });
     }
-
-    const role = playerRole(room, socket.id);
-    if (!role) {
-      return cb({
-        error: 'Вы не в этой комнате'
-      });
-    }
-    const player = room.players[role];
-
-    if (player.finished) {
+    if (seat.finished) {
       return cb({
         error: 'Вы уже закончили'
       });
@@ -722,31 +695,31 @@ io.on('connection', (socket) => {
         error: 'Такого слова нет в словаре'
       });
     }
-    if (player.guesses.some(g => g.guess === n)) {
+    if (seat.guesses.some(g => g.guess === n)) {
       return cb({
         error: 'Это слово уже было'
       });
     }
 
     const result = evaluate(n, room.secret);
-    player.guesses.push({
+    seat.guesses.push({
       guess: n,
       result
     });
 
     if (n === room.secret) {
       const now = Date.now();
-      player.solvedAt = now;
-      player.finishedAt = now;
-      player.finished = true;
-    } else if (player.guesses.length >= room.maxTries) {
-      player.finishedAt = Date.now();
-      player.finished = true;
+      seat.solvedAt = now;
+      seat.finishedAt = now;
+      seat.finished = true;
+    } else if (seat.guesses.length >= room.maxTries) {
+      seat.finishedAt = Date.now();
+      seat.finished = true;
     }
 
-    if (room.players.host.finished && room.players.guest.finished) {
-      closeRaceRound(room);
-    } else if (player.finished && !room.raceFinishDeadline) {
+    if (isRaceDecided(room)) {
+      finishRaceRound(room);
+    } else if (seat.finished && !room.raceFinishDeadline) {
       room.raceFinishDeadline = Date.now() + RACE_FINISH_LIMIT_MS;
       scheduleRaceFinish(room);
     }
@@ -763,46 +736,24 @@ io.on('connection', (socket) => {
     if (!room || room.mode !== 'race') return cb({
       error: 'Не та комната'
     });
-    if (room.hostSocket !== socket.id) return cb({
+    const seat = seatBySocket(room, socket.id);
+    if (!seat || room.hostId !== seat.id) return cb({
       error: 'Только хост'
     });
-    if (!room.guestSocket) return cb({
-      error: 'Нужен второй игрок'
-    });
-    if (room.state !== 'waiting' && room.state !== 'ready') return cb({
+    if (room.state !== 'waiting') return cb({
       error: 'Игра уже идёт'
     });
-    if (!bothPlayersConnected(room)) return cb({
-      error: 'Оба игрока должны быть на месте'
+    if (activeSeats(room).length < 2) return cb({
+      error: 'Нужен хотя бы ещё один игрок'
+    });
+    if (!everyoneOnline(room)) return cb({
+      error: 'Все игроки должны быть на месте'
     });
 
-    const candidates = answersByLength[room.wordLength] || [];
-    if (candidates.length === 0) {
-      return cb({
-        error: 'Нет слов нужной длины в словаре'
-      });
-    }
-
-    room.secret = candidates[Math.floor(Math.random() * candidates.length)];
-    room.players.host = emptyRacePlayer();
-    room.players.guest = emptyRacePlayer();
-    room.state = 'playing';
-    room.winner = null;
-    room.round = 1;
-    room.score = {
-      host: 0,
-      guest: 0
-    };
-    room.roundHistory = [];
-    room.matchOver = false;
-    room.matchWinner = null;
-    room.readyForNext = {
-      host: false,
-      guest: false
-    };
-    room.roundStartedAt = Date.now();
-    room.raceFinishDeadline = null;
     clearRaceFinishTimer(room);
+    startRaceRound(room, pickRaceAnswer(room), {
+      newMatch: true
+    });
 
     cb({
       ok: true
@@ -825,69 +776,17 @@ io.on('connection', (socket) => {
         error: 'Раунд ещё не закончен'
       });
     }
-    if (!bothPlayersConnected(room)) {
-      return cb({
-        error: 'Оба игрока должны быть на месте'
-      });
-    }
 
-    const role = playerRole(room, socket.id);
-    if (!role) return cb({
+    const seat = seatBySocket(room, socket.id);
+    if (!seat) return cb({
       error: 'Вы не в этой комнате'
     });
-    if (!room.readyForNext) room.readyForNext = {
-      host: false,
-      guest: false
-    };
-    room.readyForNext[role] = true;
 
-    const otherRole = role === 'host' ? 'guest' : 'host';
-
-    if (!room.readyForNext[otherRole]) {
-      cb({
-        ok: true,
-        waiting: true
-      });
-      emitState(room);
-      return;
-    }
-
-    const candidates = answersByLength[room.wordLength] || [];
-    if (candidates.length === 0) {
-      room.readyForNext[role] = false;
-      return cb({
-        error: 'Нет слов нужной длины в словаре'
-      });
-    }
-
-    if (room.matchOver) {
-      room.round = 1;
-      room.score = {
-        host: 0,
-        guest: 0
-      };
-      room.roundHistory = [];
-      room.matchOver = false;
-      room.matchWinner = null;
-    } else {
-      room.round++;
-    }
-
-    room.secret = candidates[Math.floor(Math.random() * candidates.length)];
-    room.players.host = emptyRacePlayer();
-    room.players.guest = emptyRacePlayer();
-    room.state = 'playing';
-    room.winner = null;
-    room.roundStartedAt = Date.now();
-    room.readyForNext = {
-      host: false,
-      guest: false
-    };
-    room.raceFinishDeadline = null;
-    clearRaceFinishTimer(room);
-
+    seat.ready = true;
+    maybeStartNextRaceRound(room);
     cb({
-      ok: true
+      ok: true,
+      waiting: room.state === 'finished'
     });
     emitState(room);
   });
@@ -901,7 +800,7 @@ io.on('connection', (socket) => {
     if (room.mode !== 'turn') return cb({
       error: 'Не та комната'
     });
-    if (!playerRole(room, socket.id)) return cb({
+    if (!seatBySocket(room, socket.id)) return cb({
       error: 'Вы не в этой комнате'
     });
     if (room.state !== 'won' && room.state !== 'lost') {
@@ -909,7 +808,7 @@ io.on('connection', (socket) => {
         error: 'Раунд ещё не закончен'
       });
     }
-    if (!bothPlayersConnected(room)) {
+    if (!everyoneOnline(room)) {
       return cb({
         error: 'Оба игрока должны быть на месте'
       });
@@ -928,114 +827,28 @@ io.on('connection', (socket) => {
     emitState(room);
   });
 
-  socket.on('typing', (data) => {
-    const payload = asPayload(data);
-    const room = rooms.get(socket.data.roomId);
-    if (!payload || !room) return;
-    const role = playerRole(room, socket.id);
-    if (!role) return;
-    const length = Math.max(0, Math.min(7, Number(payload.length) || 0));
-    socket.data.typingLength = length;
-    const other = role === 'host' ? room.guestSocket : room.hostSocket;
-    if (other) io.to(other).emit('opponent-typing', {
-      length
-    });
-  });
-
-  socket.on('leave-room', () => {
-    const room = rooms.get(socket.data.roomId);
-    if (!room) return;
-
-    let role = null;
-    if (room.hostSocket === socket.id) {
-      role = 'host';
-      room.hostSocket = null;
-      room.hostToken = null;
-    } else if (room.guestSocket === socket.id) {
-      role = 'guest';
-      room.guestSocket = null;
-      room.guestToken = null;
-    }
-
-    if (role && room.disconnectTimers && room.disconnectTimers[role]) {
-      clearTimeout(room.disconnectTimers[role]);
-      delete room.disconnectTimers[role];
-    }
-
-    if (role && room.readyForNext) room.readyForNext[role] = false;
-
-    const other = room.hostSocket || room.guestSocket;
-    if (other) io.to(other).emit('opponent-left');
-
-    socket.leave(room.id);
-    socket.data.roomId = null;
-    socket.data.role = null;
-    socket.data.token = null;
-    socket.data.typingLength = 0;
-
-    if (!room.hostSocket && !room.guestSocket) {
-      if (room.disconnectTimers) {
-        Object.values(room.disconnectTimers).forEach(clearTimeout);
-        room.disconnectTimers = null;
-      }
-      clearRaceFinishTimer(room);
-      rooms.delete(room.id);
-    }
-    persistRooms();
-  });
+  socket.on('leave-room', () => leaveCurrentRoom(socket));
 
   socket.on('disconnect', () => {
     const room = rooms.get(socket.data.roomId);
     if (!room) return;
-    const role = socket.data.role;
-    if (!role) return;
+    const seat = seatBySocket(room, socket.id);
+    if (!seat) return;
 
-    socket.data.typingLength = 0;
-    const other = role === 'host' ? room.guestSocket : room.hostSocket;
-    if (other) io.to(other).emit('opponent-disconnected');
+    if (room.mode === 'race') emitState(room);
+    else emitToSeats(otherSeats(room, seat), 'opponent-disconnected');
 
-    if (!room.disconnectTimers) room.disconnectTimers = {};
-    if (room.disconnectTimers[role]) clearTimeout(room.disconnectTimers[role]);
-
-    room.disconnectTimers[role] = setTimeout(() => {
-      delete room.disconnectTimers[role];
-
-      const currentSocket = role === 'host' ? room.hostSocket : room.guestSocket;
-      if (currentSocket !== socket.id) return;
-
-      if (role === 'host') {
-        room.hostSocket = null;
-        room.hostToken = null;
-      } else {
-        room.guestSocket = null;
-        room.guestToken = null;
-      }
-
-      const remaining = role === 'host' ? room.guestSocket : room.hostSocket;
-      if (remaining) io.to(remaining).emit('opponent-left');
-
-      if (!room.hostSocket && !room.guestSocket) {
-        clearRaceFinishTimer(room);
-        rooms.delete(room.id);
-      }
-      persistRooms();
-    }, DISCONNECT_GRACE_MS);
+    scheduleSeatRemoval(room, seat);
   });
 });
 
 setInterval(() => {
   const now = Date.now();
-  for (const [id, room] of rooms.entries()) {
+  for (const room of rooms.values()) {
     const lastActivity = room.lastActivity || room.createdAt;
     const idle = now - lastActivity;
-    const bothGone = !room.hostSocket && !room.guestSocket;
-    if (bothGone && idle > 10 * 60 * 1000) {
-      clearRaceFinishTimer(room);
-      rooms.delete(id);
-    } else if (idle > ROOM_TTL_MS) {
-      clearRaceFinishTimer(room);
-      rooms.delete(id);
-    }
+    const everyoneGone = !room.seats.some(seat => seat.socket);
+    if ((everyoneGone && idle > 10 * 60 * 1000) || idle > ROOM_TTL_MS) deleteRoom(room);
   }
   persistRooms();
 }, 60 * 1000);

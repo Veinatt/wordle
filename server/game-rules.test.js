@@ -4,10 +4,47 @@ import {
   evaluate,
   normalize,
   validateWord,
+  parseWordLength,
+  parseRaceGoal,
+  isRaceDecided,
+  addRaceSeat,
+  removeRaceSeat,
+  activeSeats,
+  allRaceFinished,
+  allRaceReady,
+  startRaceRound,
+  closeRaceRound,
   decideRaceWinner,
   buildTurnState,
-  buildRaceState
+  buildRaceState,
+  TOTAL_ROUNDS
 } from './game-rules.js';
+
+function raceRoom(players) {
+  const room = {
+    id: 'RACE',
+    mode: 'race',
+    seats: [],
+    hostId: 'p1',
+    state: 'waiting',
+    wordLength: 5,
+    maxTries: 6,
+    round: 1,
+    roundHistory: [],
+    matchOver: false,
+    matchWinners: [],
+    winner: null
+  };
+  for (let i = 1; i <= players; i++) addRaceSeat(room, 't' + i, 's' + i);
+  return room;
+}
+
+function finish(seat, tries, solvedAt) {
+  seat.guesses = Array.from({ length: tries }, () => ({ guess: 'банан', result: ['absent'] }));
+  seat.solvedAt = solvedAt;
+  seat.finishedAt = solvedAt || 5000;
+  seat.finished = true;
+}
 
 test('normalize folds ё and case', () => {
   assert.equal(normalize(' Ёлка '), 'елка');
@@ -26,23 +63,133 @@ test('validateWord accepts 4-7 russian letters', () => {
   assert.equal(validateWord('кот'), null);
 });
 
+test('parseWordLength accepts 4-7 and defaults to 5', () => {
+  assert.equal(parseWordLength(undefined), 5);
+  assert.equal(parseWordLength(4), 4);
+  assert.equal(parseWordLength(7), 7);
+  assert.equal(parseWordLength('random'), 'random');
+  for (const bad of [3, 8, 5.5, '5', {}, NaN]) assert.equal(parseWordLength(bad), null);
+});
+
+test('race room holds four players and reuses freed lobby seats', () => {
+  const room = raceRoom(4);
+  assert.deepEqual(room.seats.map(s => s.id), ['p1', 'p2', 'p3', 'p4']);
+  assert.equal(addRaceSeat(room, 't5', 's5'), null);
+
+  removeRaceSeat(room, 'p2');
+  assert.equal(addRaceSeat(room, 't5', 's5').id, 'p2');
+  assert.deepEqual(room.seats.map(s => s.id), ['p1', 'p2', 'p3', 'p4']);
+});
+
+test('host role moves to the next player', () => {
+  const room = raceRoom(3);
+  removeRaceSeat(room, 'p1');
+  assert.equal(room.hostId, 'p2');
+});
+
 test('decideRaceWinner prefers solve, then fewer tries, then time', () => {
-  const room = {
-    players: {
-      host: { guesses: [{}, {}], solvedAt: 20 },
-      guest: { guesses: [{}, {}, {}], solvedAt: 10 }
-    }
-  };
-  assert.equal(decideRaceWinner(room), 'host');
+  const room = raceRoom(4);
+  const [a, b, c, d] = room.seats;
+  finish(a, 6, null);
+  finish(b, 3, 10);
+  finish(c, 2, 30);
+  finish(d, 2, 20);
+  assert.equal(decideRaceWinner(room), 'p4');
 
-  room.players.guest.guesses = [{}, {}];
-  room.players.host.solvedAt = 30;
-  room.players.guest.solvedAt = 10;
-  assert.equal(decideRaceWinner(room), 'guest');
+  d.solvedAt = 40;
+  assert.equal(decideRaceWinner(room), 'p3');
 
-  room.players.host.solvedAt = null;
-  room.players.guest.solvedAt = null;
+  for (const seat of room.seats) seat.solvedAt = null;
   assert.equal(decideRaceWinner(room), 'draw');
+});
+
+test('parseRaceGoal defaults to accuracy and rejects unknown goals', () => {
+  assert.equal(parseRaceGoal(undefined), 'accuracy');
+  assert.equal(parseRaceGoal('accuracy'), 'accuracy');
+  assert.equal(parseRaceGoal('speed'), 'speed');
+  for (const bad of ['fast', 1, {}, '']) assert.equal(parseRaceGoal(bad), null);
+});
+
+test('speed round goes to the first solver and ends at once', () => {
+  const room = raceRoom(3);
+  room.raceGoal = 'speed';
+  startRaceRound(room, 'слово', { newMatch: true, now: 0 });
+  const [a, b] = room.seats;
+  finish(a, 6, null);
+  assert.equal(isRaceDecided(room), false);
+  finish(b, 5, 20);
+  assert.equal(isRaceDecided(room), true);
+  finish(a, 1, 30);
+  assert.equal(decideRaceWinner(room), 'p2');
+  closeRaceRound(room);
+  assert.deepEqual(room.roundHistory[0].results.p3, { tries: 0, solved: false, time: null });
+  assert.equal(buildRaceState(room, 'p3').raceGoal, 'speed');
+});
+
+test('accuracy round waits for everyone', () => {
+  const room = raceRoom(2);
+  startRaceRound(room, 'слово', { newMatch: true, now: 0 });
+  finish(room.seats[0], 5, 20);
+  assert.equal(isRaceDecided(room), false);
+  finish(room.seats[1], 2, 40);
+  assert.equal(isRaceDecided(room), true);
+  assert.equal(decideRaceWinner(room), 'p2');
+});
+
+test('player who leaves mid-match does not block or win the round', () => {
+  const room = raceRoom(3);
+  startRaceRound(room, 'слово', { newMatch: true, now: 0 });
+  const [a, b, c] = room.seats;
+  finish(a, 1, 10);
+  finish(b, 4, 20);
+  assert.equal(allRaceFinished(room), false);
+  removeRaceSeat(room, 'p3');
+  assert.equal(allRaceFinished(room), true);
+  removeRaceSeat(room, 'p1');
+  closeRaceRound(room);
+  assert.equal(room.winner, 'p2');
+  assert.equal(b.score, 1);
+  assert.equal(c.left, true);
+  assert.deepEqual(Object.keys(room.roundHistory[0].results), ['p2']);
+});
+
+test('round takes its word length from the secret', () => {
+  const room = raceRoom(2);
+  startRaceRound(room, 'сова', { newMatch: true, now: 0 });
+  assert.equal(room.wordLength, 4);
+  startRaceRound(room, 'корабль', { newMatch: false, now: 0 });
+  assert.equal(room.wordLength, 7);
+});
+
+test('next round needs everyone ready', () => {
+  const room = raceRoom(3);
+  room.seats[0].ready = true;
+  room.seats[1].ready = true;
+  assert.equal(allRaceReady(room), false);
+  room.seats[2].ready = true;
+  assert.equal(allRaceReady(room), true);
+});
+
+test('match ends after all rounds, ties share the win, rematch resets', () => {
+  const room = raceRoom(3);
+  startRaceRound(room, 'слово', { newMatch: true, now: 0 });
+  const winners = [0, 0, 1, 1, null];
+  winners.forEach((winner, i) => {
+    if (i) startRaceRound(room, 'слово', { newMatch: false, now: 0 });
+    room.seats.forEach((seat, n) => finish(seat, 6, n === winner ? 100 : null));
+    closeRaceRound(room);
+  });
+  assert.equal(room.round, TOTAL_ROUNDS);
+  assert.equal(room.matchOver, true);
+  assert.deepEqual(room.matchWinners, ['p1', 'p2']);
+
+  removeRaceSeat(room, 'p2');
+  startRaceRound(room, 'банан', { newMatch: true, now: 0 });
+  assert.deepEqual(room.seats.map(s => [s.id, s.score]), [['p1', 0], ['p3', 0]]);
+  assert.equal(room.round, 1);
+  assert.equal(room.matchOver, false);
+  assert.deepEqual(room.roundHistory, []);
+  assert.equal(activeSeats(room).every(s => !s.finished && !s.guesses.length), true);
 });
 
 test('turn state hides secret from guesser until round ends', () => {
@@ -54,8 +201,7 @@ test('turn state hides secret from guesser until round ends', () => {
     wordLength: 5,
     guesses: [],
     secret: 'слово',
-    hostSocket: 'h',
-    guestSocket: 'g',
+    seats: [{ id: 'host', socket: 'h' }, { id: 'guest', socket: 'g' }],
     score: { host: 0, guest: 0 }
   };
   const setter = buildTurnState(room, 'host');
@@ -67,38 +213,18 @@ test('turn state hides secret from guesser until round ends', () => {
   assert.equal(buildTurnState(room, 'guest').secret, 'слово');
 });
 
-test('race rejoin payload hides secret until finished', () => {
-  const room = {
-    id: 'RACE',
-    state: 'playing',
-    wordLength: 5,
-    maxTries: 6,
-    round: 1,
-    hostSocket: 'h',
-    guestSocket: 'g',
-    secret: 'слово',
-    winner: null,
-    matchOver: false,
-    matchWinner: null,
-    score: { host: 0, guest: 0 },
-    roundHistory: [],
-    readyForNext: { host: false, guest: false },
-    raceFinishDeadline: null,
-    players: {
-      host: { guesses: [{ guess: 'слово', result: ['correct'] }], finished: false, solvedAt: null },
-      guest: { guesses: [{ guess: 'банан', result: ['absent', 'present', 'absent', 'absent', 'absent'] }], finished: false, solvedAt: null }
-    }
-  };
+test('race payload hides secret and opponents words until finished', () => {
+  const room = raceRoom(4);
+  startRaceRound(room, 'слово', { newMatch: true, now: 0 });
+  room.seats[0].guesses = [{ guess: 'слово', result: ['correct'] }];
 
-  const playingGuest = buildRaceState(room, 'guest');
-  assert.equal('secret' in playingGuest, false);
-  assert.deepEqual(playingGuest.opponentResults, [['correct']]);
-  assert.equal(playingGuest.opponentResults[0].guess, undefined);
+  const view = buildRaceState(room, 'p2');
+  assert.equal('secret' in view, false);
+  assert.equal(JSON.stringify(view).includes('слово'), false);
+  assert.equal(JSON.stringify(view).includes('token'), false);
+  assert.deepEqual(view.players[0].results, [['correct']]);
+  assert.equal(view.players.length, 4);
 
-  room.state = 'waiting';
-  assert.equal('secret' in buildRaceState(room, 'guest'), false);
-
-  room.state = 'finished';
-  room.winner = 'host';
-  assert.equal(buildRaceState(room, 'guest').secret, 'слово');
+  closeRaceRound(room);
+  assert.equal(buildRaceState(room, 'p2').secret, 'слово');
 });
