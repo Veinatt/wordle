@@ -1,12 +1,4 @@
-import {
-  createRequire
-} from 'module';
-
-const require = createRequire(import.meta.url);
-const shared = require('../evaluate.js');
-
-export const normalize = shared.normalize;
-export const evaluate = shared.evaluate;
+export { normalize, evaluate } from './evaluate.js';
 
 export const MAX_TRIES = 6;
 export const TOTAL_ROUNDS = 5;
