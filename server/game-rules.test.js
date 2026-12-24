@@ -270,6 +270,11 @@ test('fun mode is off by default and belongs to the current host', () => {
   assert.equal(buildRaceState(room, 'p2').funMode, false);
   room.funMode = true;
   assert.equal(buildRaceState(room, 'p2').funMode, true);
+  assert.equal(buildRaceState(room, 'p2').funHard, false);
+  room.funHard = true;
+  assert.equal(buildRaceState(room, 'p2').funHard, true);
+  room.funMode = false;
+  assert.equal(buildRaceState(room, 'p2').funHard, false);
 
   assert.equal(isHost(room, room.seats[0]), true);
   assert.equal(isHost(room, room.seats[1]), false);

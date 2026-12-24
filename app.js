@@ -819,25 +819,28 @@
     }
 
     /* Тайный режим хохотушек. Хост в любой момент дописывает к адресу ?urag=on
-       (или #urag=on, тогда без перезагрузки) — и приколы включаются у всей комнаты,
-       urag=off выключает. У остальных игроков параметр ничего не делает. */
+       (или #urag=on, тогда без перезагрузки) — и приколы включаются у всей комнаты.
+       urag=hard — то же и режим «Жесть», urag=off выключает всё. У остальных игроков параметр ничего не делает. */
+    const URAG_VALUES = ["on", "hard", "off"];
     const URAG_KEY = "wordle-urag"; // ждёт, пока игрок окажется хостом комнаты
 
     function readUrag() {
         const url = new URL(window.location.href);
         const hash = new URLSearchParams(url.hash.slice(1));
         const value = [hash, url.searchParams].map(q => (q.get("urag") || q.get("ugar") || "").toLowerCase())
-            .find(v => v === "on" || v === "off");
+            .find(v => URAG_VALUES.includes(v));
         if (!value) return;
         try {
             sessionStorage.setItem(URAG_KEY, value);
         } catch (e) {}
         // Прячем: адрес могут увидеть или скопировать другие игроки
-        if (["on", "off"].includes((hash.get("urag") || hash.get("ugar") || "").toLowerCase())) url.hash = "";
+        if (URAG_VALUES.includes((hash.get("urag") || hash.get("ugar") || "").toLowerCase())) url.hash = "";
         ["urag", "ugar"].forEach(name => {
-            if (["on", "off"].includes((url.searchParams.get(name) || "").toLowerCase())) url.searchParams.delete(name);
+            if (URAG_VALUES.includes((url.searchParams.get(name) || "").toLowerCase())) url.searchParams.delete(name);
         });
         history.replaceState(null, "", url.pathname + url.search + url.hash);
+        // Вне комнаты «Жесть» включает себе сам игрок
+        if (state.mode !== "network" && !sessionStorage.getItem("wordle-room")) fun("own", value);
     }
 
     function applyUrag() {
@@ -848,7 +851,8 @@
         if (!value || state.mode !== "network" || !state.roomId || !amHost() || !socket.connected) return;
         sessionStorage.removeItem(URAG_KEY);
         socket.emit("set-fun-mode", {
-            on: value === "on"
+            on: value !== "off",
+            hard: value === "hard"
         }, () => {});
     }
 
@@ -856,7 +860,12 @@
     function syncFunRoom() {
         fun("room", state.mode === "network" ? {
             on: state.funMode,
+            hard: state.funHard,
             host: amHost(),
+            setHard: hard => socket.emit("set-fun-mode", {
+                on: true,
+                hard
+            }, () => {}),
             prank: kind => socket.emit("prank", {
                 kind
             }, () => {})
@@ -884,15 +893,18 @@
         const solved = !!last && last.result.every(mark => mark === "correct");
         const match = race && state.matchOver;
         const setter = isNetworkSetter(); // загадавший выигрывает, если слово не угадали
+        const rivals = opponents(); // в мультике виден победитель, а если победил я — кто-то из соперников
+        const rival = rivals.find(p => match ? state.matchWinners.includes(p.id) : p.id === state.winner) || rivals.find(p => !p.left);
         return {
             setter,
+            race,
             won: setter ? state.serverState === "lost" : match ? state.matchWinners.includes(state.role) : race ? state.winner === state.role : state.serverState === "won",
             beaten: race && !!state.winner && state.winner !== state.role,
             match,
             tries: state.guesses.length,
             maxTries: state.maxTries,
             word: state.secret || (solved ? last.guess : ""),
-            rival: (state.players.find(p => p.id === state.winner && p.id !== state.role) || {}).name || ""
+            rival: rival && rival.name || ""
         };
     }
 
@@ -1385,6 +1397,7 @@
         }
         state.opponentName = s.opponentName || "";
         state.funMode = !!s.funMode;
+        state.funHard = !!s.funHard;
         state.winner = s.winner || null;
         state.myFinished = !!s.finished;
         state.players = s.players || [];
@@ -2216,7 +2229,7 @@
         clearLocalState();
         fun("stop");
         state.mode = "menu";
-        state.funMode = false;
+        state.funMode = state.funHard = false;
         syncFunRoom();
         state.menu = name;
         state.gameMode = null;

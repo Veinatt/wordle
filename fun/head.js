@@ -213,7 +213,7 @@
         cuckoo: {
             level: "zero", dur: 2, sound: () => A.cuckoo(),
             say: ["ку-ку", "никого нет дома"],
-            pose: q => ({ lid: q > .12 && q < 1.8, crazy: true, tongue: 1, goose: Math.max(0, Math.sin(clamp(q, 0, 1.1) * TAU / .55)), rot: Math.sin(q * 6) * .12 })
+            pose: q => ({ lid: q > .12 && q < 1.8, crazy: true, tongue: 1, rex: Math.max(0, Math.sin(clamp(q - .12, 0, 1.1) * TAU / .55)), rot: Math.sin(q * 6) * .12 })
         },
         // Что-то есть
         nod: {
@@ -331,12 +331,12 @@
                 });
             }
             D.at(g, 0, 0, o.rot || 0, (o.scale || 1) * (o.sx || 1), (o.scale || 1) * (o.sy || 1), () => {
-                if (o.goose) {
+                if (o.rex) {
                     g.save();
                     g.beginPath();
                     g.rect(-s * 2, -s * 3, s * 4, s * 2.68);
                     g.clip();
-                    D.goose(g, { x: -s * .1, y: s * (.75 - o.goose * .85), s: s * .66, t, beak: o.goose > .6 ? .8 : 0 });
+                    D.at(g, 0, s * (.75 - o.rex * .95), 0, -1, 1, () => D.rex(g, { x: 0, y: 0, s: s * .74, open: o.rex > .6 ? .8 : 0 })); // крышка справа, смотрит влево
                     g.restore();
                 }
                 draw(g, s, { ...o, t });
@@ -357,13 +357,16 @@
                     D.paint(g, `rgba(240,245,255,${.7 * (1 - p)})`);
                 }
                 if (o.tears) D.burst(g, Math.floor(t * 3), 10, 0, -s * .1, (t * 3 % 1) / 1.6, { u: s / 30, speed: 90, cols: ["#7fd0ff"], round: true, life: .7, size: 2 });
-                if (o.zzz) for (let i = 0; i < 3; i++) {
-                    const p = (t * .45 + i / 3) % 1;
-                    g.globalAlpha = 1 - p;
-                    g.font = `800 ${s * (.16 + p * .2)}px ${D.FONT}`;
+                if (o.zzz) {
+                    // Размер шрифта постоянный: буквы растягивает холст, так в разы быстрее
+                    g.font = `800 40px ${D.FONT}`;
                     g.fillStyle = "#eff2ec";
                     g.textAlign = "center";
-                    g.fillText("Z", s * (.4 + p * .5 + Math.sin(p * 8) * .06), -s * (.4 + p * .8));
+                    for (let i = 0; i < 3; i++) {
+                        const p = (t * .45 + i / 3) % 1;
+                        g.globalAlpha = 1 - p;
+                        D.at(g, s * (.4 + p * .5 + Math.sin(p * 8) * .06), -s * (.4 + p * .8), 0, s * (.16 + p * .2) / 40, undefined, () => g.fillText("Z", 0, 0));
+                    }
                     g.globalAlpha = 1;
                 }
             });
