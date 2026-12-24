@@ -70,6 +70,19 @@
     const soloStatsLine = document.getElementById("soloStatsLine");
     const matchSummaryEl = document.getElementById("matchSummary");
     const roundStatsEl = document.getElementById("roundStats");
+    // Общий слот под основной доской: поле соперника и загаданное слово
+    let secondaryAreaEl = null;
+
+    function setupSecondarySlot() {
+        if (!boardEl) return;
+        secondaryAreaEl = document.createElement("div");
+        secondaryAreaEl.id = "secondaryArea";
+        secondaryAreaEl.className = "secondary-area";
+        boardEl.insertAdjacentElement("afterend", secondaryAreaEl);
+        if (opponentBoardWrapEl) secondaryAreaEl.appendChild(opponentBoardWrapEl);
+        if (secretReminderEl) secondaryAreaEl.appendChild(secretReminderEl);
+    }
+    setupSecondarySlot();
 
     /* =====================================================================
        Состояние
@@ -522,28 +535,22 @@
     /* =====================================================================
        Доска
        ===================================================================== */
-    function computeTileSize() {
+        function computeTileSize() {
         if (!state.wordLength) return 60;
         const GAP = 8;
         const availW = Math.min(500, window.innerWidth - 24);
 
         const isRace = state.mode === "network" && state.gameMode === "race";
-        let reserved = 130;
+        let reserved = 130; // бейдж, сообщение, футер, отступы
 
         if (isRace) {
-            if (state.serverState === "finished") {
-                if (!state.matchOver) {
-                    reserved += 90; // плашка загаданного слова
-                    reserved += 160; // клавиатура остаётся
-                }
-            } else if (state.serverState === "playing") {
-                reserved += 100; // доска соперника
-                reserved += 160; // клавиатура
-            }
+            if (state.matchOver) return 48; // в конце матча доска скрыта
+            reserved += 120; // единый слот: поле соперника ИЛИ загаданное слово
+            reserved += 165; // клавиатура
         } else {
-            reserved += 160;
+            reserved += 165; // клавиатура
             if (state.serverState === "won" || state.serverState === "lost") {
-                reserved += 60;
+                reserved += 85; // компактная плашка загаданного слова
             }
         }
 
@@ -568,7 +575,10 @@
             boardEl.innerHTML = "";
             return;
         }
-        boardEl.style.setProperty("--tile", computeTileSize() + "px");
+        const tileSize = computeTileSize();
+        boardEl.style.setProperty("--tile", tileSize + "px");
+        appEl.style.setProperty("--tile", tileSize + "px");
+        appEl.style.setProperty("--word-len", String(state.wordLength));
 
         boardEl.innerHTML = "";
         const n = state.wordLength;
@@ -1148,9 +1158,9 @@
         if (["playing", "won", "lost", "finished"].includes(state.serverState)) {
             buildKeyboard();
             renderRoundBadge();
+            renderBoard();
             renderSecretReminder();
             renderRoundStats();
-            renderBoard();
             renderOpponentBoard();
             renderTypingBanner();
             renderGameMessage();
@@ -1303,6 +1313,7 @@
         }
         if (appEl.dataset.screen === "game") {
             renderBoard();
+            renderOpponentBoard();
         }
     }
 
@@ -1431,15 +1442,25 @@
             opponentBoardEl.innerHTML = "";
             return;
         }
+
         const n = state.wordLength || 5;
+        const tilePx = parseFloat(getComputedStyle(boardEl).getPropertyValue("--tile")) || 48;
+        const oppTile = Math.max(12, Math.min(18, Math.round(tilePx * 0.3)));
+        const oppGap = Math.max(3, Math.round(oppTile * 0.22));
+
+        opponentBoardEl.style.setProperty("--opp-tile", oppTile + "px");
+        opponentBoardEl.style.setProperty("--opp-gap", oppGap + "px");
         opponentBoardEl.innerHTML = "";
+
         (state.opponentResults || []).forEach(result => {
             const rowEl = document.createElement("div");
-            rowEl.className = "row";
-            rowEl.style.gridTemplateColumns = `repeat(${n}, 22px)`;
+            rowEl.className = "row opp-row";
+            rowEl.style.gridTemplateColumns = `repeat(${n}, var(--opp-tile))`;
+            rowEl.style.gap = "var(--opp-gap)";
             for (let c = 0; c < n; c++) {
                 const tile = document.createElement("div");
-                tile.className = "tile " + ((result && result[c]) || "");
+                const mark = (result && result[c]) || "";
+                tile.className = "tile opp-tile " + mark;
                 rowEl.appendChild(tile);
             }
             opponentBoardEl.appendChild(rowEl);
@@ -1452,8 +1473,9 @@
             state.serverState === "playing" &&
             state.opponentTyping > 0 &&
             (state.gameMode === "race" ? !state.opponentFinished : state.isSetter);
-        typingBannerEl.hidden = !show;
-        typingBannerEl.textContent = show ? `Соперник печатает: ${state.opponentTyping}` : "";
+        typingBannerEl.hidden = false;
+        typingBannerEl.style.visibility = show ? "visible" : "hidden";
+        typingBannerEl.textContent = show ? `Соперник печатает: ${state.opponentTyping}` : " ";
     }
 
     function renderSecretReminder() {
