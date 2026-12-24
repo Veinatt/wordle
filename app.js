@@ -9,14 +9,13 @@
         SOLO_WORD_LENGTH
     } = window.WORDLE_CONFIG;
 
-    const socket = (typeof io === "function")
-        ? io(SERVER_URL, {
+    const socket = (typeof io === "function") ?
+        io(SERVER_URL, {
             transports: ["polling", "websocket"],
             reconnection: true,
             reconnectionDelay: 1000,
             reconnectionDelayMax: 5000
-        })
-        : {
+        }) : {
             connected: false,
             emit: function () {},
             on: function () {}
@@ -124,7 +123,10 @@
         wordLength: 0,
         guesses: [],
         maxTries: 6,
-        score: { p1: 0, p2: 0 }
+        score: {
+            p1: 0,
+            p2: 0
+        }
     };
 
     // «Против бота»: компьютер загадывает слово из словаря, игрок угадывает
@@ -208,6 +210,7 @@
        Утилиты
        ===================================================================== */
     const shared = window.WordleShared || {};
+
     function normalize(s) {
         if (shared.normalize) return shared.normalize(s);
         return String(s || "").toLowerCase().replace(/ё/g, "е").trim();
@@ -412,7 +415,10 @@
                     wordLength: saved.hotseat.wordLength || 0,
                     guesses: Array.isArray(saved.hotseat.guesses) ? saved.hotseat.guesses : [],
                     maxTries: saved.hotseat.maxTries || 6,
-                    score: saved.hotseat.score || { p1: 0, p2: 0 }
+                    score: saved.hotseat.score || {
+                        p1: 0,
+                        p2: 0
+                    }
                 });
                 state.mode = "local";
                 state.gameMode = "turn";
@@ -520,8 +526,28 @@
         if (!state.wordLength) return 60;
         const GAP = 8;
         const availW = Math.min(500, window.innerWidth - 24);
-        const extra = ["won", "lost", "finished"].includes(state.serverState) ? 42 : 0;
-        const availH = Math.max(window.innerHeight - 330 - extra, 140);
+
+        const isRace = state.mode === "network" && state.gameMode === "race";
+        let reserved = 130;
+
+        if (isRace) {
+            if (state.serverState === "finished") {
+                if (!state.matchOver) {
+                    reserved += 90; // плашка загаданного слова
+                    reserved += 160; // клавиатура остаётся
+                }
+            } else if (state.serverState === "playing") {
+                reserved += 100; // доска соперника
+                reserved += 160; // клавиатура
+            }
+        } else {
+            reserved += 160;
+            if (state.serverState === "won" || state.serverState === "lost") {
+                reserved += 60;
+            }
+        }
+
+        const availH = Math.max(window.innerHeight - reserved, 140);
         const byWidth = Math.floor((availW - (state.wordLength - 1) * GAP) / state.wordLength);
         const byHeight = Math.floor((availH - (state.maxTries - 1) * GAP) / state.maxTries);
         return Math.max(Math.min(byWidth, byHeight, 76), 22);
@@ -733,7 +759,9 @@
 
     function notifyTyping() {
         if (state.mode !== "network" || !socket.connected) return;
-        socket.emit("typing", { length: state.current.length });
+        socket.emit("typing", {
+            length: state.current.length
+        });
     }
 
     function submitGuess() {
@@ -795,7 +823,10 @@
         hotseat.wordLength = 0;
         hotseat.guesses = [];
         hotseat.maxTries = 6;
-        hotseat.score = { p1: 0, p2: 0 };
+        hotseat.score = {
+            p1: 0,
+            p2: 0
+        };
 
         hotseatApply();
     }
@@ -1251,35 +1282,36 @@
     }
 
     function updateMatchSummaryVisibility() {
-        const showSummary =
-            state.mode === "network" &&
-            state.gameMode === "race" &&
-            state.serverState === "finished" &&
-            state.matchOver;
+        const isRace = state.mode === "network" && state.gameMode === "race";
+        const showSummary = isRace && state.serverState === "finished" && state.matchOver;
 
         boardEl.hidden = showSummary;
         keyboardEl.hidden = showSummary;
         messageEl.hidden = showSummary;
         matchSummaryEl.hidden = !showSummary;
-        if (opponentBoardWrapEl) opponentBoardWrapEl.hidden = showSummary || state.gameMode !== "race" || state.mode !== "network";
+
+        if (opponentBoardWrapEl) {
+            opponentBoardWrapEl.hidden = !isRace || state.serverState !== "playing";
+        }
+        if (roundStatsEl) {
+            roundStatsEl.hidden = true;
+            roundStatsEl.innerHTML = "";
+        }
 
         if (showSummary) {
             renderMatchSummary();
         }
-        if (roundStatsEl && showSummary) roundStatsEl.hidden = true;
+        if (appEl.dataset.screen === "game") {
+            renderBoard();
+        }
     }
 
     function renderRoundStats() {
         if (!roundStatsEl) return;
-        const show = state.mode === "network" &&
-            state.gameMode === "race" &&
-            state.serverState === "finished" &&
-            !state.matchOver;
-        roundStatsEl.hidden = !show;
-        if (!show) {
-            roundStatsEl.innerHTML = "";
-            return;
-        }
+
+        roundStatsEl.hidden = true;
+        roundStatsEl.innerHTML = "";
+        return;
 
         const history = state.roundHistory || [];
         const last = history[history.length - 1] || {};
@@ -1393,7 +1425,7 @@
     function renderOpponentBoard() {
         if (!opponentBoardEl || !opponentBoardWrapEl) return;
         const show = state.mode === "network" && state.gameMode === "race" &&
-            ["playing", "finished"].includes(state.serverState);
+            state.serverState === "playing";
         opponentBoardWrapEl.hidden = !show;
         if (!show) {
             opponentBoardEl.innerHTML = "";
@@ -1529,7 +1561,7 @@
             return;
         }
 
-            if (state.serverState === "won") {
+        if (state.serverState === "won") {
             const tries = state.guesses.length;
             if (state.mode === "local") {
                 const setterNum = hotseat.setter === "p1" ? 1 : 2;
@@ -1641,7 +1673,10 @@
         hotseat.secret = null;
         hotseat.wordLength = 0;
         hotseat.guesses = [];
-        hotseat.score = { p1: 0, p2: 0 };
+        hotseat.score = {
+            p1: 0,
+            p2: 0
+        };
 
         startRaceBtn.hidden = true;
         nextRoundBtn.hidden = true;
@@ -1811,7 +1846,9 @@
 
         setupError.textContent = "";
         setSecretBtn.disabled = true;
-        emitAck("set-secret", { word: raw }, res => {
+        emitAck("set-secret", {
+            word: raw
+        }, res => {
             setSecretBtn.disabled = false;
             if (!res || res.error) {
                 setupError.textContent = (res && res.error) || "Ошибка";
