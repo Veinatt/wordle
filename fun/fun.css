@@ -1,0 +1,147 @@
+/* =========================================================================
+   УГАР: мультики, летающая голова, меню приколов
+   ========================================================================= */
+.fun-stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 60;
+  pointer-events: none;
+}
+.fun-stage.on { pointer-events: auto; cursor: pointer; }
+
+.fun-head {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 45;
+  display: none;
+  pointer-events: none;
+  will-change: transform;
+}
+.fun-bubble {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 46;
+  max-width: min(200px, 46vw);
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: #fff;
+  color: #17111f;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  pointer-events: none;
+  visibility: hidden;
+}
+.fun-bubble.on { visibility: visible; }
+
+.fun-menu {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top));
+  right: calc(8px + env(safe-area-inset-right));
+  z-index: 50;
+}
+.fun-btn { margin-left: auto; }
+.fun-panel {
+  position: absolute;
+  right: 0;
+  top: 48px;
+  width: min(280px, calc(100vw - 16px));
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+  padding: 8px 14px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--design-line, #2b312b);
+  background: #1a1e1a;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .5);
+}
+.fun-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--design-text);
+  font: 500 16px/1.2 inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fun-switch i {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: #3d453d;
+  transition: background .15s;
+}
+.fun-switch i::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--design-text);
+  transition: transform .15s;
+}
+.fun-switch[aria-checked="true"] i { background: var(--design-accent); }
+.fun-switch[aria-checked="true"] i::after { transform: translateX(18px); }
+.fun-count { grid-column: 1 / -1; padding: 10px 0 4px; font-size: 14px; color: #a9b2a9; }
+.fun-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+:is(.fun-list, .fun-pranks) button {
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: #2b322b;
+  color: var(--design-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.15;
+  cursor: pointer;
+}
+:is(.fun-list, .fun-pranks) button:disabled { background: #202520; color: #7f887f; cursor: default; }
+.fun-menu button:focus-visible { outline: 2px solid var(--design-accent); outline-offset: 2px; }
+@media (hover: hover) {
+  :is(.fun-list, .fun-pranks) button:not(:disabled):hover { background: #384138; }
+}
+
+.fun-room { padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid #343b34; }
+.fun-room .fun-count { padding-top: 4px; }
+.fun-pranks { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+/* Знак для хоста: хохотушки в комнате включены */
+.fun-menu.armed .fun-btn { color: var(--design-accent-text); }
+
+/* На узком экране это место занимает таймер гонки */
+@media (max-width: 700px) {
+  body:has(.app[data-screen="game"] #raceTimer:not([hidden])) .fun-menu { display: none; }
+}
+
+.fun-quake { animation: fun-quake .6s linear; }
+@keyframes fun-quake {
+  0%, 100% { transform: none; }
+  15% { transform: translate(-9px, 6px) rotate(-.5deg); }
+  30% { transform: translate(8px, -7px) rotate(.5deg); }
+  50% { transform: translate(-6px, -4px); }
+  70% { transform: translate(4px, 3px); }
+  85% { transform: translate(-2px, 1px); }
+}
+.fun-tipsy { animation: fun-tipsy 3.6s ease-in-out; }
+@keyframes fun-tipsy {
+  0%, 100% { transform: none; filter: none; }
+  25% { transform: rotate(3deg) skewX(4deg); filter: blur(1.2px); }
+  50% { transform: rotate(-3.5deg) skewX(-5deg); filter: blur(.4px); }
+  75% { transform: rotate(2deg) skewX(3deg); filter: blur(1px); }
+}
+/* Качка и тряска не должны вызывать полосы прокрутки */
+html:has(.fun-quake), html:has(.fun-tipsy) { overflow: hidden; }

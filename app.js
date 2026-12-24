@@ -32,6 +32,7 @@
     const hotseatBtn = document.getElementById("hotseatBtn");
     const localMenuError = document.getElementById("localMenuError");
     const localBackBtn = document.getElementById("localBackBtn");
+    const inviteHint = document.getElementById("inviteHint");
     const createBtn = document.getElementById("createBtn");
     const createRaceBtn = document.getElementById("createRaceBtn");
     const joinBtn = document.getElementById("joinBtn");
@@ -177,6 +178,44 @@
         accuracy: "Победит тот, кому хватит меньше попыток",
         speed: "Победит тот, кто угадает первым"
     };
+
+    /* ---- Имя игрока в сетевой игре ---- */
+    const NAME_KEY = "wordle-name-v1";
+    const NAME_MAX = 20;
+    const NAME_HEADS = ["Гусь", "Батон", "Пельмень", "Кабачок", "Хомяк", "Бобёр", "Кефир", "Тапок", "Енот", "Чебурек", "Голубь", "Огурец", "Самовар",
+        "Карась", "Холодец", "Барсук", "Дед", "Кактус", "Ёжик", "Борщ", "Пончик", "Валенок", "Сырник", "Утюг", "Бублик", "Пингвин", "Баклажан", "Лосось"];
+    const NAME_TAILS = ["3000", "Судьбы", "в тапках", "с района", "на пенсии", "без тормозов", "в отпуске", "по акции", "с балкона", "Апокалипсиса",
+        "инкогнито", "на колёсах", "в пижаме", "из космоса", "Всемогущий", "Терминатор", "и точка", "с дрелью", "на минималках", "Непобедимый", "вне закона", "Pro Max"];
+    const NAME_FRONTS = ["Турбо", "Гига", "Мега", "Кибер", "Нано", "Псевдо", "Экстра", "Супер"];
+
+    function randomName() {
+        const pick = list => list[Math.floor(Math.random() * list.length)];
+        let name;
+        do {
+            const head = pick(NAME_HEADS);
+            name = Math.random() < 0.3 ? pick(NAME_FRONTS) + head.toLowerCase() : `${head} ${pick(NAME_TAILS)}`;
+        } while (name.length > NAME_MAX || name === nameInput.value);
+        return name;
+    }
+
+    function saveName() {
+        try {
+            localStorage.setItem(NAME_KEY, nameInput.value.trim());
+        } catch (e) {}
+    }
+
+    const nameInput = document.getElementById("nameInput");
+    let nameChosen = false; // имя уже выбирали — по ссылке можно входить сразу
+    try {
+        nameInput.value = localStorage.getItem(NAME_KEY) || "";
+        nameChosen = !!nameInput.value;
+    } catch (e) {}
+    if (!nameChosen) nameInput.value = randomName();
+    nameInput.addEventListener("input", saveName);
+    document.getElementById("randomNameBtn").addEventListener("click", () => {
+        nameInput.value = randomName();
+        saveName();
+    });
 
     let chosenRaceGoal = "accuracy";
     try {
@@ -583,6 +622,7 @@
         const show = () => {
             appEl.dataset.screen = target;
             if (target === "game" && inGameState()) renderGame();
+            fun("wake");
         };
 
         // Возврат назад, пока экран ещё гаснет, — просто оставляем его
@@ -767,11 +807,107 @@
 
     let revealToken = 0;
     let raceWinPending = false; // победа в раунде гонки ждёт конца анимации
+    let roundEnd = null; // итог раунда для мультика, тоже ждёт конца анимации
+
+    // Приколы живут отдельно в fun/ — без них игра работает как обычно
+    function fun(name, data) {
+        if (window.WordleFun) window.WordleFun.on(name, data);
+    }
+
+    function amHost() {
+        return state.gameMode === "race" ? state.role === state.hostId : state.role === "host";
+    }
+
+    /* Тайный режим хохотушек. Хост в любой момент дописывает к адресу ?urag=on
+       (или #urag=on, тогда без перезагрузки) — и приколы включаются у всей комнаты,
+       urag=off выключает. У остальных игроков параметр ничего не делает. */
+    const URAG_KEY = "wordle-urag"; // ждёт, пока игрок окажется хостом комнаты
+
+    function readUrag() {
+        const url = new URL(window.location.href);
+        const hash = new URLSearchParams(url.hash.slice(1));
+        const value = [hash, url.searchParams].map(q => (q.get("urag") || q.get("ugar") || "").toLowerCase())
+            .find(v => v === "on" || v === "off");
+        if (!value) return;
+        try {
+            sessionStorage.setItem(URAG_KEY, value);
+        } catch (e) {}
+        // Прячем: адрес могут увидеть или скопировать другие игроки
+        if (["on", "off"].includes((hash.get("urag") || hash.get("ugar") || "").toLowerCase())) url.hash = "";
+        ["urag", "ugar"].forEach(name => {
+            if (["on", "off"].includes((url.searchParams.get(name) || "").toLowerCase())) url.searchParams.delete(name);
+        });
+        history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+
+    function applyUrag() {
+        let value = null;
+        try {
+            value = sessionStorage.getItem(URAG_KEY);
+        } catch (e) {}
+        if (!value || state.mode !== "network" || !state.roomId || !amHost() || !socket.connected) return;
+        sessionStorage.removeItem(URAG_KEY);
+        socket.emit("set-fun-mode", {
+            on: value === "on"
+        }, () => {});
+    }
+
+    // В сетевой комнате приколами управляет хост, вне комнаты — каждый сам
+    function syncFunRoom() {
+        fun("room", state.mode === "network" ? {
+            on: state.funMode,
+            host: amHost(),
+            prank: kind => socket.emit("prank", {
+                kind
+            }, () => {})
+        } : null);
+        applyUrag();
+    }
+
+    // Что видит летающая голова
+    function funView() {
+        return {
+            board: boardEl,
+            on: appEl.dataset.screen === "game" && inGameState() && !!state.wordLength,
+            over: isRoundOver() || (state.gameMode === "race" && state.myFinished && state.revealRow < 0),
+            row: state.guesses.length,
+            caret: state.current.length,
+            n: state.wordLength,
+            tries: state.maxTries,
+            typing: canType()
+        };
+    }
+
+    function describeRoundEnd() {
+        const race = state.gameMode === "race";
+        const last = state.guesses[state.guesses.length - 1];
+        const solved = !!last && last.result.every(mark => mark === "correct");
+        const match = race && state.matchOver;
+        const setter = isNetworkSetter(); // загадавший выигрывает, если слово не угадали
+        return {
+            setter,
+            won: setter ? state.serverState === "lost" : match ? state.matchWinners.includes(state.role) : race ? state.winner === state.role : state.serverState === "won",
+            beaten: race && !!state.winner && state.winner !== state.role,
+            match,
+            tries: state.guesses.length,
+            maxTries: state.maxTries,
+            word: state.secret || (solved ? last.guess : ""),
+            rival: (state.players.find(p => p.id === state.winner && p.id !== state.role) || {}).name || ""
+        };
+    }
+
+    function finishRound() {
+        const end = roundEnd;
+        roundEnd = null;
+        if (end) fun("end", end);
+    }
 
     function cancelReveal() {
         revealToken++;
         state.revealRow = -1;
         raceWinPending = false;
+        roundEnd = null;
+        fun("stop");
     }
 
     function revealLastRow() {
@@ -791,6 +927,11 @@
                 later(() => {
                     tile.classList.remove("filled");
                     tile.classList.add(mark);
+                    fun("tile", {
+                        el: tile,
+                        mark,
+                        greens: last.result.slice(0, i).filter(m => m === "correct").length
+                    });
                 }, reduced ? 0 : 150);
             }, i * step);
         });
@@ -801,6 +942,14 @@
             renderGame();
             if (last.result.every(mark => mark === "correct")) celebrateRow(rowEl);
             if (raceWinPending) celebrateRaceWin();
+            fun("row", {
+                guess: last.guess,
+                result: last.result,
+                el: rowEl,
+                over: isRoundOver(),
+                done: state.gameMode === "race" && state.myFinished
+            });
+            finishRound();
         }, reduced ? 0 : (last.result.length - 1) * step + 340);
     }
 
@@ -931,11 +1080,13 @@
             if (state.current.length > 0) {
                 state.current = state.current.slice(0, -1);
                 renderBoard();
+                fun("key", "back");
             }
         } else {
             if (state.current.length < state.wordLength) {
                 state.current += k;
                 renderBoard();
+                fun("key", k);
             }
         }
     }
@@ -1192,7 +1343,10 @@
     }
 
     function flash(text, cls) {
-        if (cls === "warn") buzz();
+        if (cls === "warn") {
+            buzz();
+            fun("warn");
+        }
         messageEl.textContent = text;
         messageEl.className = cls || "";
         const row = boardEl.children[state.guesses.length];
@@ -1229,11 +1383,14 @@
         if (state.mode === "network") {
             state.disconnectedOpponent = s.opponentOnline === false;
         }
+        state.opponentName = s.opponentName || "";
+        state.funMode = !!s.funMode;
         state.winner = s.winner || null;
         state.myFinished = !!s.finished;
         state.players = s.players || [];
         state.maxPlayers = s.maxPlayers || 4;
         state.hostId = s.hostId || null;
+        syncFunRoom();
         state.randomLength = !!s.randomLength;
         state.raceGoal = s.raceGoal || "accuracy";
         state.myScore = s.myScore || 0;
@@ -1305,10 +1462,10 @@
                 setupError.textContent = "";
             } else if (state.isSetter) {
                 setupHeading.textContent = `Раунд ${state.round}. Загадайте слово`;
-                setupBody.textContent = "Соперник будет его угадывать. Слово скрыто — он его не увидит.";
+                setupBody.textContent = `Угадывает ${rivalName()}. Слово скрыто, соперник его не увидит.`;
                 setupError.textContent = "";
             } else {
-                waitHeading.textContent = `Раунд ${state.round}. Соперник загадывает слово`;
+                waitHeading.textContent = `Раунд ${state.round}. ${rivalName()} загадывает слово`;
             }
         }
 
@@ -1331,6 +1488,9 @@
                 s.state === "finished" && state.winner === state.role) {
                 raceWinPending = true;
             }
+            if (prevState === "playing" && s.state !== "playing") {
+                roundEnd = describeRoundEnd();
+            }
 
             const reveal = state.guesses.length > state.animatedGuessCount;
             if (reveal) {
@@ -1340,7 +1500,11 @@
             updateKeysFromHistory();
             renderGame();
             if (reveal) revealLastRow();
-            else if (raceWinPending && state.revealRow < 0) celebrateRaceWin();
+            else if (state.revealRow < 0) {
+                if (raceWinPending) celebrateRaceWin();
+                finishRound();
+            }
+            fun("wake");
         } else {
             cancelReveal();
             renderSidePanels();
@@ -1363,10 +1527,21 @@
         return state.players.filter(p => p.id !== state.role);
     }
 
-    // Вдвоём — «Соперник», в большой комнате — «Игрок N»
+    // Без имени: вдвоём — «Соперник», в большой комнате — «Игрок N»
     function playerName(p) {
         if (p.id === state.role) return "Вы";
+        if (p.name) return p.name;
         return opponents().length === 1 ? "Соперник" : `Игрок ${p.number}`;
+    }
+
+    // Соперник в игре «Друг с другом»
+    function rivalName() {
+        return state.opponentName || "Соперник";
+    }
+
+    // Имя вводит другой игрок: в разметку только так
+    function escapeHtml(text) {
+        return String(text).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
     }
 
     function renderLobbyPlayers() {
@@ -1386,7 +1561,7 @@
             slot.className = "lobby-player" + (p ? "" : " empty") +
                 (p && p.id === state.role ? " me" : "");
             slot.textContent = !p ? "Свободно" :
-                `Игрок ${number}` +
+                (p.name || `Игрок ${number}`) +
                 (p.id === state.role ? " — вы" : p.id === state.hostId ? " — хост" : "") +
                 (p.online ? "" : " (не в сети)");
             lobbyPlayersEl.appendChild(slot);
@@ -1460,6 +1635,7 @@
 
     // Без времени — раунд закончился раньше, чем игрок (гонка на скорость)
     function missText(res) {
+        if (res.timedOut) return "вышло время";
         return res.time === null ? "не успел" : "не угадал";
     }
 
@@ -1507,16 +1683,19 @@
         } else if (iWon) {
             title = "Ничья в матче!";
             titleClass = "draw";
-            subtitle = names.map(playerName).join(" и ") + ` — по ${best}`;
+            subtitle = names.map(p => escapeHtml(playerName(p))).join(" и ") + ` — по ${best}`;
         } else {
             title = "Вы проиграли матч";
             titleClass = "lose";
-            subtitle = names.map(playerName).join(" и ") + ` — ${winsText}`;
+            subtitle = (names.length > 1 ? "Победители: " : "Победитель: ") + names.map(p => escapeHtml(playerName(p))).join(" и ") + ` — ${winsText}`;
         }
+
+        const roundWinner = state.players.find(p => p.id === state.winner);
+        const lastRound = `${roundWinner ? playerName(roundWinner) : "ничья"}: ${raceRoundOutcome().why}`;
 
         const columns = state.players.filter(p => p.id === state.role).concat(opponents());
         const headHtml = columns.map(p =>
-            `<th>${playerName(p)}${p.left ? "<small>вышел</small>" : ""}</th>`).join("");
+            `<th>${escapeHtml(playerName(p))}${p.left ? "<small>вышел</small>" : ""}</th>`).join("");
         const rowsHtml = state.roundHistory.map(h => {
             const cells = columns.map(p => {
                 const res = h.results[p.id];
@@ -1533,7 +1712,7 @@
 
         matchSummaryEl.innerHTML = `
       <div class="ms-title ${titleClass}">${title}</div>
-      <div class="ms-subtitle">${subtitle}</div>
+      <div class="ms-subtitle">${subtitle}<br>Последний раунд — ${escapeHtml(lastRound)}</div>
       <div class="ms-table-wrap">
         <table class="ms-table">
           <thead><tr><th>Раунд</th>${headHtml}</tr></thead>
@@ -1776,7 +1955,7 @@
         }
         return sideCard("Счёт",
             sideRow("Вы", state.myScore, "me"),
-            sideRow("Соперник", state.opponentScore));
+            sideRow(rivalName(), state.opponentScore));
     }
 
     function renderSidePanels() {
@@ -1813,41 +1992,60 @@
             setterPlaying ? "Ваше слово" : matchEnd ? `Слово ${state.round}-го раунда` : "Загаданное слово"), word);
     }
 
-    function renderRaceRoundResult() {
+    // Кто взял раунд гонки и почему
+    function raceRoundOutcome() {
         const triesText = n => `${n} ${plural(n, ["попытка", "попытки", "попыток"])}`;
-        const duel = opponents().length === 1;
         const me = state.players.find(p => p.id === state.role);
         const winner = state.players.find(p => p.id === state.winner);
+        const res = p => lastRoundResult(p) || {};
+        const rivals = opponents().filter(p => !p.left);
 
         if (!me || !winner) {
-            messageEl.textContent = "Никто не угадал слово";
-            messageEl.className = "lose";
-        } else if (state.raceGoal === "speed") {
-            const time = formatMatchTime((lastRoundResult(winner) || {}).time);
-            messageEl.textContent = winner === me ?
-                `Вы победили! Угадано первым за ${time}` :
-                `${playerName(winner)} победил: угадал за ${time}`;
-            messageEl.className = winner === me ? "win" : "near";
-        } else if (duel) {
-            const opp = opponents()[0];
-            const iWon = winner === me;
-            const sameTries = me.solved && opp.solved && me.tries === opp.tries;
-            const suffix = sameTries ? (iWon ? " — но быстрее" : " — но позже") : "";
-            messageEl.textContent = iWon ?
-                `Вы победили! ${triesText(me.tries)} против ${opp.tries}${suffix}` :
-                `Соперник победил: ${triesText(opp.tries)} против ${me.tries}${suffix}`;
-            messageEl.className = iWon ? "win" : me.solved ? "near" : "lose";
-        } else if (winner === me) {
-            messageEl.textContent = `Вы победили! ${triesText(me.tries)}`;
-            messageEl.className = "win";
-        } else {
-            messageEl.textContent = !me.solved ?
-                `${playerName(winner)} победил: ${triesText(winner.tries)}` :
-                me.tries === winner.tries ?
-                `Попыток поровну, но ${playerName(winner)} угадал раньше` :
-                `${playerName(winner)} победил: ${triesText(winner.tries)}, у вас ${me.tries}`;
-            messageEl.className = me.solved ? "near" : "lose";
+            const late = state.players.some(p => res(p).timedOut);
+            return {
+                who: "Ничья",
+                why: late ? "вышло время, слово никто не угадал" : "у всех кончились попытки"
+            };
         }
+
+        const iWon = winner === me;
+        const time = p => formatMatchTime(res(p).time);
+        const who = iWon ? "Вы победили" : `Победитель: ${playerName(winner)}`;
+        if (state.raceGoal === "speed") {
+            const missed = iWon ? "" : me.finished ? ", у вас кончились попытки" : ", вы не успели";
+            return {
+                who,
+                why: `${iWon ? "слово угадано первым" : "угадано"} за ${time(winner)}${missed}`
+            };
+        }
+
+        // С кем сравниваем: со мной, а если победа моя — с лучшим из угадавших
+        const rival = iWon ? rivals.filter(p => p.solved)
+            .sort((a, b) => a.tries - b.tries || res(a).time - res(b).time)[0] : me;
+        let why;
+        if (!rival) {
+            why = !rivals.length ? "остальные вышли из игры" :
+                rivals.length > 1 ? "больше никто не угадал" :
+                res(rivals[0]).timedOut ? "у соперника вышло время" : "у соперника кончились попытки";
+        } else if (!rival.solved) {
+            why = (res(me).timedOut ? "у вас вышло время" : "у вас кончились попытки") +
+                `, у победителя ${triesText(winner.tries)}`;
+        } else if (rival.tries !== winner.tries) {
+            why = `меньше попыток, ${winner.tries} против ${rival.tries}`;
+        } else {
+            why = `попыток поровну, но быстрее: ${time(winner)} против ${time(rival)}`;
+        }
+        return {
+            who,
+            why
+        };
+    }
+
+    function renderRaceRoundResult() {
+        const me = state.players.find(p => p.id === state.role);
+        const { who, why } = raceRoundOutcome();
+        messageEl.replaceChildren(el("b", "result-who", who), el("span", "result-why", why));
+        messageEl.className = state.winner === state.role ? "win" : me && me.solved ? "near" : "lose";
     }
 
     function renderGameMessage() {
@@ -1900,7 +2098,7 @@
             } else {
                 const streak = soloStats.lastBrokenStreak;
                 messageEl.textContent = "Попытки кончились" +
-                    (streak > 0 ? ` — серия прервалась на ${streak}` : "");
+                    (streak > 0 ? `. Серия была: ${streak}` : "");
                 messageEl.className = "lose";
             }
             return;
@@ -1913,7 +2111,7 @@
                 messageEl.textContent = `Осталось попыток: ${left}`;
                 messageEl.className = "hint";
             } else {
-                messageEl.textContent = "Соперник угадывает ваше слово…";
+                messageEl.textContent = `${rivalName()} угадывает ваше слово…`;
                 messageEl.className = "hint";
             }
             return;
@@ -1926,9 +2124,10 @@
                 const guesserNum = setterNum === 1 ? 2 : 1;
                 messageEl.textContent = `Игрок ${guesserNum} угадал за ${tries} ${plural(tries, ["попытку", "попытки", "попыток"])}`;
             } else if (!state.isSetter) {
-                messageEl.textContent = `Угадано за ${tries} ${plural(tries, ["попытку", "попытки", "попыток"])}`;
+                messageEl.textContent = `Вы победили! Угадано за ${tries} ${plural(tries, ["попытку", "попытки", "попыток"])}`;
             } else {
-                messageEl.textContent = "Соперник угадал ваше слово";
+                messageEl.replaceChildren(el("b", "result-who", `Победитель: ${rivalName()}`),
+                    el("span", "result-why", `ваше слово угадано за ${tries} ${plural(tries, ["попытку", "попытки", "попыток"])}`));
             }
             messageEl.className = (state.mode === "network" && state.isSetter) ? "lose" : "win";
             return;
@@ -1940,9 +2139,11 @@
                 const guesserNum = setterNum === 1 ? 2 : 1;
                 messageEl.textContent = `Игрок ${guesserNum} не угадал`;
             } else if (state.isSetter) {
-                messageEl.textContent = "Соперник не угадал ваше слово";
+                messageEl.replaceChildren(el("b", "result-who", "Вы победили"),
+                    el("span", "result-why", "у соперника кончились попытки"));
             } else {
-                messageEl.textContent = "Попытки кончились";
+                messageEl.replaceChildren(el("b", "result-who", `Победитель: ${rivalName()}`),
+                    el("span", "result-why", "у вас кончились попытки"));
             }
             messageEl.className = (state.mode === "network" && state.isSetter) ? "win" : "lose";
         }
@@ -1953,11 +2154,11 @@
             const offline = opponents().filter(p => !p.left && !p.online);
             disconnectedBannerEl.hidden = !offline.length;
             disconnectedBannerEl.textContent = offline.length > 1 ?
-                "Отключились: " + offline.map(playerName).join(", ") :
-                offline.length ? `${playerName(offline[0])} отключился, ждём…` : "";
+                "Нет связи: " + offline.map(playerName).join(", ") :
+                offline.length ? `Нет связи: ${playerName(offline[0])}. Ждём…` : "";
         } else if (state.disconnectedOpponent) {
             disconnectedBannerEl.hidden = false;
-            disconnectedBannerEl.textContent = "Соперник отключился, ждём…";
+            disconnectedBannerEl.textContent = `Нет связи: ${rivalName()}. Ждём…`;
         } else {
             disconnectedBannerEl.hidden = true;
         }
@@ -1980,6 +2181,8 @@
 
     function inviteLink(code) {
         const url = new URL(window.location.href);
+        ["urag", "ugar"].forEach(name => url.searchParams.delete(name));
+        url.hash = "";
         url.searchParams.set("code", code);
         return url.toString();
     }
@@ -2011,7 +2214,10 @@
     // Сброс игры и возврат в меню (name — какой экран меню показать)
     function leaveToMenu(name) {
         clearLocalState();
+        fun("stop");
         state.mode = "menu";
+        state.funMode = false;
+        syncFunRoom();
         state.menu = name;
         state.gameMode = null;
         state.serverState = "landing";
@@ -2089,7 +2295,10 @@
         menuError.textContent = "";
         if (!serverReachable()) return;
         createBtn.disabled = true;
-        emitAck("create-room", undefined, res => {
+        saveName();
+        emitAck("create-room", {
+            name: nameInput.value
+        }, res => {
             createBtn.disabled = false;
             if (!res || res.error) {
                 menuError.textContent = (res && res.error) || "Ошибка";
@@ -2107,7 +2316,9 @@
         menuError.textContent = "";
         if (!serverReachable()) return;
         createRaceBtn.disabled = true;
+        saveName();
         emitAck("create-race-room", {
+            name: nameInput.value,
             wordLength: chosenWordLength,
             raceGoal: chosenRaceGoal
         }, res => {
@@ -2134,7 +2345,10 @@
         menuError.textContent = "";
         if (!serverReachable()) return;
         joinBtn.disabled = true;
+        inviteHint.hidden = true;
+        saveName();
         emitAck("join-room", {
+            name: nameInput.value,
             roomId: code
         }, res => {
             joinBtn.disabled = false;
@@ -2370,14 +2584,20 @@
         applyServerState(s);
     });
 
+    socket.on("prank", data => {
+        if (state.mode === "network" && data) fun("prank", data.kind);
+    });
+
     socket.on("opponent-disconnected", () => {
         if (state.mode !== "network") return;
         state.disconnectedOpponent = true;
         renderDisconnectedBanner();
     });
 
-    socket.on("opponent-left", () => {
+    socket.on("opponent-left", info => {
         if (state.mode !== "network") return;
+        const gone = (info && info.name) || "Соперник";
+        const started = state.serverState !== "waiting";
         state.disconnectedOpponent = false;
         renderDisconnectedBanner();
         clearSession();
@@ -2386,7 +2606,8 @@
         socket.emit("leave-room");
 
         leaveToMenu("menu-network");
-        menuError.textContent = "Соперник покинул комнату";
+        menuError.textContent = `${gone} — выход из комнаты.` +
+            (started ? " Техническая победа за вами!" : "");
     });
 
     socket.on("connect_error", err => {
@@ -2416,6 +2637,12 @@
     }
 
     renderSoloStatsLine();
+    fun("attach", funView);
+    readUrag();
+    window.addEventListener("hashchange", () => {
+        readUrag();
+        applyUrag();
+    });
 
     const inviteCode = new URLSearchParams(window.location.search).get("code");
     if (inviteCode && /^[A-Za-z0-9]{4}$/.test(inviteCode) && !restoreLocalState()) {
@@ -2424,7 +2651,10 @@
         // Вход по ссылке — один раз. После перезагрузки страницы или обрыва связи
         // в комнату возвращает rejoin, повторный join-room выкинул бы из партии.
         const alreadyInRoom = sessionStorage.getItem("wordle-room") === inviteCode.toUpperCase();
-        if (!alreadyInRoom) {
+        if (!alreadyInRoom && !nameChosen) { // сначала даём выбрать имя
+            inviteHint.textContent = `Вас зовут в комнату ${inviteCode.toUpperCase()}. Выберите имя и нажмите «Войти»`;
+            inviteHint.hidden = false;
+        } else if (!alreadyInRoom) {
             if (socket.connected) joinBtn.click();
             else socket.once("connect", () => joinBtn.click());
         }

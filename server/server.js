@@ -20,6 +20,10 @@ import {
   seatBySocket,
   activeSeats,
   addRaceSeat,
+  uniqueName,
+  isHost,
+  PRANKS,
+  PRANK_PAUSE_MS,
   removeRaceSeat,
   isRaceDecided,
   allRaceReady,
@@ -242,6 +246,7 @@ function forceFinishRace(roomId) {
   for (const seat of activeSeats(room)) {
     if (!seat.finished) {
       seat.finished = true;
+      seat.timedOut = true;
       seat.finishedAt = now;
     }
   }
@@ -305,7 +310,9 @@ function removePlayer(room, seat) {
     (rest.length >= 2 || room.state === 'waiting' || room.matchOver);
   if (!canStay) {
     clearRaceFinishTimer(room);
-    emitToSeats(rest, 'opponent-left');
+    emitToSeats(rest, 'opponent-left', {
+      name: seat.name || ''
+    });
     persistRooms();
     return;
   }
@@ -360,8 +367,14 @@ function emitState(room) {
 restoreRooms();
 
 io.on('connection', (socket) => {
-  socket.on('create-room', (cb) => {
+  socket.on('create-room', (data, cb) => {
+    // Старый клиент присылает только callback
+    if (typeof data === 'function') {
+      cb = data;
+      data = {};
+    }
     if (typeof cb !== 'function') return;
+    const payload = asPayload(data) || {};
     if (socket.data.roomId) leaveCurrentRoom(socket);
 
     const token = genToken();
@@ -385,6 +398,9 @@ io.on('connection', (socket) => {
       },
       createdAt: Date.now()
     };
+    room.seats[0].name = uniqueName({
+      seats: []
+    }, payload.name);
     rooms.set(room.id, room);
     enterRoom(socket, room);
     cb({
@@ -447,7 +463,7 @@ io.on('connection', (socket) => {
       raceFinishDeadline: null,
       createdAt: Date.now()
     };
-    const seat = addRaceSeat(room, token, socket.id);
+    const seat = addRaceSeat(room, token, socket.id, payload.name);
     room.hostId = seat.id;
     rooms.set(room.id, room);
     enterRoom(socket, room);
@@ -490,10 +506,11 @@ io.on('connection', (socket) => {
     const token = genToken();
     let seat;
     if (room.mode === 'race') {
-      seat = addRaceSeat(room, token, socket.id);
+      seat = addRaceSeat(room, token, socket.id, payload.name);
     } else {
       seat = {
         id: 'guest',
+        name: uniqueName(room, payload.name),
         token,
         socket: socket.id
       };
@@ -729,6 +746,52 @@ io.on('connection', (socket) => {
     });
     emitState(room);
   }
+
+  // Хохотушки: хост включает их сразу для всей комнаты
+  socket.on('set-fun-mode', (data, cb) => {
+    if (typeof cb !== 'function') return;
+    const payload = asPayload(data);
+    const room = rooms.get(socket.data.roomId);
+    if (!payload || typeof payload.on !== 'boolean') return cb({
+      error: 'Некорректный запрос'
+    });
+    if (!room || !isHost(room, seatBySocket(room, socket.id))) return cb({
+      error: 'Только хост'
+    });
+    room.funMode = payload.on;
+    cb({
+      ok: true
+    });
+    emitState(room);
+  });
+
+  // Разовый прикол от хоста. Кто его устроил, остальным не сообщаем
+  socket.on('prank', (data, cb) => {
+    if (typeof cb !== 'function') return;
+    const payload = asPayload(data);
+    const room = rooms.get(socket.data.roomId);
+    if (!payload || !PRANKS.includes(payload.kind)) return cb({
+      error: 'Некорректный запрос'
+    });
+    if (!room || !isHost(room, seatBySocket(room, socket.id))) return cb({
+      error: 'Только хост'
+    });
+    if (!room.funMode) return cb({
+      error: 'Хохотушки выключены'
+    });
+    const now = Date.now();
+    if (now - (room.lastPrankAt || 0) < PRANK_PAUSE_MS) return cb({
+      error: 'Не так часто'
+    });
+    room.lastPrankAt = now;
+    room.lastActivity = now;
+    cb({
+      ok: true
+    });
+    emitToSeats(activeSeats(room), 'prank', {
+      kind: payload.kind
+    });
+  });
 
   socket.on('start-race', (cb) => {
     if (typeof cb !== 'function') return;

@@ -8,6 +8,9 @@ import {
   parseRaceGoal,
   isRaceDecided,
   addRaceSeat,
+  cleanName,
+  uniqueName,
+  isHost,
   removeRaceSeat,
   activeSeats,
   allRaceFinished,
@@ -122,7 +125,7 @@ test('speed round goes to the first solver and ends at once', () => {
   finish(a, 1, 30);
   assert.equal(decideRaceWinner(room), 'p2');
   closeRaceRound(room);
-  assert.deepEqual(room.roundHistory[0].results.p3, { tries: 0, solved: false, time: null });
+  assert.deepEqual(room.roundHistory[0].results.p3, { tries: 0, solved: false, timedOut: false, time: null });
   assert.equal(buildRaceState(room, 'p3').raceGoal, 'speed');
 });
 
@@ -227,4 +230,54 @@ test('race payload hides secret and opponents words until finished', () => {
 
   closeRaceRound(room);
   assert.equal(buildRaceState(room, 'p2').secret, 'слово');
+});
+
+test('player names are cleaned, limited and unique in a room', () => {
+  assert.equal(cleanName('  Гусь   3000! '), 'Гусь 3000!');
+  assert.equal(cleanName('<img src=x onerror="alert(1)">'), 'img srcx onerroraler');
+  assert.equal(cleanName('🙂'), '');
+  assert.equal(cleanName(null), '');
+  assert.equal(cleanName({ name: 'x' }), '');
+  assert.equal(cleanName('я'.repeat(500)).length, 20);
+
+  const room = { seats: [{ name: 'Гусь' }, { name: 'гусь 2' }] };
+  assert.equal(uniqueName(room, 'ГУСЬ'), 'ГУСЬ 3');
+  assert.equal(uniqueName(room, 'Батон'), 'Батон');
+  assert.equal(uniqueName(room, 'Вы'), 'Вы 2');
+  assert.equal(uniqueName(room, undefined), '');
+});
+
+test('race payload has names and tells who ran out of time', () => {
+  const room = raceRoom(1);
+  addRaceSeat(room, 't2', 's2', 'Турбобатон');
+  startRaceRound(room, 'слово', { newMatch: true, now: 0 });
+  Object.assign(room.seats[0], { finished: true, solvedAt: 5000, finishedAt: 5000 });
+  Object.assign(room.seats[1], { finished: true, timedOut: true, finishedAt: 65000 });
+  closeRaceRound(room);
+
+  const view = buildRaceState(room, 'p1');
+  assert.deepEqual(view.players.map(p => p.name), ['', 'Турбобатон']);
+  assert.equal(view.roundHistory[0].results.p1.timedOut, false);
+  assert.equal(view.roundHistory[0].results.p2.timedOut, true);
+
+  startRaceRound(room, 'весна', { newMatch: false, now: 0 });
+  assert.equal(room.seats[1].timedOut, false);
+  assert.equal(room.seats[1].name, 'Турбобатон');
+});
+
+test('fun mode is off by default and belongs to the current host', () => {
+  const room = raceRoom(3);
+  assert.equal(buildRaceState(room, 'p2').funMode, false);
+  room.funMode = true;
+  assert.equal(buildRaceState(room, 'p2').funMode, true);
+
+  assert.equal(isHost(room, room.seats[0]), true);
+  assert.equal(isHost(room, room.seats[1]), false);
+  removeRaceSeat(room, 'p1');
+  assert.equal(isHost(room, room.seats[0]), true);
+  assert.equal(isHost(room, null), false);
+
+  const turn = { mode: 'turn', seats: [{ id: 'host' }, { id: 'guest' }] };
+  assert.equal(isHost(turn, turn.seats[0]), true);
+  assert.equal(isHost(turn, turn.seats[1]), false);
 });
