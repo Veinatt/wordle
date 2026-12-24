@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Вордли</title>
+<meta name="theme-color" content="#0e100e">
+<link rel="preload" href="fonts/rubik-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" type="image/jpeg" href="/icon.jpg">
 <link rel="apple-touch-icon" href="/icon.jpg">
 <link rel="stylesheet" href="styles.css">
@@ -11,109 +14,96 @@
 </head>
 <body>
 
+<div class="layout">
+<aside class="side side-left" aria-label="Сведения об игре">
+  <div id="sideInfo" class="side-stack"></div>
+</aside>
+
 <div id="app" class="app" data-screen="landing">
-  <h1>Вордли</h1>
+  <h1 class="wordmark" aria-label="Вордли">
+    <span class="correct">В</span><span class="absent">О</span><span class="present">Р</span><span class="absent">Д</span><span class="correct">Л</span><span class="correct">И</span>
+  </h1>
 
     <section class="screen s-landing">
     <p class="lead">Угадайте слово за 6 попыток</p>
     <div class="cards-grid">
       <button class="mode-card" id="localBtn" type="button">
-        <span class="mode-card-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="6" width="20" height="12" rx="4"/>
-            <path d="M6 12h4M8 10v4"/>
-            <circle cx="15" cy="10" r="1" fill="currentColor"/>
-            <circle cx="17.5" cy="13" r="1" fill="currentColor"/>
-          </svg>
-        </span>
+        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="4.8"><path class="art-x" d="M30.4 3.9h5.2v5.2h-5.2zM56.4 3.9h5.2v5.2h-5.2zM69.4 3.9h5.2v5.2h-5.2zM43.4 16.9h5.2v5.2h-5.2zM69.4 16.9h5.2v5.2h-5.2z"/><path class="art-y" d="M43.4 3.9h5.2v5.2h-5.2zM56.4 16.9h5.2v5.2h-5.2z"/><path class="art-g" d="M82.4 3.9h5.2v5.2h-5.2zM30.4 16.9h5.2v5.2h-5.2zM82.4 16.9h5.2v5.2h-5.2zM30.4 29.9h5.2v5.2h-5.2zM43.4 29.9h5.2v5.2h-5.2zM56.4 29.9h5.2v5.2h-5.2zM69.4 29.9h5.2v5.2h-5.2zM82.4 29.9h5.2v5.2h-5.2z"/><path class="art-e" d="M30.4 42.9h5.2v5.2h-5.2zM43.4 42.9h5.2v5.2h-5.2zM56.4 42.9h5.2v5.2h-5.2zM69.4 42.9h5.2v5.2h-5.2zM82.4 42.9h5.2v5.2h-5.2z"/></svg>
         <span class="mode-card-title">Играть локально</span>
         <span class="mode-card-desc">На одном устройстве: против бота или друг с другом</span>
       </button>
 
       <button class="mode-card" id="networkBtn" type="button">
-        <span class="mode-card-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="9"/>
-            <path d="M3 12h18"/>
-            <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>
-          </svg>
-        </span>
+        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="4.8"><path class="art-x" d="M4.4 3.9h5.2v5.2h-5.2zM30.4 3.9h5.2v5.2h-5.2zM43.4 3.9h5.2v5.2h-5.2zM17.4 16.9h5.2v5.2h-5.2zM30.4 16.9h5.2v5.2h-5.2zM82.4 3.9h5.2v5.2h-5.2zM95.4 3.9h5.2v5.2h-5.2zM108.4 3.9h5.2v5.2h-5.2zM69.4 16.9h5.2v5.2h-5.2zM95.4 16.9h5.2v5.2h-5.2zM82.4 29.9h5.2v5.2h-5.2zM95.4 29.9h5.2v5.2h-5.2z"/><path class="art-y" d="M17.4 3.9h5.2v5.2h-5.2zM43.4 16.9h5.2v5.2h-5.2zM69.4 3.9h5.2v5.2h-5.2zM82.4 16.9h5.2v5.2h-5.2z"/><path class="art-g" d="M4.4 16.9h5.2v5.2h-5.2zM4.4 29.9h5.2v5.2h-5.2zM17.4 29.9h5.2v5.2h-5.2zM30.4 29.9h5.2v5.2h-5.2zM43.4 29.9h5.2v5.2h-5.2zM108.4 16.9h5.2v5.2h-5.2zM69.4 29.9h5.2v5.2h-5.2zM108.4 29.9h5.2v5.2h-5.2z"/><path class="art-e" d="M4.4 42.9h5.2v5.2h-5.2zM17.4 42.9h5.2v5.2h-5.2zM30.4 42.9h5.2v5.2h-5.2zM43.4 42.9h5.2v5.2h-5.2zM69.4 42.9h5.2v5.2h-5.2zM82.4 42.9h5.2v5.2h-5.2zM95.4 42.9h5.2v5.2h-5.2zM108.4 42.9h5.2v5.2h-5.2z"/></svg>
         <span class="mode-card-title">Играть по сети</span>
-        <span class="mode-card-desc">Соревнование на скорость или загадывайте слова по очереди</span>
+        <span class="mode-card-desc">Соревнование до 4 игроков или загадывайте слова по очереди</span>
       </button>
     </div>
   </section>
 
     <section class="screen s-menu-local">
-    <h2>Локально</h2>
+    <div class="menu-head">
+      <button class="icon-btn" id="localBackBtn" type="button" aria-label="Назад" title="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2>Локально</h2>
+    </div>
+    <div class="length-row">
+      <span id="soloLengthLabel">Длина слова против бота</span>
+      <div class="length-picker" role="group" aria-labelledby="soloLengthLabel"></div>
+    </div>
     <div class="cards-grid">
       <button class="mode-card" id="soloBtn" type="button">
-        <span class="mode-card-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="4" y="8" width="16" height="12" rx="3"/>
-            <path d="M12 4v4"/>
-            <circle cx="12" cy="3" r="1" fill="currentColor"/>
-            <circle cx="9" cy="14" r="1.2" fill="currentColor"/>
-            <circle cx="15" cy="14" r="1.2" fill="currentColor"/>
-            <path d="M9 17h6"/>
-            <path d="M2 12h2M20 12h2"/>
-          </svg>
-        </span>
+        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="4.8"><path class="art-x" d="M30.4 3.9h5.2v5.2h-5.2zM43.4 3.9h5.2v5.2h-5.2zM69.4 3.9h5.2v5.2h-5.2zM82.4 3.9h5.2v5.2h-5.2zM43.4 16.9h5.2v5.2h-5.2zM56.4 16.9h5.2v5.2h-5.2zM82.4 16.9h5.2v5.2h-5.2zM43.4 29.9h5.2v5.2h-5.2zM56.4 29.9h5.2v5.2h-5.2z"/><path class="art-y" d="M56.4 3.9h5.2v5.2h-5.2zM30.4 16.9h5.2v5.2h-5.2z"/><path class="art-g" d="M69.4 16.9h5.2v5.2h-5.2zM30.4 29.9h5.2v5.2h-5.2zM69.4 29.9h5.2v5.2h-5.2zM82.4 29.9h5.2v5.2h-5.2zM30.4 42.9h5.2v5.2h-5.2zM43.4 42.9h5.2v5.2h-5.2zM56.4 42.9h5.2v5.2h-5.2zM69.4 42.9h5.2v5.2h-5.2zM82.4 42.9h5.2v5.2h-5.2z"/></svg>
         <span class="mode-card-title">Против бота</span>
         <span class="mode-card-desc">Компьютер загадывает слово, а вы угадываете — без таймера</span>
         <span class="mode-card-stats" id="soloStatsLine" hidden></span>
       </button>
 
       <button class="mode-card" id="hotseatBtn" type="button">
-        <span class="mode-card-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="8" cy="8" r="3"/>
-            <path d="M2 20a6 6 0 0 1 12 0"/>
-            <circle cx="17" cy="9" r="2.5"/>
-            <path d="M14.5 19.5a5 5 0 0 1 7.5-4.3"/>
-          </svg>
-        </span>
+        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="4.8"><path class="art-x" d="M30.4 3.9h5.2v5.2h-5.2zM43.4 3.9h5.2v5.2h-5.2zM56.4 3.9h5.2v5.2h-5.2zM69.4 3.9h5.2v5.2h-5.2zM82.4 3.9h5.2v5.2h-5.2zM30.4 16.9h5.2v5.2h-5.2zM56.4 16.9h5.2v5.2h-5.2zM69.4 16.9h5.2v5.2h-5.2zM82.4 16.9h5.2v5.2h-5.2zM43.4 29.9h5.2v5.2h-5.2zM69.4 29.9h5.2v5.2h-5.2z"/><path class="art-y" d="M43.4 16.9h5.2v5.2h-5.2zM56.4 29.9h5.2v5.2h-5.2z"/><path class="art-g" d="M30.4 29.9h5.2v5.2h-5.2zM82.4 29.9h5.2v5.2h-5.2z"/><path class="art-e" d="M30.4 42.9h5.2v5.2h-5.2zM43.4 42.9h5.2v5.2h-5.2zM56.4 42.9h5.2v5.2h-5.2zM69.4 42.9h5.2v5.2h-5.2zM82.4 42.9h5.2v5.2h-5.2z"/><path class="art-dot" d="M33 6.5h0M46 6.5h0M59 6.5h0M72 6.5h0M85 6.5h0"/></svg>
         <span class="mode-card-title">Друг с другом</span>
         <span class="mode-card-desc">По очереди загадывайте слова на одном устройстве</span>
       </button>
     </div>
     <div class="error" id="localMenuError" hidden></div>
-    <button class="ghost" id="localBackBtn" type="button">Назад</button>
   </section>
 
     <section class="screen s-menu-network">
-    <h2>По сети</h2>
-    <p class="or">войти по коду</p>
+    <div class="menu-head">
+      <button class="icon-btn" id="networkBackBtn" type="button" aria-label="Назад" title="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2>По сети</h2>
+    </div>
+    <h3 class="menu-label">Войти по коду</h3>
     <div class="join-row">
       <input id="joinCodeInput" type="text" placeholder="КОД" maxlength="4"
              autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">
       <button class="ghost" id="joinBtn" type="button">Войти</button>
     </div>
     <div class="error" id="menuError"></div>
-    <p class="or">или создать комнату</p>
+    <h3 class="menu-label">Создать комнату</h3>
+    <div class="length-row">
+      <span id="raceLengthLabel">Букв в слове соревнования</span>
+      <div class="length-picker" role="group" aria-labelledby="raceLengthLabel"></div>
+    </div>
+    <div class="length-row">
+      <span id="raceGoalHint" role="status"></span>
+      <div class="goal-picker" role="group" aria-label="Режим соревнования">
+        <button type="button" data-goal="accuracy">На точность</button>
+        <button type="button" data-goal="speed">На скорость</button>
+      </div>
+    </div>
     <div class="cards-grid">
       <button class="mode-card" id="createRaceBtn" type="button">
-        <span class="mode-card-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>
-          </svg>
-        </span>
+        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="2.4"><path class="art-x" d="M1.5 11.9h2.5v2.5h-2.5zM14.3 11.9h2.5v2.5h-2.5zM20.7 11.9h2.5v2.5h-2.5zM7.9 18.3h2.5v2.5h-2.5zM20.7 18.3h2.5v2.5h-2.5zM32.6 11.9h2.5v2.5h-2.5zM39 11.9h2.5v2.5h-2.5zM51.8 11.9h2.5v2.5h-2.5zM39 18.3h2.5v2.5h-2.5zM45.4 18.3h2.5v2.5h-2.5zM51.8 18.3h2.5v2.5h-2.5zM63.7 11.9h2.5v2.5h-2.5zM70.1 11.9h2.5v2.5h-2.5zM76.5 11.9h2.5v2.5h-2.5zM82.9 11.9h2.5v2.5h-2.5zM63.7 18.3h2.5v2.5h-2.5zM76.5 18.3h2.5v2.5h-2.5zM82.9 18.3h2.5v2.5h-2.5zM63.7 24.7h2.5v2.5h-2.5zM76.5 24.7h2.5v2.5h-2.5zM101.2 11.9h2.5v2.5h-2.5zM107.6 11.9h2.5v2.5h-2.5zM114 11.9h2.5v2.5h-2.5z"/><path class="art-y" d="M7.9 11.9h2.5v2.5h-2.5zM14.3 18.3h2.5v2.5h-2.5zM45.4 11.9h2.5v2.5h-2.5zM32.6 18.3h2.5v2.5h-2.5zM82.9 24.7h2.5v2.5h-2.5zM94.8 11.9h2.5v2.5h-2.5z"/><path class="art-g" d="M1.5 18.3h2.5v2.5h-2.5zM1.5 24.7h2.5v2.5h-2.5zM7.9 24.7h2.5v2.5h-2.5zM14.3 24.7h2.5v2.5h-2.5zM20.7 24.7h2.5v2.5h-2.5zM70.1 18.3h2.5v2.5h-2.5zM70.1 24.7h2.5v2.5h-2.5z"/><path class="art-e" d="M1.5 31.1h2.5v2.5h-2.5zM7.9 31.1h2.5v2.5h-2.5zM14.3 31.1h2.5v2.5h-2.5zM20.7 31.1h2.5v2.5h-2.5zM1.5 37.5h2.5v2.5h-2.5zM7.9 37.5h2.5v2.5h-2.5zM14.3 37.5h2.5v2.5h-2.5zM20.7 37.5h2.5v2.5h-2.5zM32.6 24.7h2.5v2.5h-2.5zM39 24.7h2.5v2.5h-2.5zM45.4 24.7h2.5v2.5h-2.5zM51.8 24.7h2.5v2.5h-2.5zM32.6 31.1h2.5v2.5h-2.5zM39 31.1h2.5v2.5h-2.5zM45.4 31.1h2.5v2.5h-2.5zM51.8 31.1h2.5v2.5h-2.5zM32.6 37.5h2.5v2.5h-2.5zM39 37.5h2.5v2.5h-2.5zM45.4 37.5h2.5v2.5h-2.5zM51.8 37.5h2.5v2.5h-2.5zM63.7 31.1h2.5v2.5h-2.5zM70.1 31.1h2.5v2.5h-2.5zM76.5 31.1h2.5v2.5h-2.5zM82.9 31.1h2.5v2.5h-2.5zM63.7 37.5h2.5v2.5h-2.5zM70.1 37.5h2.5v2.5h-2.5zM76.5 37.5h2.5v2.5h-2.5zM82.9 37.5h2.5v2.5h-2.5zM94.8 18.3h2.5v2.5h-2.5zM101.2 18.3h2.5v2.5h-2.5zM107.6 18.3h2.5v2.5h-2.5zM114 18.3h2.5v2.5h-2.5zM94.8 24.7h2.5v2.5h-2.5zM101.2 24.7h2.5v2.5h-2.5zM107.6 24.7h2.5v2.5h-2.5zM114 24.7h2.5v2.5h-2.5zM94.8 31.1h2.5v2.5h-2.5zM101.2 31.1h2.5v2.5h-2.5zM107.6 31.1h2.5v2.5h-2.5zM114 31.1h2.5v2.5h-2.5zM94.8 37.5h2.5v2.5h-2.5zM101.2 37.5h2.5v2.5h-2.5zM107.6 37.5h2.5v2.5h-2.5zM114 37.5h2.5v2.5h-2.5z"/></svg>
         <span class="mode-card-title">Соревновательный</span>
-        <span class="mode-card-desc">Одно слово на двоих — кто угадает быстрее. Матч из 5 раундов</span>
+        <span class="mode-card-desc">От 2 до 4 игроков, одно слово на всех. Матч из 5 раундов</span>
       </button>
 
       <button class="mode-card" id="createBtn" type="button">
-        <span class="mode-card-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.8 5.13"/>
-            <path d="M14 11a5 5 0 0 0-7.07 0L4.8 13.12a5 5 0 0 0 7.07 7.07l1.32-1.32"/>
-          </svg>
-        </span>
+        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="4.8"><path class="art-x" d="M4.4 23.4h5.2v5.2h-5.2zM17.4 23.4h5.2v5.2h-5.2zM30.4 23.4h5.2v5.2h-5.2zM43.4 23.4h5.2v5.2h-5.2zM69.4 10.4h5.2v5.2h-5.2zM95.4 10.4h5.2v5.2h-5.2zM108.4 10.4h5.2v5.2h-5.2zM82.4 23.4h5.2v5.2h-5.2zM95.4 23.4h5.2v5.2h-5.2z"/><path class="art-y" d="M82.4 10.4h5.2v5.2h-5.2zM108.4 23.4h5.2v5.2h-5.2z"/><path class="art-g" d="M69.4 23.4h5.2v5.2h-5.2z"/><path class="art-e" d="M69.4 36.4h5.2v5.2h-5.2zM82.4 36.4h5.2v5.2h-5.2zM95.4 36.4h5.2v5.2h-5.2zM108.4 36.4h5.2v5.2h-5.2z"/><path class="art-dot" d="M7 26h0M20 26h0M33 26h0M46 26h0"/></svg>
         <span class="mode-card-title">Друг с другом</span>
         <span class="mode-card-desc">Загадывайте слова друг другу по очереди</span>
       </button>
     </div>
-    <button class="ghost" id="networkBackBtn" type="button">Назад</button>
   </section>
 
   <section class="screen s-lobby">
@@ -125,6 +115,7 @@
       <button class="ghost" id="copyCodeBtn" type="button">Скопировать код</button>
       <button class="ghost" id="copyLinkBtn" type="button">Скопировать ссылку</button>
     </div>
+    <div id="lobbyPlayers" class="lobby-players" hidden></div>
     <p id="lobbyStatus">Ожидание второго игрока…</p>
     <button class="primary" id="startRaceBtn" type="button" hidden>Начать игру</button>
     <button class="ghost" id="cancelLobbyBtn" type="button">Отменить</button>
@@ -138,7 +129,7 @@
     <button class="ghost" id="toggleSecretBtn" type="button">Показать слово</button>
     <button class="primary" id="setSecretBtn" type="button">Загадать</button>
     <div class="error" id="setupError"></div>
-    <p class="hint-text">Русские буквы, 4–7 символов, «ё» = «е». Можно любое слово — хоть прикол.</p>
+    <p class="hint-text">Русские буквы, 4–7 символов, «ё»&nbsp;=&nbsp;«е». Можно любое слово — хоть прикол.</p>
   </section>
 
   <section class="screen s-waiting-setup">
@@ -152,30 +143,41 @@
     <button class="primary" id="passDoneBtn" type="button">Готово</button>
   </section>
 
-    <section class="screen s-game">
+  <section class="screen s-game">
     <div class="game-header">
-      <div id="roundBadge" class="round-badge"></div>
-      <div id="secretReminder" class="secret-reminder" hidden></div>
-      <div id="roundStats" class="round-stats" hidden></div>
-      <div id="matchSummary" class="match-summary" hidden></div>
-      <div id="disconnectedBanner" class="disconnected-banner" hidden></div>
-      <div id="typingBanner" class="typing-banner" hidden></div>
+      <button class="icon-btn" id="gameExitBtn" type="button" aria-label="Выйти в меню" title="Выйти в меню">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M15 5l-7 7 7 7"/>
+        </svg>
+      </button>
+      <div class="game-status">
+        <div id="roundBadge" class="round-badge"></div>
+        <div id="disconnectedBanner" class="disconnected-banner" hidden></div>
+      </div>
+      <div id="raceTimer" class="race-timer" role="timer" hidden></div>
     </div>
-    <div id="opponentBoardWrap" class="opponent-board-wrap" hidden>
-      <div class="opponent-board-label">Соперник</div>
-      <div id="opponentBoard" class="opponent-board"></div>
-    </div>
+    <div id="matchSummary" class="match-summary" hidden></div>
     <div id="board"></div>
-    <div id="message"></div>
-    <div id="keyboard"></div>
+    <div id="message" role="status"></div>
+    <div id="opponentBoards" class="opponent-boards" hidden></div>
+    <div id="gameBottom" class="game-bottom">
+      <div id="standings" class="standings" hidden></div>
+      <div id="soloResult" class="solo-result" hidden></div>
+      <div id="secretReminder" class="secret-reminder" hidden></div>
+      <button class="primary" id="nextRoundBtn" type="button" hidden>Следующий раунд</button>
+      <div id="keyboard"></div>
+    </div>
   </section>
 
-    <div class="app-footer">
-    <button class="primary" id="nextRoundBtn" type="button" hidden>
-      Следующий раунд
-    </button>
+  <div class="app-footer">
     <button class="ghost" id="exitBtn" type="button" hidden>Выйти в меню</button>
   </div>
+</div>
+
+<aside class="side side-right" aria-label="Соперники и подсказки">
+  <div id="sideOpponents" class="side-stack" hidden></div>
+  <div id="sideExtra" class="side-stack"></div>
+</aside>
 </div>
 
 <script src="config.js" defer></script>

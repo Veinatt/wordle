@@ -1,38 +1,182 @@
+import { normalize } from './evaluate.js';
+
 export { normalize, evaluate } from './evaluate.js';
 
 export const MAX_TRIES = 6;
 export const TOTAL_ROUNDS = 5;
+export const MAX_RACE_PLAYERS = 4;
+export const MIN_WORD_LENGTH = 4;
+export const MAX_WORD_LENGTH = 7;
+export const DEFAULT_WORD_LENGTH = 5;
 
 export function validateWord(word) {
   const n = normalize(word);
-  if (n.length < 4 || n.length > 7) return null;
+  if (n.length < MIN_WORD_LENGTH || n.length > MAX_WORD_LENGTH) return null;
   if (!/^[а-я]+$/.test(n)) return null;
   return n;
 }
 
-export function decideRaceWinner(room) {
-  const {
-    host,
-    guest
-  } = room.players;
-  const hostSolved = host.solvedAt !== null;
-  const guestSolved = guest.solvedAt !== null;
-
-  if (!hostSolved && !guestSolved) return 'draw';
-  if (hostSolved && !guestSolved) return 'host';
-  if (!hostSolved && guestSolved) return 'guest';
-
-  if (host.guesses.length !== guest.guesses.length) {
-    return host.guesses.length < guest.guesses.length ? 'host' : 'guest';
-  }
-  return host.solvedAt < guest.solvedAt ? 'host' : 'guest';
+// 'random' — своя длина в каждом раунде, undefined/null — длина по умолчанию,
+// некорректное значение — null
+export function parseWordLength(value) {
+  if (value === 'random') return value;
+  if (value === undefined || value === null) return DEFAULT_WORD_LENGTH;
+  if (!Number.isInteger(value)) return null;
+  return value >= MIN_WORD_LENGTH && value <= MAX_WORD_LENGTH ? value : null;
 }
 
-export function playerRole(room, socketId) {
-  if (room.hostSocket === socketId) return 'host';
-  if (room.guestSocket === socketId) return 'guest';
+// Что решает раунд гонки: 'accuracy' — меньше попыток, 'speed' — кто первый угадал.
+// Без значения (старый клиент) — 'accuracy', некорректное значение — null
+export function parseRaceGoal(value) {
+  if (value === undefined || value === null) return 'accuracy';
+  return value === 'accuracy' || value === 'speed' ? value : null;
+}
+
+/* ---------- Места в комнате ----------
+   room.seats — игроки по порядку входа: { id, token, socket, ... }.
+   turn: id 'host' и 'guest'. race: 'p1'…'p4', хост указан в room.hostId.
+   left — игрок вышел посреди матча: место остаётся только ради таблицы итогов. */
+
+export function seatById(room, id) {
+  return room.seats.find(s => s.id === id && !s.left) || null;
+}
+
+export function seatBySocket(room, socketId) {
+  if (!socketId) return null;
+  return room.seats.find(s => s.socket === socketId && !s.left) || null;
+}
+
+export function activeSeats(room) {
+  return room.seats.filter(s => !s.left);
+}
+
+export function emptyRaceProgress() {
+  return {
+    guesses: [],
+    solvedAt: null,
+    finishedAt: null,
+    finished: false,
+    ready: false
+  };
+}
+
+// Занимает первое свободное место; null — комната заполнена
+export function addRaceSeat(room, token, socketId) {
+  for (let number = 1; number <= MAX_RACE_PLAYERS; number++) {
+    const id = 'p' + number;
+    if (room.seats.some(s => s.id === id)) continue;
+    const seat = {
+      id,
+      number,
+      token,
+      socket: socketId,
+      left: false,
+      score: 0,
+      ...emptyRaceProgress()
+    };
+    room.seats.push(seat);
+    room.seats.sort((a, b) => a.number - b.number);
+    return seat;
+  }
   return null;
 }
+
+export function removeRaceSeat(room, id) {
+  const seat = seatById(room, id);
+  if (!seat) return;
+  if (room.state === 'waiting') {
+    room.seats = room.seats.filter(s => s !== seat);
+  } else {
+    seat.left = true;
+    seat.token = null;
+    seat.socket = null;
+    seat.ready = false;
+  }
+  if (room.hostId === id) {
+    const next = activeSeats(room)[0];
+    room.hostId = next ? next.id : null;
+  }
+}
+
+/* ---------- Гонка ---------- */
+
+// Угадавший выше того, кто не угадал. На точность — меньше попыток, при равенстве
+// раньше по времени; на скорость — только время
+export function decideRaceWinner(room) {
+  const solved = activeSeats(room).filter(s => s.solvedAt !== null);
+  if (!solved.length) return 'draw';
+  const byTries = (a, b) => room.raceGoal === 'speed' ? 0 : a.guesses.length - b.guesses.length;
+  solved.sort((a, b) => byTries(a, b) || a.solvedAt - b.solvedAt);
+  return solved[0].id;
+}
+
+export function allRaceFinished(room) {
+  return activeSeats(room).every(s => s.finished);
+}
+
+// На скорость раунд решён, как только слово угадал первый
+export function isRaceDecided(room) {
+  if (allRaceFinished(room)) return true;
+  return room.raceGoal === 'speed' && activeSeats(room).some(s => s.solvedAt !== null);
+}
+
+export function allRaceReady(room) {
+  const seats = activeSeats(room);
+  return seats.length >= 2 && seats.every(s => s.ready);
+}
+
+export function startRaceRound(room, secret, { newMatch, now = Date.now() }) {
+  if (newMatch) {
+    room.seats = activeSeats(room);
+    for (const seat of room.seats) seat.score = 0;
+    room.round = 1;
+    room.roundHistory = [];
+    room.matchOver = false;
+    room.matchWinners = [];
+  } else {
+    room.round++;
+  }
+  for (const seat of room.seats) Object.assign(seat, emptyRaceProgress());
+  room.secret = secret;
+  room.wordLength = secret.length;
+  room.state = 'playing';
+  room.winner = null;
+  room.roundStartedAt = now;
+  room.raceFinishDeadline = null;
+}
+
+export function closeRaceRound(room) {
+  room.raceFinishDeadline = null;
+  room.state = 'finished';
+  room.winner = decideRaceWinner(room);
+
+  const winnerSeat = seatById(room, room.winner);
+  if (winnerSeat) winnerSeat.score++;
+
+  const results = {};
+  for (const seat of activeSeats(room)) {
+    results[seat.id] = {
+      tries: seat.guesses.length,
+      solved: seat.solvedAt !== null,
+      time: seat.finishedAt ?
+        Math.max(0, Math.round((seat.finishedAt - room.roundStartedAt) / 100) / 10) : null
+    };
+  }
+  room.roundHistory.push({
+    round: room.round,
+    winner: room.winner,
+    results
+  });
+
+  if (room.round >= TOTAL_ROUNDS) {
+    const seats = activeSeats(room);
+    const best = Math.max(...seats.map(s => s.score));
+    room.matchOver = true;
+    room.matchWinners = seats.filter(s => s.score === best).map(s => s.id);
+  }
+}
+
+/* ---------- Снимки состояния для клиента ---------- */
 
 export function buildTurnState(room, role, extras = {}) {
   const isSetter = room.setterRole === role;
@@ -48,50 +192,53 @@ export function buildTurnState(room, role, extras = {}) {
     wordLength: room.wordLength,
     maxTries: extras.maxTries || MAX_TRIES,
     guesses: room.guesses,
-    hasHost: !!room.hostSocket,
-    hasGuest: !!room.guestSocket,
+    hasHost: !!(seatById(room, 'host') || {}).socket,
+    hasGuest: !!(seatById(room, 'guest') || {}).socket,
     role,
     isSetter,
     myScore,
     opponentScore,
-    opponentOnline: extras.opponentOnline !== false,
-    opponentTyping: extras.opponentTyping || 0
+    opponentOnline: extras.opponentOnline !== false
   };
   if (isSetter || roundOver) payload.secret = room.secret;
   return payload;
 }
 
-export function buildRaceState(room, role, extras = {}) {
-  const me = room.players[role];
-  const opponentRole = role === 'host' ? 'guest' : 'host';
-  const opponent = room.players[opponentRole];
+// online(seat) сервер берёт из живых сокетов.
+// Слова соперников не отправляем — только цвета клеток.
+export function buildRaceState(room, id, { online = () => true } = {}) {
+  const me = seatById(room, id);
   const payload = {
     roomId: room.id,
     mode: 'race',
     state: room.state,
     wordLength: room.wordLength,
+    randomLength: !!room.randomLength,
+    raceGoal: room.raceGoal || 'accuracy',
     maxTries: room.maxTries,
+    maxPlayers: MAX_RACE_PLAYERS,
     round: room.round,
-    totalRounds: extras.totalRounds || TOTAL_ROUNDS,
-    hasHost: !!room.hostSocket,
-    hasGuest: !!room.guestSocket,
-    winner: room.state === 'finished' ? room.winner : null,
-    matchOver: !!room.matchOver,
-    matchWinner: room.matchWinner || null,
-    role,
+    totalRounds: TOTAL_ROUNDS,
+    role: id,
+    hostId: room.hostId,
     guesses: me.guesses,
     finished: me.finished,
-    opponentTries: opponent.guesses.length,
-    opponentFinished: opponent.finished,
-    opponentSolved: opponent.solvedAt !== null,
-    opponentResults: opponent.guesses.map(g => g.result),
-    myScore: room.score[role],
-    opponentScore: room.score[opponentRole],
+    players: room.seats.map(seat => ({
+      id: seat.id,
+      number: seat.number,
+      left: seat.left,
+      online: !seat.left && online(seat),
+      score: seat.score,
+      ready: seat.ready,
+      tries: seat.guesses.length,
+      finished: seat.finished,
+      solved: seat.solvedAt !== null,
+      results: seat.guesses.map(g => g.result)
+    })),
+    winner: room.state === 'finished' ? room.winner : null,
+    matchOver: room.matchOver,
+    matchWinners: room.matchWinners,
     roundHistory: room.roundHistory,
-    myReady: !!(room.readyForNext && room.readyForNext[role]),
-    opponentReady: !!(room.readyForNext && room.readyForNext[opponentRole]),
-    opponentOnline: extras.opponentOnline !== false,
-    opponentTyping: extras.opponentTyping || 0,
     finishDeadline: room.raceFinishDeadline || null
   };
   if (room.state === 'finished') payload.secret = room.secret;
