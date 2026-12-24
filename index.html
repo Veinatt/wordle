@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="/icon.jpg">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="design.css">
+<link rel="stylesheet" href="fun/fun.css">
 </head>
 <body>
 
@@ -71,6 +72,12 @@
     <div class="menu-head">
       <button class="icon-btn" id="networkBackBtn" type="button" aria-label="Назад" title="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
       <h2>По сети</h2>
+    </div>
+    <p id="inviteHint" class="invite-hint" role="status" hidden></p>
+    <div class="name-row">
+      <label for="nameInput">Ваше имя</label>
+      <input id="nameInput" type="text" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false">
+      <button class="ghost" id="randomNameBtn" type="button">Случайное</button>
     </div>
     <h3 class="menu-label">Войти по коду</h3>
     <div class="join-row">
@@ -184,6 +191,11 @@
 <script src="words.js" defer></script>
 <script src="evaluate.js" defer></script>
 <script src="socket.io.min.js" defer></script>
+<script src="fun/sound.js" defer></script>
+<script src="fun/draw.js" defer></script>
+<script src="fun/scenes.js" defer></script>
+<script src="fun/head.js" defer></script>
+<script src="fun/fun.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

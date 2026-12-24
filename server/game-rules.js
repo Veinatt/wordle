@@ -32,6 +32,35 @@ export function parseRaceGoal(value) {
   return value === 'accuracy' || value === 'speed' ? value : null;
 }
 
+export const MAX_NAME_LENGTH = 20;
+
+// Имя вводит игрок, а увидят его другие: оставляем буквы, цифры, пробел и простые знаки
+export function cleanName(value) {
+  if (typeof value !== 'string') return '';
+  const name = value.slice(0, 200).normalize('NFC').replace(/[^\p{L}\p{N} ._!?-]/gu, '').replace(/ +/g, ' ').trim();
+  return Array.from(name).slice(0, MAX_NAME_LENGTH).join('').trim();
+}
+
+// Два одинаковых имени в комнате не отличить — второму добавляем номер
+export function uniqueName(room, value) {
+  const name = cleanName(value);
+  if (!name) return '';
+  const taken = room.seats.map(s => (s.name || '').toLowerCase());
+  let result = name;
+  for (let n = 2; taken.includes(result.toLowerCase()) || result.toLowerCase() === 'вы'; n++) {
+    result = Array.from(name).slice(0, MAX_NAME_LENGTH - 2).join('').trim() + ' ' + n;
+  }
+  return result;
+}
+
+// Разовые приколы, которые хост может устроить всей комнате
+export const PRANKS = ['geese', 'boom', 'tipsy', 'rain', 'fart', 'honk'];
+export const PRANK_PAUSE_MS = 2500;
+
+export function isHost(room, seat) {
+  return !!seat && seat.id === (room.mode === 'race' ? room.hostId : 'host');
+}
+
 /* ---------- Места в комнате ----------
    room.seats — игроки по порядку входа: { id, token, socket, ... }.
    turn: id 'host' и 'guest'. race: 'p1'…'p4', хост указан в room.hostId.
@@ -56,18 +85,20 @@ export function emptyRaceProgress() {
     solvedAt: null,
     finishedAt: null,
     finished: false,
+    timedOut: false, // не закончил до конца таймера
     ready: false
   };
 }
 
 // Занимает первое свободное место; null — комната заполнена
-export function addRaceSeat(room, token, socketId) {
+export function addRaceSeat(room, token, socketId, name) {
   for (let number = 1; number <= MAX_RACE_PLAYERS; number++) {
     const id = 'p' + number;
     if (room.seats.some(s => s.id === id)) continue;
     const seat = {
       id,
       number,
+      name: uniqueName(room, name),
       token,
       socket: socketId,
       left: false,
@@ -158,6 +189,7 @@ export function closeRaceRound(room) {
     results[seat.id] = {
       tries: seat.guesses.length,
       solved: seat.solvedAt !== null,
+      timedOut: !!seat.timedOut,
       time: seat.finishedAt ?
         Math.max(0, Math.round((seat.finishedAt - room.roundStartedAt) / 100) / 10) : null
     };
@@ -192,6 +224,8 @@ export function buildTurnState(room, role, extras = {}) {
     wordLength: room.wordLength,
     maxTries: extras.maxTries || MAX_TRIES,
     guesses: room.guesses,
+    funMode: !!room.funMode,
+    opponentName: (room.seats.find(s => s.id !== role) || {}).name || '',
     hasHost: !!(seatById(room, 'host') || {}).socket,
     hasGuest: !!(seatById(room, 'guest') || {}).socket,
     role,
@@ -214,6 +248,7 @@ export function buildRaceState(room, id, { online = () => true } = {}) {
     state: room.state,
     wordLength: room.wordLength,
     randomLength: !!room.randomLength,
+    funMode: !!room.funMode,
     raceGoal: room.raceGoal || 'accuracy',
     maxTries: room.maxTries,
     maxPlayers: MAX_RACE_PLAYERS,
@@ -226,6 +261,7 @@ export function buildRaceState(room, id, { online = () => true } = {}) {
     players: room.seats.map(seat => ({
       id: seat.id,
       number: seat.number,
+      name: seat.name || '',
       left: seat.left,
       online: !seat.left && online(seat),
       score: seat.score,
