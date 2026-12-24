@@ -296,6 +296,70 @@
         }
     }
 
+    /* ---- «Подсказка» для тех, кто застрял. Честно ведёт на рикролл ---- */
+    const RICKROLL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    const STUCK_IDLE = 25, STUCK_WARNS = 3;
+    let bait, baitUsed = false, warns = 0, bestGreens = 0, lastInput = now(), baitRow = 0;
+
+    function resetBait() {
+        baitUsed = false;
+        warns = bestGreens = baitRow = 0;
+        lastInput = now();
+        if (bait) bait.hidden = true;
+    }
+
+    function buildBait() {
+        bait = document.createElement("button");
+        bait.type = "button";
+        bait.className = "fun-bait";
+        bait.hidden = true;
+        bait.setAttribute("aria-label", "Подсказка");
+        bait.innerHTML = '<span aria-hidden="true">💡</span><b>Подсказка</b>';
+        bait.addEventListener("click", () => {
+            baitUsed = true;
+            bait.hidden = true;
+            lastInput = now();
+            // noreferrer: код комнаты из адреса наружу не уходит
+            window.open(RICKROLL, "_blank", "noopener,noreferrer");
+            Head.react("zero", { name: "laugh", text: "АХАХА, повёлся!" });
+            loop();
+        });
+        document.body.append(bait);
+        setInterval(checkBait, 500);
+        window.addEventListener("resize", placeBait);
+    }
+
+    function placeBait() {
+        if (bait.hidden) return;
+        // На широком экране место задаёт CSS: правый нижний угол
+        const wide = window.matchMedia("(min-width: 1120px)").matches;
+        const line = document.getElementById("message").getBoundingClientRect();
+        bait.style.left = wide ? "" : document.getElementById("keyboard").getBoundingClientRect().left + "px";
+        bait.style.top = wide ? "" : line.top + line.height / 2 - 22 + "px";
+    }
+
+    function checkBait() {
+        const v = view && view();
+        if (!v || !v.on || v.over || !live()) {
+            if (!v || !v.on || v.over) resetBait();
+            else bait.hidden = true;
+            return;
+        }
+        if (v.row < baitRow) resetBait(); // начался новый раунд
+        baitRow = v.row;
+        if (!v.typing || baitUsed || scene) {
+            bait.hidden = true;
+            return;
+        }
+        const stuck = now() - lastInput > STUCK_IDLE || warns >= STUCK_WARNS ||
+            (v.row >= 3 && bestGreens <= 1) || v.row === v.tries - 1;
+        if (stuck && bait.hidden) {
+            bait.hidden = false;
+            if (v.row < v.tries - 1) Head.say("не идёт? жми 💡", 3000);
+        }
+        placeBait();
+    }
+
     /* ---- События игры ---- */
     const EVENTS = {
         attach(fn) {
@@ -303,6 +367,7 @@
             Head.attach(fn);
             document.body.append(canvas);
             buildMenu();
+            buildBait();
             applyLive();
             loop();
         },
@@ -318,11 +383,14 @@
         // Игра перерисовала экран — просыпаемся, если спали
         wake: loop,
         key(k) {
+            lastInput = now();
             if (roomQuiet()) return;
             if (k === "back") A.back();
             else A.key();
         },
         warn() {
+            warns++;
+            lastInput = now();
             if (roomQuiet()) return;
             if (show) Head.react("warn");
             else A.bonk();
@@ -337,6 +405,9 @@
         },
         row({ guess, result, el, over, done }) {
             const greens = result.filter(m => m === "correct").length, near = result.filter(m => m === "present").length, n = result.length;
+            warns = 0;
+            bestGreens = Math.max(bestGreens, greens);
+            lastInput = now();
             if (!live()) return;
             if (EGGS[guess]) EGGS[guess]();
             if (over) return;
