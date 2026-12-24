@@ -293,7 +293,7 @@
         const cx = cell.left + cell.width / 2;
         return {
             s, last, targetX: cx, targetY: row.top + row.height / 2,
-            x: last ? Math.min(box.right, window.innerWidth) - s * .75 : clamp(cx + Math.sin(t * .9) * s * .25, s, window.innerWidth - s),
+            x: last ? Math.min(box.right + s * 1.2, window.innerWidth) - s * .75 : clamp(cx + Math.sin(t * .9) * s * .25, s, window.innerWidth - s),
             y: last ? row.bottom + s * .85 : row.bottom + s * .98 + Math.sin(t * 2.2) * s * .07
         };
     }
@@ -315,7 +315,7 @@
         act = { ...a, name, start: now() };
         a.sound();
         const v = view(); // на последней строке облачко закрыло бы итог раунда
-        if (level === "warn" ? Math.random() < .5 : !(a.leave && v.row >= v.tries)) say(pick(a.say), a.dur * 1000);
+        if (level === "warn" ? Math.random() < .5 : !(a.leave && v.row >= v.tries)) say(opts.text || pick(a.say), a.dur * 1000);
     }
 
     function render(s, t, o, k) {
@@ -478,6 +478,9 @@
             if (!value && canvas) hide();
         },
         react,
+        say(text, ms) {
+            if (enabled && !gone) say(text, ms);
+        },
         frame,
         get idle() {
             return gone || !lastKey ? 0 : now() - lastKey;

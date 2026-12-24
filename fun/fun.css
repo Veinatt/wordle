@@ -39,6 +39,42 @@
 }
 .fun-bubble.on { visibility: visible; }
 
+.fun-bait {
+  position: fixed;
+  z-index: 44;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: #17111f;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+  animation: fun-bait 2.4s ease-in-out infinite;
+}
+.fun-bait span { font-size: 24px; }
+.fun-bait b { display: none; font-weight: 700; }
+.fun-bait:focus-visible { outline: 2px solid var(--design-accent-text); outline-offset: 2px; }
+@keyframes fun-bait {
+  0%, 70%, 100% { transform: none; }
+  78%, 90% { transform: rotate(-12deg) scale(1.12); }
+  84% { transform: rotate(12deg) scale(1.12); }
+}
+@media (min-width: 1120px) {
+  .fun-bait { right: 20px; bottom: 20px; padding: 0 18px 0 14px; background: #fff; }
+  .fun-bait b { display: inline; }
+  .fun-bait span { font-size: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fun-bait { animation: none; }
+}
+
 .fun-menu {
   position: fixed;
   top: calc(8px + env(safe-area-inset-top));
