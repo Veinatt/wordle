@@ -12,7 +12,7 @@ def lin(h): return tuple(((c / 255 + .055) / 1.055) ** 2.4 if c > 10 else c / 32
 
 class Kit:
     """Копит детали одной модели; у каждой свой материал и цвет"""
-    def __init__(s, seed=1): s.parts = []; s.r = random.Random(seed)
+    def __init__(s, seed=1): s.parts = []; s.fixed = {}; s.r = random.Random(seed)
     def add(s, bm, mat, col, m=None, smooth=35):
         if m: bm.transform(m)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces) if bm.faces else None
@@ -337,7 +337,143 @@ def bombExtra(k):
     for x in (-.34, .34):
         for y in (.77, .91): k.ball((x, y, .262), .018, METAL, STEEL, 8)
 
-MODELS = dict(mug=mug, tv=tv, brain=brain, duck=duck, torch=torch, horn=horn, lens=lens, mirror=mirror, rock1=rock(1), rock2=rock(4), extinguisher=extinguisher, roadCone=roadCone, speaker=speaker, floppy=floppy, suitcase=suitcase, crabExtra=crabExtra, bombExtra=bombExtra,
+# ---- Летающая голова (fun/head3d.js). Ширина головы — единица, рот на высоте MY, челюсть ниже него ведёт вес вершины ----
+SKIN, FLUSH, HAIR, MY, MW = Vector(lin(0xffa465)), Vector(lin(0xf0694e)), lin(0xff7a1a), -.25, .20
+def mixd(a, b, k): h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * .25
+def egg(p, c, r):
+    q = [p[i] - c[i] for i in range(3)]; a = math.sqrt(sum((q[i] / r[i]) ** 2 for i in range(3))); b = math.sqrt(sum((q[i] / r[i] ** 2) ** 2 for i in range(3)))
+    return a * (a - 1) / max(b, 1e-6)
+def skull(p):
+    p = (abs(p[0]), p[1], p[2]); d = egg(p, (0, .13, -.03), (.43, .46, .42))
+    for c, e, k in (((0, -.22, .08), (.36, .27, .33), .12), ((.23, -.10, .22), (.17, .15, .16), .10), ((0, -.45, .17), (.19, .12, .17), .12), ((.17, .285, .325), (.15, .045, .075), .07), ((0, .02, .40), (.055, .12, .07), .06), ((0, -.065, .50), (.125, .105, .115), .045), ((.095, -.095, .44), (.062, .052, .06), .035)): d = mixd(d, egg(p, c, e), k)
+    e = egg(p, (.17, .14, .47), (.135, .125, .13)); return -mixd(-d, e, .05)
+def surf(d):
+    """Точка кожи по лучу из середины рта"""
+    t = 1.1
+    for _ in range(90):
+        h = skull((d[0] * t, MY + d[1] * t, d[2] * t)); t -= h * .7
+        if abs(h) < 2e-4: break
+    return t
+def jawed(p, *_):
+    x, y = abs(p.x), p.y - MY; h = max(0, min(1, (x - MW) / .16)) * .17 + max(0, -p.z + .1) * .5
+    if h < 1e-3: return 1.0 if y < 0 else 0.0
+    u = max(0, min(1, .5 - y / (2 * h))); return u * u * (3 - 2 * u)
+def hHead(k):
+    bm = bmesh.new(); NC, NR = 112, 44; D = {}
+    az = [(lambda u: TAU * u - .82 * sin(TAU * u) * .8)(i / NC) for i in range(NC)]        # спереди сетка гуще
+    def pt(a, e, off=0):
+        d = (sin(a) * cos(e), sin(e), cos(a) * cos(e)); t = surf(d); p = Vector((d[0] * t, MY + d[1] * t, d[2] * t)); f = p.z > .1
+        if f:
+            w = max(0, 1 - (abs(p.x) / (MW * 1.12)) ** 4); up = p.y >= MY; p.z += w * (.024 if up else .032) * math.exp(-((p.y - MY - (.022 if up else -.026)) / .021) ** 2)
+            p.z -= .006 * max(0, sin((p.y - .36) * 95)) * math.exp(-((p.y - .43) / .05) ** 2) * math.exp(-(p.x / .2) ** 2)
+        return p
+    def half(sg):
+        rows = []
+        for j in range(NR):
+            e = sg * (math.pi / 2) * (j / NR) ** 1.35; rows.append([bm.verts.new(pt(a, e) + (Vector((0, sg * .0025, 0)) if j == 0 else Vector())) for a in az])
+        top = bm.verts.new(pt(0, sg * math.pi / 2))
+        for A, B in zip(rows, rows[1:]): [bm.faces.new((A[i], A[(i + 1) % NC], B[(i + 1) % NC], B[i])) for i in range(NC)]
+        [bm.faces.new((rows[-1][i], rows[-1][(i + 1) % NC], top)) for i in range(NC)]; return rows[0]
+    U, L = half(1), half(-1); inn = lambda v: v.co.z > .1 and abs(v.co.x) < MW
+    for sg, R in ((1, U), (-1, L)):                           # губа заворачивается внутрь
+        prev = {i: v for i, v in enumerate(R) if v.co.z > .1 and abs(v.co.x) < MW + .012}
+        for q, dy in ((.955, .000), (.90, .018), (.86, .05)):
+            cur = {i: bm.verts.new((R[i].co.x * q, MY + sg * (.0025 + dy), R[i].co.z * q)) for i in prev}
+            [bm.faces.new((prev[i], prev[(i + 1) % NC], cur[(i + 1) % NC], cur[i])) for i in prev if (i + 1) % NC in prev]; prev = cur
+    for i in range(NC):                                       # за углами рта верх и низ сшиты
+        a, b = U[i], U[(i + 1) % NC]
+        if not (inn(a) or inn(b)): bm.faces.new((a, b, L[(i + 1) % NC], L[i]))
+    def col(p, n):
+        x, y, z = abs(p.x), p.y, p.z; g = lambda c, r: math.exp(-(((x - c[0]) / r) ** 2 + ((y - c[1]) / r) ** 2)) * (z > .1)
+        t = .55 * g((.27, -.10), .11) + .85 * g((0, -.07), .10) + .16 * noise.noise(p * 9); lip = (z > .1) * max(0, 1 - (x / (MW * 1.1)) ** 4) * math.exp(-((y - MY) / .038) ** 2); c = SKIN.lerp(FLUSH, max(0, min(1, t))); c = c.lerp(Vector(lin(0xc9493f)), lip * .75)
+        beard = max(0, min(1, (-.17 - y - .5 * max(0, x - .30)) / .10)) * (z > -.05) * (1 - lip); c = c.lerp(Vector((.28, .19, .17)), beard * (.20 + .34 * (noise.noise(p * 75) > .12)))
+        return tuple(c)
+    k.weight = jawed; k.add(bm, 1, col, None, 180)
+    for s in (1, -1): k.parts.append((k.eyeGhost(s), None, 0))
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=18, radius=1)   # полость рта
+    for v in bm.verts: q = v.co.copy(); v.co = Vector((q.x * .235, MY + q.z * .085, .13 + q.y * .25))
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z > .30], context='FACES'); k.add(bm, 0, (.040, .003, .006), None, 180); k.fixed[k.ball((0, MY - .040, .19), (.13, .032, .15), 6, lin(0xd9404f), 20).name] = 1
+    for sg in (1, -1):                                        # зубы дугой, один золотой
+        for i in range(8):
+            a = (i - 3.5) * .175; gold = sg > 0 and i == 5; w = .040 if abs(i - 3.5) < 1 else .035
+            me = k.box((0, 0, 0), (w, .088 if sg > 0 else .055, .022), 3, (1.6, .72, .04) if gold else (.80, .74, .60), .008, T(sin(a) * (.250 if sg > 0 else .226), MY + (.010 if sg > 0 else -.026), .115 + cos(a) * (.250 if sg > 0 else .226)) @ RY(a)); k.fixed[me.name] = 0 if sg > 0 else 1
+def eyeGhost(s): bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=3, radius=.152); bm.transform(T(s * .17, .14, .345)); me = bpy.data.meshes.new('g'); bm.to_mesh(me); bm.free(); return me
+Kit.eyeGhost = staticmethod(eyeGhost); Kit.weight = None
+def hEar(k):
+    def bez(a, b, c, d, t): u = 1 - t; return Vector(a) * u ** 3 + Vector(b) * 3 * u * u * t + Vector(c) * 3 * u * t * t + Vector(d) * t ** 3
+    O = [bez((-.05, -.13), (.30, -.27), (.58, .04), (.52, .37), i / 26) for i in range(26)] + [bez((.52, .37), (.30, .40), (.05, .32), (-.05, .14), i / 22) for i in range(22)] + [Vector((-.05, .14 - .27 * i / 8)) for i in range(8)]
+    n, c = len(O), Vector((.20, .06)); bm = bmesh.new(); INN = {}
+    def z(v, p):
+        if v > .74: return .030 * sin((v - .74) / .26 * math.pi) ** .7 + .0
+        return -.075 * (1 - (v / .74) ** 2) + .035 * math.exp(-((v - .47) / .09) ** 2) * (p.x > .1)
+    prev = None; V = [1, .97, .92, .86, .80, .74, .66, .57, .47, .38, .28, .16]; bend = lambda p: -.16 * (max(0, p.x) / .5) ** 2
+    rows = [[bm.verts.new((*(c + (o - c) * v), z(v, c + (o - c) * v) + bend(c + (o - c) * v))) for o in O] for v in V]; mid = bm.verts.new((*c, -.078))
+    B = [(1.0, -.022), (.93, -.05), (.75, -.085), (.45, -.115)]; back = [[bm.verts.new((*(c + (o - c) * v), h + bend(c + (o - c) * v))) for o in O] for v, h in B]; bm2 = bm.verts.new((*c, -.13))
+    for A, C in list(zip(rows, rows[1:])) + [(back[0], rows[0])] + list(zip(back[1:], back)): [bm.faces.new((A[i], A[(i + 1) % n], C[(i + 1) % n], C[i])) for i in range(n)]
+    [bm.faces.new((rows[-1][i], rows[-1][(i + 1) % n], mid)) for i in range(n)]; [bm.faces.new((back[-1][(i + 1) % n], back[-1][i], bm2)) for i in range(n)]
+    def col(p, nr): d = min((Vector((p.x, p.y)) - o).length for o in O); t = max(0, min(1, (d - .035) / .09)) * (nr.z > 0); return tuple(SKIN.lerp(FLUSH, min(1, t * .85 + .12 + .14 * noise.noise(p * 11))))
+    k.add(bm, 1, col, None, 180)
+def hEye(k): k.ball((0, 0, 0), 1, 7, (.86, .85, .82), 32)
+def hLid(k):                                                  # веко: четверть скорлупы с тёмным краем
+    n = 28; k.lathe([(1.0, .0), (1.045, -.015), (1.085, .02)] + [(cos(a) * 1.085, sin(a) * 1.085) for a in (i / 10 * math.pi / 2 for i in range(1, 11))], n, 1, lambda p, nr: tuple(SKIN.lerp(FLUSH, .30 + .10 * noise.noise(p * 5))), None, 180)
+    k.lathe([(1.0 + .05 + .034 * cos(a), -.004 + .034 * sin(a)) for a in (i / 8 * TAU for i in range(9))], n, 0, (.035, .012, .008), None, 180)
+def hHair(k):
+    r = k.r
+    for i in range(15):
+        a = i * 2.4; d = .015 + .10 * math.sqrt(i / 15); x, zz = sin(a) * d, cos(a) * d * .8; h = r.uniform(.17, .30) * (1.15 - d * 3); lean = Vector((x * 2.4 + r.uniform(-.03, .03), 0, zz * 1.6)); pts = [Vector((x, -.03 - d * d * 1.2, zz)) + lean * u ** 1.6 + Vector((sin(u * 4 + i) * .014, h * (u - .22 * u ** 3), 0)) for u in (j / 7 for j in range(8))]
+        c = Vector(HAIR) * r.uniform(.75, 1.15); k.tube(pts, lambda u: .024 * (1 - u) ** .7 + .002, 9, tuple(c), 6)
+def hBrow(k):
+    r = k.r; k.ball((0, .0, -.005), (.125, .030, .028), 9, tuple(Vector(lin(0xb8430f))), 14)
+    for i in range(64):
+        u = r.uniform(-1, 1); y = r.uniform(-1, 1) * .024 * (1 - u * u * .6); p = Vector((u * .12, y + .012 * (1 - u * u), .014 * (1 - (y / .03) ** 2))); q = Vector((.050 + r.uniform(0, .02), .020 + y * .7 - u * .010, .016)) * r.uniform(.8, 1.25)
+        k.tube([p, p + q * .5 + Vector((0, 0, .008)), p + q], lambda t: .0085 * (1 - t) + .001, 9, tuple(Vector(lin(0xd2561a)) * r.uniform(.7, 1.25)), 5)
+def hTongue(k):                                               # растёт вперёд и вниз от корня
+    bm = bmesh.new(); n, m = 18, 16; rows = []
+    for j in range(m + 1):
+        u = j / m; w = .085 * (1 - max(0, (u - .72) / .28) ** 2.4) ** .5 + .001; c = Vector((0, -.30 * max(0, u - .22) ** 1.25 * 1.3, .13 * min(1, u * 3) - .02 * u)); t = .022 * (1 - .4 * u)
+        rows.append([bm.verts.new(c + Vector((cos(a) * w, 0, 0)) + Vector((0, sin(a) * t * (1 if u < .25 else .5), sin(a) * t * (0 if u < .2 else 1) - .012 * math.exp(-(cos(a) * 3) ** 2) * (sin(a) > 0) * (u > .2)))) for a in (i / n * TAU for i in range(n))])
+    for A, B in zip(rows, rows[1:]): [bm.faces.new((A[i], A[(i + 1) % n], B[(i + 1) % n], B[i])) for i in range(n)]
+    bm.faces.new(rows[0]); bm.faces.new(rows[-1]); k.add(bm, 6, lin(0xf2505f), None, 180)
+def hSpring(k): k.tube([(cos(u * TAU * 5) * .5, sin(u * TAU * 5) * .5, u) for u in (i / 110 for i in range(111))], .085, 4, (.72, .74, .80), 7)
+CUT = .365
+def hRim(k):                                                  # срез черепа: кость и розовая каёмка
+    P = []
+    for i in range(72):
+        a = i / 72 * TAU; t = 1.0
+        for _ in range(80): t -= skull((sin(a) * t, CUT, cos(a) * t)) * .7
+        P.append(Vector((sin(a) * t, 0, cos(a) * t)))
+    bm = bmesh.new(); n = len(P); pr = ((1.0, -.02), (.998, .006), (.95, .012), (.87, .012), (.82, .0), (.80, -.10)); R = [[bm.verts.new((p.x * q, CUT + h, p.z * q)) for p in P] for q, h in pr]
+    [bm.faces.new((A[i], A[(i + 1) % n], B[(i + 1) % n], B[i])) for A, B in zip(R, R[1:]) for i in range(n)]
+    k.add(bm, 3, lambda p, nr: lin(0xe0564a) if math.hypot(p.x, p.z) > .965 * min(math.hypot(q.x, q.z) for q in P if (q.normalized() - Vector((p.x, 0, p.z)).normalized()).length < .09) else (.80, .72, .55), None, 60)
+    k.lathe([(0, CUT - .12), (.36, CUT - .10)], 32, 6, (.16, .01, .02))
+def hRex(k):                                                  # кукушка: Рекс на пружине, смотрит на зрителя
+    G, G2, Y = Vector(lin(0x35b53a)), Vector(lin(0x1c7a2c)), Vector(lin(0xdfe07a)); bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=5, radius=1)
+    def f(p):
+        p = (abs(p[0]), p[1], p[2]); d = egg(p, (0, .10, -.05), (.22, .20, .24))
+        for c, e, q in (((0, .06, .24), (.165, .095, .22), .10), ((.12, .24, .06), (.075, .06, .09), .05), ((.07, .135, .42), (.04, .03, .04), .03), ((0, -.18, -.14), (.13, .26, .13), .12)): d = mixd(d, egg(p, c, e), q)
+        return d
+    for v in bm.verts:
+        d = v.co.normalized(); t = .9
+        for _ in range(70): t -= f((d.x * t, .06 + d.y * t, d.z * t)) * .7
+        v.co = Vector((d.x * t, .06 + d.y * t, d.z * t))
+    k.add(bm, 2, lambda p, n: tuple((Y if n.y < -.35 or p.y < -.05 and p.z > -.08 else G2 if noise.noise(p * 7) > .18 else G) * (1 + .22 * noise.cell(p * 34))), None, 180)
+    k.ball((0, -.085, .19), (.135, .045, .20), 2, tuple(G), 20, T(0, 0, 0) @ RX(.10)); k.ball((0, -.045, .20), (.11, .030, .185), 6, lin(0xf2505f), 16, RX(.10))
+    for s in (1, -1):
+        k.ball((s * .125, .275, .115), .062, 3, (.9, .88, .75), 16); k.ball((s * .125, .275, .160), (.030, .036, .022), 3, (.01, .01, .012), 12); k.ball((s * .125 - .012, .292, .178), .009, 5, (1.6, 1.6, 1.6), 6)
+        for i in range(6): k.lathe([(.017, .02), (.012, -.02), (0, -.052)], 8, 3, (.85, .80, .66), T(s * (.045 + .105 * min(1, i / 2.2)) if i < 3 else s * .150, -.005, .435 - .012 * i * i if i < 3 else .40 - (i - 2) * .065), 180)
+    for i in range(5): k.lathe([(.035, 0), (.018, .05), (0, .09)], 4, 3, lin(0xf7b01e), T(0, .285 - i * i * .018, -.06 - i * .055) @ RX(-.5 - i * .25))
+def hBrick(k):
+    def dent(bm):
+        for v in bm.verts: v.co += noise.noise_vector(v.co * 7) * .014
+    k.box((0, 0, 0), (.68, .30, .36), 0, lambda p, n: tuple(Vector(lin(0xb4452c)) * (1 + .35 * noise.noise(p * 16) + .25 * noise.noise(p * 50))), .02, None, 7, dent)
+    for x in (-.2, 0, .2): k.lathe([(0, 0), (.055, 0), (.066, .012)], 18, 0, (.05, .012, .008), T(x, 0, .184) @ RX(math.pi / 2))
+def hMonocle(k):
+    k.ring(.185, .020, 4, (1.0, .56, .10), RX(math.pi / 2)); pts = [Vector((.185 + .10 * sin(u * 2.6), -.05 - .62 * u, -.02 - .10 * u)) for u in (i / 22 for i in range(23))]
+    for i, p in enumerate(pts): k.ring(.017, .0055, 4, (1.0, .56, .10), T(*p) @ RY(i % 2 * 1.57) @ RX(math.pi / 2), 12, 6)
+    for x, w in ((-.055, .022), (-.012, .010)): k.box((0, 0, 0), (w, .17, .003), 5, (1.3, 1.5, 1.7), 0, T(x, .03, .01) @ Matrix.Rotation(-.6, 4, 'Z'))
+
+MODELS = dict(hHead=hHead, hEar=hEar, hEye=hEye, hLid=hLid, hHair=hHair, hBrow=hBrow, hTongue=hTongue, hSpring=hSpring, hRim=hRim, hRex=hRex, hBrick=hBrick, hMonocle=hMonocle,
+    mug=mug, tv=tv, brain=brain, duck=duck, torch=torch, horn=horn, lens=lens, mirror=mirror, rock1=rock(1), rock2=rock(4), extinguisher=extinguisher, roadCone=roadCone, speaker=speaker, floppy=floppy, suitcase=suitcase, crabExtra=crabExtra, bombExtra=bombExtra,
     catFur=fur('catBody', 3400, .055, .009, lambda p: (0, -.45, -1)), catHeadFur=fur('catHead', 2300, .036, .0065, lambda p: (p.x * 3, p.y * 1.5 - .3, -.55), lambda p, n, c: p.z > .27 or (abs(abs(p.x) - .112) < .10 and abs(p.y - .178) < .10 and p.z > .12) or c.z > c.x * .4 and c.y < c.x * .6),
     bigFoot=bigFoot, ufo=ufo, pilot=pilot, iceBlock=iceBlock, iceCracks=iceCracks, iceCap=iceCap, shard1=shard(3), shard2=shard(11), shard3=shard(29), giftBox=giftBox, giftLid=giftLid)
 
@@ -350,6 +486,7 @@ def bake(name, k):
     dirs = [Vector((math.sqrt(u) * cos(a), math.sqrt(u) * sin(a), math.sqrt(1 - u))) for u, a in (((i + .5) / N, i * 2.39996) for i in range(N))]
     V, I, seen, shade = [], [], {}, {}
     for me, mat, col in k.parts:
+        if mat is None: continue                              # только бросает тень
         nr = me.corner_normals
         for t in me.loop_triangles:
             for l, vi in zip(t.loops, t.vertices):
@@ -362,12 +499,12 @@ def bake(name, k):
                             h = tree.ray_cast(p + n * size * .0025, q @ d, reach)
                             if h[0] is not None: s += 1 - (h[3] / reach) ** .7
                         ao = max(.12, 1 - s / N) ** 1.15
-                    seen[key] = len(V); V.append((p.copy(), n, c, ao, mat))
+                    seen[key] = len(V); V.append((p.copy(), n, c, ao, mat, k.fixed.get(me.name)))
                 I.append(seen[key])
     big = max(abs(c) for v in V for c in v[0]); b = lambda x: max(0, min(255, round(x * 255)))
     with open(os.path.join(OUT, name + '.bin'), 'wb') as f:
         f.write(struct.pack('<IIf', len(V), len(I), big))
-        for p, n, c, ao, mat in V: f.write(struct.pack('<4h4b4B', *(round(x / big * 32767) for x in p), mat, *(round(x * 127) for x in n), 0, *(b(math.sqrt(x / 4)) for x in c), b(ao)))
+        for p, n, c, ao, mat, fix in V: f.write(struct.pack('<4h4b4B', *(round(x / big * 32767) for x in p), mat, *(round(x * 127) for x in n), round(127 * (fix if fix is not None else k.weight(p))) if k.weight else 0, *(b(math.sqrt(x / 4)) for x in c), b(ao)))
         f.write(struct.pack('<%dI' % len(I), *I) if len(V) > 65535 else struct.pack('<%dH' % len(I), *I))
     print('МОДЕЛЬ', name, len(V), 'вершин', len(I) // 3, 'треугольников', os.path.getsize(os.path.join(OUT, name + '.bin')) // 1024, 'КБ')
 

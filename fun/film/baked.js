@@ -1,6 +1,6 @@
 /* Модели из Blender (tools/film/models.py): геометрия с запечённой мягкой тенью. Нужны только приколам поверх игры,
    мультики от них не зависят. Файл: число вершин, число индексов, размах; вершина — 4 × int16 место и материал,
-   4 × int8 нормаль, 4 × uint8 цвет (корень из четверти) и тень; дальше индексы */
+   4 × int8 нормаль и вес челюсти (только у летающей головы, fun/head3d.js), 4 × uint8 цвет (корень из четверти) и тень; дальше индексы */
 export const BAKED = ["mug", "tv", "brain", "duck", "torch", "horn", "lens", "mirror", "rock1", "rock2", "extinguisher", "roadCone", "speaker", "floppy", "suitcase", "crabExtra", "bombExtra", "catFur", "catHeadFur",
     "bigFoot", "ufo", "pilot", "iceBlock", "iceCracks", "iceCap", "shard1", "shard2", "shard3", "giftBox", "giftLid"];
 
@@ -18,6 +18,7 @@ export async function load(name) {
             v[w + 6 + a] = (D.getUint8(o + 12 + a) / 255) ** 2 * 4;
         }
         v[w + 9] = D.getUint8(o + 15) / 255;
+        v[w + 10] = D.getInt8(o + 11) / 127;
         v[w + 12] = D.getInt16(o + 6, true);
     }
     const at = 12 + n * 16;
