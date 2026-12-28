@@ -1,6 +1,7 @@
 {
   "name": "wordle-2p-server",
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "start": "node server.js",

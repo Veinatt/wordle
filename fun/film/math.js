@@ -80,6 +80,7 @@ export const MAT = {
 export const C = {
     rex: lin(0x46a34f), rex2: lin(0x23703a), belly: lin(0xf0d98a), spike: lin(0xf79a1c), claw: lin(0xefe3c4), mouth: lin(0x5a0f1c), tongue: lin(0xe05a68),
     skin: lin(0xf2b184), skin2: lin(0xdc8663), nose: lin(0xe2382c), hair: lin(0xf0761a),
+    cat: lin(0xe8742a), cat2: lin(0xa34516), crab: lin(0xe03a20), crab2: lin(0x8f1a10),
     // Цвета плиток — как на доске игры
     ok: lin(0x55a44f), near: lin(0xd9a92c), miss: lin(0x565b60),
     red: lin(0xd42a22), green: lin(0x3f9d3c), blue: lin(0x2b62c4), yellow: lin(0xf7b924), pink: lin(0xf0679a), teal: lin(0x23a39a), violet: lin(0x7a45c9),

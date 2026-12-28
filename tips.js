@@ -122,7 +122,7 @@
         // Второе касание того же элемента закрывает подсказку
         muted = finger && node !== anchor ? null : node;
         hide();
-        if (finger && node && !tap) {
+        if (finger && node) {
             timer = setTimeout(() => {
                 held = true;
                 show(node, "touch");

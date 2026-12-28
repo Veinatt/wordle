@@ -1,5 +1,5 @@
-import { normalize } from './evaluate.js';
-import { dealCards, nextRoundCards, fillCharge, viewCards, countCards } from './cards.js';
+import { normalize, evaluate } from './evaluate.js';
+import { dealCards, nextRoundCards, fillCharge, rewardGuess, dropMasks, viewCards, countCards } from './cards.js';
 
 export { normalize, evaluate } from './evaluate.js';
 
@@ -31,6 +31,51 @@ export function parseWordLength(value) {
 export function parseRaceGoal(value) {
   if (value === undefined || value === null) return 'accuracy';
   return value === 'accuracy' || value === 'speed' ? value : null;
+}
+
+// Настройки, с которыми начнётся матч: 'random' — у каждого раунда своя длина слова
+export function roomSettings(room) {
+  return {
+    wordLength: room.randomLength ? 'random' : room.wordLength,
+    raceGoal: room.raceGoal || 'accuracy',
+    cards: !!room.cards,
+    ...room.next
+  };
+}
+
+// Меняет настройки в лобби и между матчами. Возвращает текст ошибки, при ошибке всё остаётся как было
+export function changeSettings(room, data) {
+  if (room.state !== 'waiting' && !(room.state === 'finished' && room.matchOver)) return 'Игра уже идёт';
+  const { wordLength, raceGoal, cards } = data, next = {};
+  if (cards !== undefined) {
+    if (typeof cards !== 'boolean') return 'Некорректный запрос';
+    next.cards = cards;
+  }
+  if (room.mode === 'race' && wordLength !== undefined) {
+    next.wordLength = wordLength !== null && parseWordLength(wordLength);
+    if (!next.wordLength) return 'Некорректная длина слова';
+  }
+  if (room.mode === 'race' && raceGoal !== undefined) {
+    next.raceGoal = raceGoal !== null && parseRaceGoal(raceGoal);
+    if (!next.raceGoal) return 'Некорректный режим соревнования';
+  }
+  if (!Object.keys(next).length) return 'Некорректный запрос';
+  room.next = { ...room.next, ...next };
+  // После матча на экране его итоги: новые настройки ждут начала следующего
+  if (room.state === 'waiting') applySettings(room);
+  return '';
+}
+
+function applySettings(room) {
+  const { next } = room;
+  if (!next) return;
+  if (next.wordLength) {
+    room.randomLength = next.wordLength === 'random';
+    room.wordLength = room.randomLength ? null : next.wordLength;
+  }
+  if (next.raceGoal) room.raceGoal = next.raceGoal;
+  if ('cards' in next) room.cards = next.cards;
+  delete room.next;
 }
 
 export const MAX_NAME_LENGTH = 20;
@@ -152,6 +197,16 @@ export function isRaceDecided(room) {
   return room.raceGoal === 'speed' && activeSeats(room).some(s => s.solvedAt !== null);
 }
 
+// Попытка в гонке. by — кто подарил это слово, если оно не своё
+export function addRaceGuess(room, seat, word, { now = Date.now(), by = null } = {}) {
+  seat.guesses.push({ guess: word, result: evaluate(word, room.secret), ...(by && { by }) });
+  const solved = word === room.secret;
+  if (solved) seat.solvedAt = now;
+  if (!solved && seat.guesses.length < room.maxTries) return rewardGuess(room, seat);
+  seat.finishedAt = now;
+  seat.finished = true;
+}
+
 export function allRaceReady(room) {
   const seats = activeSeats(room);
   return seats.length >= 2 && seats.every(s => s.ready);
@@ -159,6 +214,7 @@ export function allRaceReady(room) {
 
 export function startRaceRound(room, secret, { newMatch, now = Date.now() }) {
   if (newMatch) {
+    applySettings(room);
     room.seats = activeSeats(room);
     for (const seat of room.seats) seat.score = 0;
     room.round = 1;
@@ -183,6 +239,7 @@ export function startRaceRound(room, secret, { newMatch, now = Date.now() }) {
 export function closeRaceRound(room) {
   room.raceFinishDeadline = null;
   room.state = 'finished';
+  dropMasks(room);
   room.winner = decideRaceWinner(room);
 
   const winnerSeat = seatById(room, room.winner);
@@ -209,9 +266,8 @@ export function closeRaceRound(room) {
     const best = Math.max(...seats.map(s => s.score));
     room.matchOver = true;
     room.matchWinners = seats.filter(s => s.score === best).map(s => s.id);
-  } else {
-    // Утешение: кто не взял раунд, тому полный заряд
-    for (const seat of activeSeats(room)) if (seat !== winnerSeat) fillCharge(room, seat);
+  } else if (winnerSeat) {
+    fillCharge(room, winnerSeat); // награда за раунд: в начале следующего вылетят две карты
   }
 }
 
@@ -264,6 +320,7 @@ export function buildRaceState(room, id, { online = () => true } = {}) {
     my: viewCards(me),
     feed: room.feed || [],
     raceGoal: room.raceGoal || 'accuracy',
+    settings: roomSettings(room),
     maxTries: room.maxTries,
     maxPlayers: MAX_RACE_PLAYERS,
     round: room.round,

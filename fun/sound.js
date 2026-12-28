@@ -239,6 +239,13 @@
             tone(f, .4, { vol: .22 });
             tone(f * 2, .25, { vol: .08, at: .02 });
         },
+        // Вылетели редкие карты (1) или легендарные (2)
+        rare: tier => {
+            (tier > 1 ? [72, 76, 79, 84, 88] : [76, 79, 84]).forEach((n, i) => tone(midi(n), .5, { at: .12 + i * .07, vol: .13, wet: .25 }));
+            if (tier < 2) return;
+            strings(.1, [48, 60, 64, 67], 1.9, .05, .25);
+            cymbal(.1, .13);
+        },
         meh: () => tone([[0, 392], [.1, 440]], .18, { type: "triangle", vol: .2 }),
         bonk: () => {
             tone([[0, 210], [.07, 90]], .11, { type: "square", vol: .1, filter: 700 });
@@ -417,6 +424,14 @@
             [.05, .1, .17].forEach(at => noise(.05, { at, type: "bandpass", from: rnd(1200, 2600), q: 3, vol: 1 }));
             tone([[0, 160], [.1, 55]], .16, { vol: .7 });
         },
+        // Плёнка мотается назад
+        rewind: () => {
+            tone([[0, 300], [.2, 1500], [.8, 2300], [.95, 500]], 1, { type: "triangle", vol: .12, hold: .8, vib: [19, 160] });
+            noise(1, { type: "bandpass", path: [[0, 900], [.3, 3200], [.85, 4200], [1, 700]], q: 1.4, vol: .3, hold: .8, trem: [26, .8, "square"] });
+            tone([[0, 180], [.06, 90]], .09, { at: .98, type: "square", vol: .16 });
+        },
+        meow: (k = 1) => voice([[0, 430 * k], [.13, 760 * k], [.4, 690 * k], [.72, 390 * k]], .74, { from: [480, 2300], to: [640, 1150], vol: .5, wet: .15, vib: [6, 14] }),
+        purr: (dur = 2) => noise(dur, { type: "bandpass", from: 210, q: 1.1, vol: .9, attack: .3, hold: .8, trem: [23, .95] }),
         snore: () => {
             noise(.9, { type: "bandpass", from: 160, to: 420, q: 3, vol: .3, attack: .6 });
             tone([[0, 1300], [.6, 500]], .6, { at: 1.1, vol: .05, attack: .1 });

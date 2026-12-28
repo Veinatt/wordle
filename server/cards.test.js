@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluate, addRaceSeat, startRaceRound, closeRaceRound, buildRaceState, buildTurnState } from './game-rules.js';
 import {
-  BUFFS, DEBUFFS, HAND_MAX, CHARGE_MAX, HIT_PAUSE_MS, FEED_MAX,
-  emptyCards, dealCards, launchCards, catchCard, rewardGuess, playCard
+  BUFFS, DEBUFFS, BUFF_TIERS, DEBUFF_TIERS, HAND_MAX, CHARGE_MAX, HIT_PAUSE_MS, FEED_MAX, BROOM_LETTERS,
+  emptyCards, dealCards, launchCards, catchCard, rewardGuess, playCard, dropMasks, nextRoundCards
 } from './cards.js';
 
 const first = () => 0; // всегда первый вариант
@@ -70,12 +70,12 @@ test('only one of two cards can be caught', () => {
   assert.equal(a.cards.hand.length, 1);
 });
 
-test('a miss returns one division of charge', () => {
+test('a miss returns half a division of charge', () => {
   const room = race(), [a] = room.seats;
   a.cards.charge = CHARGE_MAX;
   launchCards(room);
   assert.deepEqual(catchCard(room, a, a.cards.drop.id, null).result, {});
-  assert.deepEqual([a.cards.hand.length, a.cards.charge, a.cards.drop], [0, 1, null]);
+  assert.deepEqual([a.cards.hand.length, a.cards.charge, a.cards.drop], [0, .5, null]);
 });
 
 test('cards wait for a free place and for the round to run', () => {
@@ -91,12 +91,12 @@ test('cards wait for a free place and for the round to run', () => {
   room.state = 'playing';
   launchCards(room);
   assert.ok(a.cards.drop);
-  assert.equal(a.cards.charge, 1);
+  assert.equal(a.cards.charge, 1); // лишнее деление осталось на следующий вылет
   const { id } = a.cards.drop;
   a.cards.charge = CHARGE_MAX;
   launchCards(room); // прошлые ещё летят
   assert.equal(a.cards.drop.id, id);
-  assert.equal(b.cards.charge, 1); // попал дебаф
+  assert.equal(b.cards.charge, .5); // попал дебаф
 });
 
 test('flying cards are never the ones already in the hand', () => {
@@ -109,7 +109,7 @@ test('flying cards are never the ones already in the hand', () => {
   }
 });
 
-test('new letters charge: green 2, yellow 1, known ones nothing', () => {
+test('new letters charge: green 1, yellow a half, known ones nothing', () => {
   const room = race(), [a] = room.seats;
   const gain = word => {
     a.cards.charge = 0;
@@ -118,9 +118,9 @@ test('new letters charge: green 2, yellow 1, known ones nothing', () => {
     return a.cards.charge;
   };
   assert.equal(gain('кегль'), 0);
-  assert.equal(gain('набор'), 4); // а на месте, жёлтые н и б
+  assert.equal(gain('набор'), 2); // а на месте, жёлтые н и б
   assert.equal(gain('набег'), 0); // всё это уже известно
-  assert.equal(gain('батон'), 4); // новые места у б и н
+  assert.equal(gain('батон'), 2); // новые места у б и н
   a.cards.letters[2] = 'н'; // открыла карта, а не игрок
   assert.equal(gain('ванна'), 0);
 });
@@ -128,13 +128,14 @@ test('new letters charge: green 2, yellow 1, known ones nothing', () => {
 test('charge is limited, so a full hand does not hoard cards', () => {
   const room = race(2, 'секунда'), [a] = room.seats;
   hold(a, 'flood', 'dark', 'letter');
-  guess(room, a, 'секунды');
+  a.cards.charge = 1;
+  guess(room, a, 'секунды'); // шесть зелёных
   rewardGuess(room, a);
   assert.equal(a.cards.charge, CHARGE_MAX * 2);
   assert.equal(buildRaceState(room, 'p1').my.charge, CHARGE_MAX);
 });
 
-test('losers of a round get a full charge, the winner does not; hints are cleared', () => {
+test('the winner of a round gets a full charge, the losers nothing; hints are cleared', () => {
   const room = race(), [a, b] = room.seats;
   a.guesses = [{ guess: 'банан', result: evaluate('банан', 'банан') }];
   Object.assign(a, { solvedAt: 5, finishedAt: 5, finished: true });
@@ -142,13 +143,20 @@ test('losers of a round get a full charge, the winner does not; hints are cleare
   b.cards.letters = { 0: 'б' };
   b.cards.shield = true;
   closeRaceRound(room);
-  assert.deepEqual([a.cards.charge, b.cards.charge], [0, CHARGE_MAX]);
+  assert.deepEqual([a.cards.charge, b.cards.charge], [CHARGE_MAX, 0]);
   startRaceRound(room, 'город', { newMatch: false });
   launchCards(room);
   assert.deepEqual(b.cards.letters, {});
   assert.equal(b.cards.shield, true);
-  assert.ok(b.cards.drop);
-  assert.equal(a.cards.drop, null);
+  assert.ok(a.cards.drop);
+  assert.equal(b.cards.drop, null);
+});
+
+test('a draw rewards nobody', () => {
+  const room = race(), [a, b] = room.seats;
+  for (const seat of room.seats) Object.assign(seat, { finishedAt: 9, finished: true });
+  closeRaceRound(room);
+  assert.deepEqual([a.cards.charge, b.cards.charge], [0, 0]);
 });
 
 test('debuff hits, then the target gets a breather', () => {
@@ -156,9 +164,9 @@ test('debuff hits, then the target gets a breather', () => {
   hold(a, 'flood');
   hold(c, 'dark');
   const res = playCard(room, a, 1, 'p2', { now: 100000 });
-  assert.deepEqual(res.event, { kind: 'flood', from: 'p1', to: 'p2', outcome: 'hit' });
+  assert.deepEqual(res.event, { kind: 'flood', from: 'p1', to: 'p2', outcome: 'hit', victim: 'p2' });
   assert.equal(a.cards.hand.length, 0);
-  assert.equal(b.cards.charge, 1);
+  assert.equal(b.cards.charge, .5);
   assert.ok(playCard(room, c, 1, 'p2', { now: 100000 + HIT_PAUSE_MS - 1 }).error);
   assert.equal(c.cards.hand.length, 1);
   assert.equal(playCard(room, c, 1, 'p2', { now: 100000 + HIT_PAUSE_MS }).event.outcome, 'hit');
@@ -171,9 +179,9 @@ test('boomerang works before the shield, each only once', () => {
   playCard(room, b, 2);
   hold(a, 'flood', 'dark', 'ads');
   assert.equal(playCard(room, a, 1, 'p2').event.outcome, 'returned');
-  assert.deepEqual([a.cards.charge, b.cards.charge], [1, 0]); // досталось бросившему
+  assert.deepEqual([a.cards.charge, b.cards.charge], [.5, 0]); // досталось бросившему
   assert.equal(playCard(room, a, 2, 'p2').event.outcome, 'blocked');
-  assert.deepEqual([a.cards.charge, b.cards.charge], [1, 0]);
+  assert.deepEqual([a.cards.charge, b.cards.charge], [.5, 0]);
   assert.equal(playCard(room, a, 3, 'p2').event.outcome, 'hit');
 });
 
@@ -215,32 +223,224 @@ test('xray names a missing letter, broom removes only wrong ones', () => {
   hold(a, 'xray', 'broom');
   assert.ok(playCard(room, a, 1).error); // б, а, н уже найдены
   const { letters } = playCard(room, a, 2, null, { random: last }).result;
-  assert.equal(letters.length, 4);
+  assert.equal(letters.length, BROOM_LETTERS);
   assert.ok(letters.every(ch => !'банантон'.includes(ch)));
   assert.deepEqual(a.cards.gone, letters);
 });
 
-test('sieve leaves only the letters of the word and does not leak their order', () => {
+test('sieve leaves the letters of the word among a few wrong ones and tells nobody which are which', () => {
   const room = race(), [a] = room.seats;
-  hold(a, 'only', 'only', 'xray', 'broom');
-  assert.deepEqual(playCard(room, a, 1).result, { kind: 'only', letters: ['а', 'б', 'н'] });
-  assert.deepEqual(a.cards.has, ['а', 'б', 'н']);
-  assert.equal(a.cards.gone.length, 32 - 3);
-  assert.ok(!a.cards.gone.some(ch => 'бан'.includes(ch)));
-  for (const id of [2, 3, 4]) assert.ok(playCard(room, a, id).error); // больше узнавать нечего
-  assert.equal(a.cards.hand.length, 3);
+  hold(a, 'only', 'only');
+  assert.ok(playCard(room, a, 1).error); // до первого слова рано
+  guess(room, a, 'кегль');
+  const { letters } = playCard(room, a, 1).result;
+  assert.equal(letters.length, 9); // три буквы слова и шесть лишних: про повторы число не проболтается
+  assert.deepEqual(letters, [...letters].sort());
+  assert.ok([...'бан'].every(ch => letters.includes(ch)) && ![...'кегль'].some(ch => letters.includes(ch)));
+  assert.deepEqual(a.cards.has, []);
+  assert.equal(a.cards.gone.length, 32 - 9 - 5);
+  assert.ok(playCard(room, a, 2).error); // лишнего почти не осталось
+  assert.equal(a.cards.hand.length, 1);
 });
 
-test('sieve comes rarer than other cards', () => {
-  const room = race(), [a] = room.seats, count = {};
-  for (let i = 0; i < 6000; i++) {
-    Object.assign(a.cards, { drop: null, charge: CHARGE_MAX });
-    launchCards(room);
-    const [kind] = a.cards.drop.kinds;
-    count[kind] = (count[kind] || 0) + 1;
+test('call answers about one letter honestly', () => {
+  const room = race(), [a] = room.seats, call = letter => playCard(room, a, 1, null, { letter });
+  guess(room, a, 'кегль');
+  for (const bad of ['', 'я!', 'z', 'к', null]) {
+    hold(a, 'ask');
+    assert.ok(call(bad).error, String(bad));
   }
-  assert.deepEqual(Object.keys(count).sort(), [...BUFFS].sort());
-  for (const kind of BUFFS) if (kind !== 'only') assert.ok(count.only < count[kind] * 0.75, `${kind}: ${count[kind]}, only: ${count.only}`);
+  assert.deepEqual(call('н').result, { kind: 'ask', letter: 'н', yes: true });
+  hold(a, 'ask');
+  assert.ok(call('н').error);
+  assert.deepEqual(call('ю').result, { kind: 'ask', letter: 'ю', yes: false });
+  hold(a, 'ask');
+  assert.ok(call('аб').error); // про две буквы сразу не отвечаем, даже про соседние в алфавите
+  assert.deepEqual([a.cards.has, a.cards.gone], [['н'], ['ю']]);
+  assert.ok(!JSON.stringify(room.feed).includes('"letter"')); // о чём спросили, знает только сам игрок
+});
+
+test('rewind takes back two guesses but keeps what they told', () => {
+  const room = race(), [a] = room.seats;
+  hold(a, 'rewind', 'rewind', 'rewind');
+  assert.ok(playCard(room, a, 1).error);
+  for (const word of ['кегль', 'батон', 'набор']) guess(room, a, word);
+  assert.deepEqual(playCard(room, a, 1).result, { kind: 'rewind', rows: 2 });
+  assert.deepEqual(a.guesses.map(g => g.guess), ['кегль']);
+  assert.deepEqual(a.cards.letters, { 0: 'б', 1: 'а', 4: 'н' });
+  assert.deepEqual([...a.cards.gone].sort(), ['о', 'р', 'т']);
+  assert.deepEqual(playCard(room, a, 2).result, { kind: 'rewind', rows: 1 });
+  assert.deepEqual(a.guesses, []);
+});
+
+// Сколько раз из n вылетела каждая карта
+function drops(room, seat, n) {
+  const count = {};
+  let same = 0;
+  for (let i = 0; i < n; i++) {
+    Object.assign(seat.cards, { drop: null, charge: CHARGE_MAX });
+    launchCards(room);
+    const tiers = seat.cards.drop.kinds.map(kind => {
+      count[kind] = (count[kind] || 0) + 1;
+      return [BUFF_TIERS, DEBUFF_TIERS].map(t => t.findIndex(list => list.includes(kind))).find(i => i >= 0);
+    });
+    if (tiers[0] === tiers[1]) same++;
+  }
+  return { count, same };
+}
+
+test('stronger cards come rarer: 70, 25 and 5 percent of flights, both cards of one tier', () => {
+  const room = race(3), [a] = room.seats, n = 20000, { count, same } = drops(room, a, n);
+  const share = list => list.reduce((sum, kind) => sum + (count[kind] || 0), 0) / n;
+  for (const tiers of [BUFF_TIERS, DEBUFF_TIERS]) {
+    [.70, .25, .05].forEach((want, i) => assert.ok(Math.abs(share(tiers[i]) - want) < .02, `${tiers[i]}: ${share(tiers[i])}`));
+  }
+  assert.equal(same, n);
+  assert.deepEqual(Object.keys(count).sort(), [...BUFFS, ...DEBUFFS].sort());
+  assert.ok(count.only * 5 < count.shield, `shield: ${count.shield}, only: ${count.only}`);
+});
+
+test('cards without use in a mode never fly', () => {
+  const kinds = room => Object.keys(drops(room, room.seats[0], 4000).count), without = (room, ...list) => {
+    const got = kinds(room);
+    for (const kind of list) assert.ok(!got.includes(kind), kind);
+    return got;
+  };
+  without(race(2), 'mask');
+  without({ ...race(3), raceGoal: 'speed' }, 'rewind', 'gift');
+  const room = turn(), guesser = { ...room, setterRole: 'guest' };
+  assert.ok(without(room, 'gift').every(kind => DEBUFFS.includes(kind)));
+  assert.ok(without(guesser, 'mask', 'steal', 'swap').every(kind => BUFFS.includes(kind)));
+});
+
+test('a tier that is wholly in the hand gives way to the one below', () => {
+  const room = turn(), [, guest] = room.seats, always = tier => () => [.5, .1, 0][tier];
+  hold(guest, 'only', 'rewind');
+  guest.cards.charge = CHARGE_MAX;
+  launchCards(room, always(2));
+  assert.ok(guest.cards.drop.kinds.every(kind => BUFF_TIERS[1].includes(kind)));
+
+  // Осталась одна легендарная, а нужны две: обе карты берём уровнем ниже
+  Object.assign(guest.cards, { drop: null, charge: CHARGE_MAX });
+  hold(guest, 'only');
+  launchCards(room, always(2));
+  assert.ok(guest.cards.drop.kinds.every(kind => BUFF_TIERS[1].includes(kind)));
+  assert.equal(new Set(guest.cards.drop.kinds).size, 2);
+});
+
+test('cat and hole reach every rival; shields and boomerangs work one by one', () => {
+  const room = race(4), [a, b, c, d] = room.seats;
+  for (const seat of [b, c]) guess(room, seat, 'кегль');
+  hold(a, 'hole', 'cat');
+  hold(b, 'shield');
+  playCard(room, b, 1);
+  const { event } = playCard(room, a, 1, null, { now: 100000 });
+  assert.deepEqual(event.hits.map(h => [h.to, h.outcome, h.victim]), [['p2', 'blocked', null], ['p3', 'hit', 'p3']]); // у d нечего засасывать
+  assert.deepEqual([b, c, d].map(s => s.cards.curses), [[], ['hole'], []]);
+  hold(d, 'bounce');
+  playCard(room, d, 1);
+  const cat = playCard(room, a, 2, null, { now: 100001 }).event;
+  assert.deepEqual(cat.hits.map(h => [h.to, h.outcome, h.victim]), [['p2', 'hit', 'p2'], ['p4', 'returned', 'p1']]); // c ещё отдыхает
+  hold(a, 'cat');
+  assert.ok(playCard(room, a, 1, null, { now: 100002 + HIT_PAUSE_MS / 2 }).event.hits.every(h => h.to === 'p4'));
+  hold(a, 'cat');
+  assert.ok(playCard(room, a, 1, null, { now: 100003 + HIT_PAUSE_MS / 2 }).error);
+  assert.equal(a.cards.hand.length, 1);
+});
+
+test('curses last until the next guess and never outlive the round', () => {
+  const room = race(), [a, b] = room.seats;
+  hold(a, 'crab');
+  playCard(room, a, 1, 'p2');
+  assert.deepEqual(buildRaceState(room, 'p2').my.curses, ['crab']);
+  guess(room, b, 'кегль');
+  rewardGuess(room, b);
+  assert.deepEqual(b.cards.curses, []);
+  hold(a, 'crab');
+  playCard(room, a, 1, 'p2', { now: Date.now() + HIT_PAUSE_MS });
+  nextRoundCards(room, room.seats);
+  assert.deepEqual(b.cards.curses, []);
+});
+
+test('mask signs one card with another name; the truth comes out with the round', () => {
+  const room = race(3), [a, b] = room.seats;
+  hold(a, 'mask', 'flood', 'ads');
+  assert.equal(playCard(room, a, 1, 'p3').event, null); // никто не узнал
+  const { event } = playCard(room, a, 2, 'p2', { now: 100000 });
+  assert.deepEqual([event.from, event.to, event.victim], ['p3', 'p2', 'p2']);
+  assert.ok(!JSON.stringify(room.feed).includes('p1'));
+  assert.equal(playCard(room, a, 3, 'p2', { now: 200000 }).event.from, 'p1'); // подпись одноразовая
+  // Карта по всем подписи не носит: не задело бы только бросившего. Подпись ждёт следующей
+  hold(a, 'mask', 'cat', 'steal');
+  hold(b, 'shield');
+  playCard(room, a, 1, 'p3');
+  assert.equal(playCard(room, a, 2, null, { now: 250000 }).event.from, 'p1');
+  assert.equal(playCard(room, a, 3, 'p2').event.from, 'p3');
+  // В самого подставленного летит от своего имени, подпись цела
+  hold(a, 'mask', 'flood', 'flood');
+  playCard(room, a, 1, 'p3');
+  assert.equal(playCard(room, a, 2, 'p3', { now: 280000 }).event.from, 'p1');
+  hold(b, 'bounce');
+  playCard(room, b, 1);
+  assert.equal(playCard(room, a, 3, 'p2', { now: 300000 }).event.victim, 'p1'); // бумеранг находит настоящего хозяина
+  dropMasks(room);
+  assert.deepEqual(room.feed.slice(-3).map(e => [e.kind, e.from, e.as, e.what]), ['flood', 'steal', 'flood'].map(what => ['mask', 'p1', 'p3', what]));
+  assert.equal(room.masks, undefined);
+});
+
+test('swap exchanges the boards, hints stay with their owners', () => {
+  const room = race(), [a, b] = room.seats;
+  hold(a, 'swap', 'swap', 'swap');
+  assert.ok(playCard(room, a, 1, 'p2').error); // меняться пока нечем
+  guess(room, b, 'кегль');
+  a.cards.gone = ['ю'];
+  assert.equal(playCard(room, a, 1, 'p2').event.outcome, 'swapped');
+  assert.deepEqual([a.guesses.length, b.guesses.length, a.cards.gone, b.cards.gone], [1, 0, ['ю'], []]);
+  assert.deepEqual([a, b].map(s => s.cards.swaps), [1, 1]);
+  for (let i = 0; i < 4; i++) guess(room, a, 'кегль');
+  assert.ok(playCard(room, a, 2, 'p2').error); // последнюю попытку не сбагрить
+  b.finished = true;
+  a.guesses = [];
+  assert.ok(playCard(room, a, 2, 'p2').error);
+});
+
+test('dice opens a letter or hits everyone who is guessing', () => {
+  const room = race(3), [a, b, c] = room.seats, roll = value => ({ now: 100000, random: () => value });
+  c.finished = true;
+  hold(a, 'dice', 'dice');
+  const lucky = playCard(room, a, 1, null, roll(0));
+  assert.deepEqual([lucky.result.letter, lucky.event.outcome], ['б', 'lucky']);
+  assert.equal(lucky.event.letter, undefined); // букву видит только хозяин
+  const { event } = playCard(room, a, 2, null, roll(.6));
+  assert.deepEqual([event.outcome, event.victims], ['unlucky', ['p1', 'p2']]);
+  assert.ok(DEBUFF_TIERS[0].includes(event.what));
+  assert.equal(b.cards.hitAt, 100000);
+});
+
+test('gift sends a word; shield and boomerang stop it', () => {
+  const room = race(3), [a, b, c] = room.seats, send = (id, target, word, now) => playCard(room, a, id, target, { word, now });
+  hold(a, 'gift', 'gift', 'gift');
+  assert.ok(send(1, 'p2', null, 100000).error); // слова нет в словаре или строка неполная
+  assert.deepEqual(send(1, 'p2', 'кукиш', 100000).gift, { to: 'p2', word: 'кукиш' });
+  hold(b, 'shield');
+  playCard(room, b, 1);
+  assert.equal(send(2, 'p2', 'кукиш', 200000).gift, undefined);
+  hold(c, 'bounce');
+  playCard(room, c, 1);
+  assert.deepEqual(send(3, 'p3', 'кукиш', 200000).gift, { to: 'p1', word: 'кукиш' });
+  hold(a, 'gift');
+  for (let i = 0; i < 4; i++) guess(room, b, 'кегль');
+  assert.ok(send(1, 'p2', 'кукиш', 300000).error); // двух попыток мало
+});
+
+test('client and server agree on cards and their tiers', async () => {
+  globalThis.window = {};
+  await import('../fun/cards.js');
+  const { about, kinds } = globalThis.window.WordleCards;
+  delete globalThis.window;
+  assert.deepEqual([...kinds].sort(), [...BUFFS, ...DEBUFFS].sort());
+  BUFF_TIERS.forEach((list, tier) => list.forEach(kind => assert.deepEqual([about(kind).tier, about(kind).bad], [tier, false], kind)));
+  DEBUFF_TIERS.forEach((list, tier) => list.forEach(kind => assert.deepEqual([about(kind).tier, about(kind).bad], [tier, true], kind)));
 });
 
 test('steal takes a card and keeps ids unique', () => {
@@ -280,10 +480,10 @@ test('turn mode: the less the guesser learns, the more the setter gets', () => {
     rewardGuess(room, guest, host);
     return [guest.cards.charge, host.cards.charge];
   };
-  assert.deepEqual(add('кегль'), [0, 3]);
-  assert.deepEqual(add('белка'), [3, 0]); // б на месте, жёлтая а
-  assert.deepEqual(add('бювет'), [0, 3]);
-  assert.deepEqual(add('бинты'), [2, 1]);
+  assert.deepEqual(add('кегль'), [0, 1.5]);
+  assert.deepEqual(add('белка'), [1.5, 0]); // б на месте, жёлтая а
+  assert.deepEqual(add('бювет'), [0, 1.5]);
+  assert.deepEqual(add('бинты'), [1, .5]);
 });
 
 test('card ids never repeat inside a room', () => {

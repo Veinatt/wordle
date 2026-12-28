@@ -1,6 +1,6 @@
 /* Трёхмерные приколы поверх игры. Плоскость z = 0 совпадает с экраном, по высоте на ней помещается VIEW метров.
    Каждый прикол двигает и модели, и настоящие доску с клавишами: G — ручки игры из fun/hard.js */
-import { rex, limb } from "./actors.js";
+import { rex, limb, cat, crab, present } from "./actors.js";
 import { rexMoves as R, mix } from "./moves.js";
 import { blast, sparks, plume, probe, pane } from "./scene.js";
 import { racer } from "./triumph.js";
@@ -99,9 +99,10 @@ export const tricks = G => {
             };
         },
 
-        /* Рекс ест клавиши */
+        /* Рекс ест клавиши. Пока клавиша у него в животе, её буквы нет */
         eat() {
-            const prey = some(G.keys().filter(k => k.ch), 5), big = prey[0].w, bites = prey.map((k, i) => ({ ...k, t: 1.15 + i * .68 })), last = bites[4].t, T = last + 2.7, home = [G.W + big * 9, bites[0].y];
+            let q0 = 0, asked = null;
+            const prey = some(G.keys().filter(k => k.ch), 5), big = prey[0].w, bites = prey.map((k, i) => ({ ...k, t: 1.15 + i * .68 })), last = bites[4].t, T = last + 2.7, home = [G.W + big * 9, bites[0].y], spat = i => T - .75 + i * .1;
             const mouth = q => {
                 let from = home, a = .1, to = bites[0], b = bites[0].t - .12;
                 bites.forEach((k, i) => {
@@ -122,10 +123,18 @@ export const tricks = G => {
                     A.chomp();
                     G.shake(10);
                     G.kick(k.x, k.y, 26);
-                }]), [last + .95, A.burp], ...bites.map((k, i) => [T - .75 + i * .1, A.pop])],
+                }]), [last + .95, A.burp], ...bites.map((k, i) => [spat(i), A.pop])],
+                eats(name) {
+                    const k = bites.find((b, i) => b.el.dataset.key === name && q0 >= b.t && q0 < spat(i));
+                    if (!k) return false;
+                    asked = { ch: k.ch, t: q0 };
+                    A.grunt();
+                    return true;
+                },
                 frame(q) {
+                    q0 = q;
                     bites.forEach((k, i) => {
-                        const b = T - .75 + i * .1;
+                        const b = spat(i);
                         if (q >= k.t) G.put(k.el, q < b ? { o: 0 } : { s: elastic(seg(q, b, b + .5)) });
                         else if (q > k.t - .5) G.put(k.el, { x: sin(q * 70) * 2.5, y: cos(q * 83) * 2, s: .94 });
                     });
@@ -147,6 +156,11 @@ export const tricks = G => {
                         const m = at(D.jaw, [0, .12, .9]), d = q - last - .95;
                         for (let i = 0; i < 12; i++) puff([m[0] - d * (1 + hash(i)) * 1.6, m[1] + (hash(i * 3) - .4) * d * 1.8, m[2] + d * hash(i * 7)], .16 + d * .7, [.30, .46, .16], .5 * (1 - d / 1), PUFF.smoke, i, i);
                     }
+                },
+                draw(g, q, W) {
+                    if (!asked || q - asked.t > 1.2) return;
+                    const [x, y] = mouth(q);
+                    G.bubble(g, `ВКУСНАЯ «${asked.ch}»`, clamp(x - big, 120, W - 120), max(46, y - big * 6), seg(q, asked.t, asked.t + .25));
                 }
             };
         },
@@ -229,8 +243,9 @@ export const tricks = G => {
             };
         },
 
-        /* Летающая тарелка ворует клавиши */
+        /* Летающая тарелка ворует клавиши: пока не вернёт, они не печатают */
         ufo() {
+            let q0 = 0, asked = -9;
             const keys = G.keys(), kb = G.box(G.keyboard), loot = some(keys, min(14, keys.length)).map((k, i) => ({ ...k, t: 1.5 + i * .16 })), y0 = kb.y - kb.h / 2 - G.H * .20, drop = 4.75;
             const hover = q => {
                 const e = back(seg(q, .1, 1.0)), out = inQ(seg(q, drop + .35, drop + 1.0));
@@ -247,7 +262,14 @@ export const tricks = G => {
                     A.crash();
                     G.shake(22);
                 }]],
+                eats(name) {
+                    if (!loot.some(k => k.el.dataset.key === name && q0 >= k.t && q0 < drop + .55)) return false;
+                    asked = q0;
+                    A.beep();
+                    return true;
+                },
                 frame(q) {
+                    q0 = q;
                     const h = hover(min(q, drop));
                     loot.forEach((k, i) => {
                         if (q < k.t) return;
@@ -275,6 +297,10 @@ export const tricks = G => {
                     }
                     if (load && down(q * 5) % 2) sign(box(m[12], m[13] - .78 * size, 1.6, 2.0 * size, .5 * size, 1), [0, 0, 512, 128], 2.6);
                     dust(S, q - drop - .55, kb.x, kb.y + kb.h / 2, kb.w * .8, 18);
+                },
+                draw(g, q, W) {
+                    const h = hover(q);
+                    if (q - asked < 1.2) G.bubble(g, "ЭТО ТЕПЕРЬ НАШЕ", clamp(h[0] + 60, 130, W - 130), max(46, h[1] - G.H * .13), seg(q, asked, asked + .25));
                 }
             };
         },
@@ -651,8 +677,8 @@ export const tricks = G => {
                     A.cough();
                     G.shake(10);
                 }]],
-                press(e) {
-                    const name = e.key === "Enter" ? "enter" : e.key.toLowerCase().replace("ё", "е"), k = keys.find(n => n.el.dataset.key === name && frozen.has(n.el));
+                press(e, name) {
+                    const k = keys.find(n => n.el.dataset.key === name && frozen.has(n.el));
                     if (k) knock(e, e.repeat ? null : k);
                     return !!k;
                 },
@@ -700,6 +726,142 @@ export const tricks = G => {
                     f.addColorStop(1, `rgba(215,240,255,${.72 * k})`);
                     g.fillStyle = f;
                     g.fillRect(0, 0, W, H);
+                }
+            };
+        },
+
+        /* Кот гуляет по клавишам, печатает что попало и ложится на них спать. Три нажатия — и он уйдёт, но скинет клавишу */
+        cat() {
+            const letters = G.keys().filter(k => k.ch), kb = G.box(G.keyboard), u = VIEW / G.H, size = clamp(kb.w * u * .36, .62, 1.25), m = size / u; // m — метр кота в пикселях
+            const rows = [...new Set(letters.map(k => Math.round(k.y)))].sort((a, b) => a - b), row = letters.filter(k => abs(k.y - rows[1]) < 3), floor = rows[1] + row[0].h * .40;
+            const start = kb.x - kb.w * .40, bed = kb.x + kb.w * .02, edge = row[row.length - 1], end = edge.x - edge.w * .5 - .62 * m, pace = .34 * m, IN = .85, LIE = IN + (bed - start) / (pace * 2.9), NAP = LIE + 4.2;
+            const under = letters.filter(k => abs(k.x - bed - .05 * m) < .62 * m && k.y < floor + 2), says = ["МРР?", "НУ ЧЕГО ТЕБЕ", "МЯУ!"];
+            let up = NAP, pokes = 0, said = -9, step = -1, q0 = 0, taps = [];
+            const run = () => up + .35 + abs(end - bed) / (pace * 5), shove = () => run() + .30, off = () => run() + .75;
+            const x = q => q < IN ? lerp(start - m * 1.3, start, seg(q, .25, IN)) : q < LIE ? lerp(start, bed, seg(q, IN, LIE)) : q < up + .35 ? bed : q < off() ? lerp(bed, end, seg(q, up + .35, run())) : end + (q - off()) * m * 2.6;
+            const walk = q => (x(q) - start) / pace * PI, going = q => q > IN && q < LIE || q > up + .35 && q < run() ? 1 : 0;
+            return {
+                title: "КОТ ПРИШЁЛ", T: NAP + 4.2,
+                cues: [[.2, () => A.meow()], [IN, A.clunk], [LIE + .3, () => A.purr(3.4)]],
+                eats(name) {
+                    if (q0 < LIE || q0 > up || !under.some(k => k.el.dataset.key === name)) return false;
+                    if (q0 - said > .35) {                        // клавишу держат — это одно нажатие
+                        said = q0;
+                        A.meow([1.15, 1, .8][pokes]);
+                        if (++pokes === 3) up = q0 + .3;
+                    }
+                    return true;
+                },
+                frame(q) {
+                    const was = q0;
+                    q0 = q;
+                    const n = down(walk(q) / PI);
+                    if (going(q) && n !== step) {                 // передняя лапа встала на клавишу
+                        const paw = x(q) + .50 * m, k = row.reduce((a, b) => abs(b.x - paw) < abs(a.x - paw) ? b : a);
+                        step = n;
+                        taps.push({ k, t: q });
+                        k.el.click();
+                    }
+                    taps = taps.filter(p => q - p.t < .22);
+                    taps.forEach(p => G.put(p.k.el, { y: 5 * (1 - seg(q, p.t + .08, p.t + .22)), s: .95 }));
+                    if (q > LIE && q < up) under.forEach(k => G.put(k.el, { y: 4 * ease(q, LIE, LIE + .4), s: .97 }));
+                    const s = shove(), d = q - s, back = s + 1.35;  // клавиша полетела со стола
+                    if (was < s && q >= s) A.whistleDown(.5);
+                    if (was < s + .62 && q >= s + .62) A.clunk();
+                    if (was < back && q >= back) A.pop();
+                    if (d > 0) G.put(edge.el, q < back ? { x: 34 * min(1, d / .22) + max(0, d - .2) * 60, y: 1500 * max(0, d - .2) ** 2, r: 300 * max(0, d - .16) } : { s: elastic(seg(q, back, back + .5)) });
+                },
+                scene(q, S) {
+                    const o = off();
+                    if (q < .25 || q > o + .7) return;
+                    const jump = q < IN ? sin(seg(q, .25, IN) * PI) * m * .55 + (1 - seg(q, .25, IN)) ** 2 * -G.H * .35 : q > o ? sin(min(1, (q - o) / .35) * PI) * m * .3 - max(0, q - o - .12) ** 2 * 2600 : 0;
+                    const p = S.at(x(q), floor - jump, .5), lie = ease(q, LIE, LIE + .45) * (1 - ease(q, up, up + .35)), wake = max(1 - seg(q, said + .9, said + 1.3), 0) * (q > said ? 1 : 0), push = seg(q, shove() - .28, shove()) * (1 - seg(q, shove() + .25, shove() + .4)), air = q < IN || q > o ? 1 : 0, k = going(q);
+                    const sleepy = lie > .9 && !wake, face = -.95 * max(lie, push * .5, 1 - ease(q, .3, 1.3));
+                    cat(trs(p[0], p[1], p[2], .06, 1.30, air ? (q < IN ? .35 * cos(seg(q, .25, IN) * PI) : -.5 * seg(q, o, o + .3)) : 0, size), {
+                        t: q, walk: walk(q), step: air ? 1.3 : k, lie, head: [face + sin(q * 1.7) * .06, sleepy ? .16 + sin(q * 2) * .02 : -.04, sin(q * 1.1) * .05], blink: sleepy ? 1 : undefined, open: wake ? 1 : .62, angry: wake || push ? .8 : 0,
+                        mouth: seg(q, said, said + .08) * (1 - seg(q, said + .5, said + .7)) || seg(q, .25, .35) * (1 - seg(q, .75, .95)), tail: [lie * .5, push * .4], wag: lie ? .10 : .20, pawR: push * .16, reach: push * .22
+                    });
+                    if (q > IN && q < IN + .8) dust(S, q - IN, x(IN), floor, m * .5, 10);
+                },
+                draw(g, q, W) {
+                    const hx = x(q) + .62 * m, hy = floor - .95 * m;
+                    if (q > said && q < said + 1.3) G.bubble(g, says[min(2, pokes - 1)], clamp(hx + 20, 110, W - 110), max(46, hy - .35 * m), seg(q, said, said + .25));
+                    if (q < LIE + .7 || q > up || q < said + 1.4) return;
+                    for (let i = 0; i < 3; i++) {                 // спит
+                        const f = (q * .45 + i / 3) % 1;
+                        g.globalAlpha = sin(f * PI) * .95;
+                        text(g, "Z", hx + 14 + sin(f * 5 + i) * 10 + f * 26, hy + 10 - f * 74, 16 + f * 20, "#f2f5ef", { weight: 800 });
+                        g.globalAlpha = 1;
+                    }
+                }
+            };
+        },
+
+        /* Краб боком пробегает по строке ввода и прячется в клетку, куда встанет следующая буква */
+        crab() {
+            const b = G.box(G.board), seat = () => G.board.querySelector(".tile.crab") || G.board.querySelector(".row.active .tile:last-child") || G.board.lastChild.lastChild, home = seat().getBoundingClientRect(), tile = home.width, y = home.bottom - tile * .06, left = b.x - b.w / 2 + tile * .6;
+            const size = tile * 1.9 / 1.5 * VIEW / G.H, pace = tile * .62, legs = [[.95, G.W * .5 + b.w * .5 + tile * 2.4], [2.05, left], [2.55, left], [3.35, home.left + tile / 2]], END = 4.4;
+            const x = q => {
+                const i = legs.findIndex(l => q < l[0]);
+                return i < 0 ? legs[3][1] : i ? lerp(legs[i - 1][1], legs[i][1], ease(q, legs[i - 1][0], legs[i][0])) : legs[0][1];
+            };
+            const snaps = [2.12, 2.3, 2.48, 3.52, 3.7, 3.88];
+            return {
+                title: "ЗАДОМ НАПЕРЁД!", T: END,
+                cues: [[.95, () => A.pedal(1.1)], ...snaps.slice(0, 3).map(t => [t, A.clunk]), [2.55, () => A.pedal(.7)], ...snaps.slice(3).map(t => [t, A.clunk]), [END - .28, A.pop]],
+                frame(q) {
+                    const row = G.board.querySelector(".row.active");
+                    if (!row || q > 3.4) return;
+                    const at = x(q);                              // клетки подпрыгивают, когда по ним бегут
+                    [...row.children].forEach(el => {
+                        const t = G.box(el), d = abs(t.x - at) / tile;
+                        if (d < .9) G.put(el, { y: 7 * (1 - d / .9), r: (t.x - at) / tile * 7 });
+                    });
+                },
+                scene(q, S) {
+                    const run = 1 - ease(q, 1.95, 2.1) + ease(q, 2.52, 2.65) * (1 - ease(q, 3.25, 3.4)), hide = seg(q, END - .32, END), t = seat().getBoundingClientRect(), up = ease(q, 2.0, 2.14) * (1 - ease(q, 2.5, 2.65)) + ease(q, 3.38, 3.5), snap = snaps.reduce((s, n) => max(s, 1 - abs(q - n) * 11), 0);
+                    const p = S.at(lerp(x(q), t.left + t.width / 2, hide), lerp(y, t.top + t.height * .7, hide) - sin(hide * PI) * tile * .5, .4);
+                    crab(trs(p[0], p[1], p[2], .18, sin(q * 2) * .10, 0, size * (1 - hide * .72)), { t: q, walk: x(q) / pace * PI, step: clamp(run), up, open: [.9 - snap * .9, .9 - snap * .9], look: [x(q) > b.x ? -.25 : .25, -.1], y: up * .05 });
+                    if (q < 3.4 && run > .4) dust(S, q % .32 * 2.4, x(q), y, tile * .7, 8);
+                }
+            };
+        },
+
+        /* Подарок: коробка падает к ряду с чужим словом, крышка отлетает, а в ней Рекс на пружине */
+        gift() {
+            const drop = .42, open = .98, away = 2.5, line = some(["СЮРПРИЗ!", "ЭТО ТЕБЕ!", "С ЛЮБОВЬЮ!", "НЕ БЛАГОДАРИ!"], 1)[0], seed = Math.random() * 99;
+            const row = () => [...G.board.querySelectorAll(".row.gifted")].pop() || G.board.querySelector(".row.active") || G.board.lastChild;
+            let b = G.box(row());
+            return {
+                title: "", T: 3.1,
+                cues: [[.02, () => A.whistleDown(.38)], [drop, () => {
+                    A.thud();
+                    G.shake(7);
+                }], [.62, A.clunk], [.8, A.clunk], [open, () => {
+                    A.pop();
+                    A.boing();
+                    A.ding(6);
+                }], [open + .2, () => A.laugh(6, 1.1)], [away, A.whoosh]],
+                frame(q) {
+                    const el = row();                             // ряд появляется чуть позже самой карты
+                    if (q < drop) b = G.box(el);
+                    [...el.children].forEach((t, i) => G.put(t, { y: -spring(q - drop - (el.children.length - i) * .025) * 11 }));
+                },
+                scene(q, S) {
+                    const cell = b.h, size = cell * S.u, x = b.x + b.w / 2 - cell * .62, fall = 1 - clamp(q / drop), out = inQ(seg(q, away, 3.1)), y = b.y - b.h / 2 + 3 - fall * (b.y + cell * 2) + out * (G.H - b.y + cell * 3) - sin(seg(q, away, away + .35) * PI) * cell * .5;
+                    const land = max(0, q - drop), d = q - open, wobble = d > 0 ? Math.exp(-d * 2.6) * sin(d * 15) : 0, tremble = q > .55 && q < open ? sin(q * 70) * .05 : 0;
+                    const p = S.at(x, y, .5);
+                    present(trs(p[0], p[1], p[2], .16, -.42 + fall * 2.6, tremble + out * .7 + fall * .25, size), {
+                        t: q, squash: spring(land) * .5 + (d > 0 ? spring(d) * .3 : 0), lid: max(0, d), pop: d > 0 ? elastic(d / .9) : 0, sway: [wobble * .5 + sin(q * 5) * .06, wobble * .3], jaw: .35 + abs(sin(q * 14)) * .5
+                    });
+                    dust(S, q - drop, x, b.y - b.h / 2, cell * .9, 12);
+                    if (d > 0) {
+                        const top = S.at(x, y - cell * .8, .5);
+                        ["pink", "yellow", "teal", "violet"].forEach((n, i) => sparks(d, top, size * 3.4, { seed: seed + i * 7, n: 9, c: C[n].map(v => v * 2.4), size: size * .15, g: 5, life: 1.1 }));
+                    }
+                },
+                draw(g, q, W) {
+                    if (q > open + .25 && q < away) G.bubble(g, line, max(W * .3, b.x + b.w / 2 - b.h * 3.3), max(36, b.y - b.h * 2.3), seg(q, open + .25, open + .5));
                 }
             };
         },

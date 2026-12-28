@@ -375,6 +375,11 @@
                         A.whoosh();
                     }]],
                     key: () => q0 > .8 && q0 < 8 && mix(q0),
+                    // С настоящей клавиатуры печатается буква, которая сейчас стоит на месте нажатой
+                    becomes(k) {
+                        const i = to.indexOf(keys.findIndex(key => key.el.dataset.key === k));
+                        return i < 0 ? k : keys[i].el.dataset.key;
+                    },
                     frame(q) {
                         q0 = q;
                         const f = outBack(seg(q, t0, t0 + .5)), tipsy = ease(q, 0, .4) * (1 - ease(q, 8.3, 8.8));
@@ -387,8 +392,10 @@
             },
             // Гравитация выключилась
             float() {
-                const keys = allKeys(), tiles = allTiles(), up = min(170, innerHeight * .2);
-                const drift = (i, q, k, a) => ({ x: sin(q * .9 + i * 2.1) * a * k, y: -(a * .5 + (i * 37 % 23) / 23 * a) * k + cos(q * 1.3 + i) * 9 * k, r: sin(q * .8 + i * 1.7) * 44 * k });
+                const keys = allKeys(), tiles = allTiles(), up = min(170, innerHeight * .2), side = min(up, innerWidth * .16);
+                // За край экрана клавиши не улетают: по ним ещё печатать
+                const inside = (at, d, size, room) => clamp(at + d, size / 2 + 4, room - size / 2 - 4) - at;
+                const drift = (i, q, k, a, b = a) => ({ x: sin(q * .9 + i * 2.1) * b * k, y: -(a * .5 + (i * 37 % 23) / 23 * a) * k + cos(q * 1.3 + i) * 9 * k, r: sin(q * .8 + i * 1.7) * 44 * k });
                 return {
                     title: "НЕВЕСОМОСТЬ", T: 7,
                     cues: [[0, () => A.theremin(3)], [.4, () => A.space(4)], [6, () => {
@@ -397,7 +404,10 @@
                     }], [6.25, A.crash]],
                     frame(q) {
                         const k = ease(q, .1, 2.2) * (1 - bounce(seg(q, 5.7, 6.7)));
-                        keys.forEach((n, i) => put(n.el, drift(i, q, k, up)));
+                        keys.forEach((n, i) => {
+                            const d = drift(i, q, k, up, side);
+                            put(n.el, { x: inside(n.x, d.x, n.w, innerWidth), y: inside(n.y, d.y, n.h, innerHeight), r: d.r });
+                        });
                         tiles.forEach((n, i) => put(n.el(), drift(i + 50, q, k, up * .28)));
                     }
                 };
@@ -581,9 +591,9 @@
             if (cur.title) title(cur.title);
             wake();
         }
-        // Пока не покажем все, не повторяемся
+        // Пока не покажем все, не повторяемся. Краб и подарок ходят только с картами, а peek — для скучающих
         function next() {
-            if (!bag.length) bag = some(Object.keys(all()).filter(n => n !== "peek"), 99);
+            if (!bag.length) bag = some(Object.keys(all()).filter(n => !["peek", "crab", "gift"].includes(n)), 99);
             run(bag.pop());
         }
 
@@ -634,6 +644,8 @@
             },
             stop,
             run,
+            // Умеем ли такую сценку: трёхмерные появляются, когда загрузится движок
+            has: name => name in all(),
             calm: finish,
             // Кадр: сдвигает доску и клавиши. Возвращает true, пока есть что двигать
             frame(dt, gap) {
@@ -677,7 +689,16 @@
                 cur.scene(cur.q, S);
             },
             // Нажатие, которое сценка не пропускает в игру
-            press: e => !!(cur && cur.press && cur.press(e)),
+            press(e) {
+                if (!cur || !cur.press) return false;
+                const v = view();
+                // Имя клавиши — русская буква при любой раскладке, как в игре
+                return !!cur.press(e, e.key === "Enter" ? "enter" : v && v.letter ? v.letter(e) : "");
+            },
+            // Клавиша не работает: её украли, съели или на ней спят. k — буква, «enter» или «back»
+            eats: k => !!cur && !!cur.eats && cur.eats(k),
+            // Какая буква печатается вместо нажатой на настоящей клавиатуре
+            becomes: k => cur && cur.becomes ? cur.becomes(k) : k,
             // Напечатана или стёрта буква
             key(k) {
                 if (cur && cur.key) cur.key(k);

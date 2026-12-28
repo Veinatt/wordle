@@ -11,6 +11,8 @@ import {
   cleanName,
   uniqueName,
   isHost,
+  roomSettings,
+  changeSettings,
   removeRaceSeat,
   activeSeats,
   allRaceFinished,
@@ -48,6 +50,11 @@ function finish(seat, tries, solvedAt) {
   seat.finishedAt = solvedAt || 5000;
   seat.finished = true;
 }
+
+test('normalize takes anything a client may send', () => {
+  assert.equal(normalize(' Ёлка '), 'елка');
+  for (const junk of [null, undefined, 5, {}, [], { toString: 1 }]) assert.equal(normalize(junk), '');
+});
 
 test('normalize folds ё and case', () => {
   assert.equal(normalize(' Ёлка '), 'елка');
@@ -281,4 +288,88 @@ test('fun mode is off by default and belongs to the current host', () => {
   const turn = { mode: 'turn', seats: [{ id: 'host' }, { id: 'guest' }] };
   assert.equal(isHost(turn, turn.seats[0]), true);
   assert.equal(isHost(turn, turn.seats[1]), false);
+});
+
+test('waiting room takes new settings one by one', () => {
+  const room = { ...raceRoom(2), raceGoal: 'accuracy', cards: true };
+  assert.deepEqual(roomSettings(room), { wordLength: 5, raceGoal: 'accuracy', cards: true });
+
+  assert.equal(changeSettings(room, { wordLength: 7 }), '');
+  assert.equal(changeSettings(room, { raceGoal: 'speed' }), '');
+  assert.equal(changeSettings(room, { cards: false }), '');
+  assert.deepEqual(roomSettings(room), { wordLength: 7, raceGoal: 'speed', cards: false });
+
+  // Поля, по которым комнату рисует ещё не обновлённая страница
+  const view = buildRaceState(room, 'p2');
+  assert.deepEqual([view.wordLength, view.randomLength, view.raceGoal, view.cards], [7, false, 'speed', false]);
+  assert.deepEqual(view.settings, roomSettings(room));
+
+  changeSettings(room, { wordLength: 'random' });
+  assert.deepEqual([room.wordLength, room.randomLength], [null, true]);
+  changeSettings(room, { wordLength: 4 });
+  assert.deepEqual([room.wordLength, room.randomLength], [4, false]);
+});
+
+test('bad settings change nothing', () => {
+  const room = { ...raceRoom(2), raceGoal: 'accuracy', cards: true };
+  for (const bad of [
+    { wordLength: 3 }, { wordLength: 8 }, { wordLength: '5' }, { wordLength: null },
+    { raceGoal: 'luck' }, { raceGoal: null }, { cards: 'yes' }, { cards: null },
+    { cards: false, wordLength: 99 }, { raceGoal: 'speed', cards: 1 }, {}
+  ]) {
+    assert.notEqual(changeSettings(room, bad), '', JSON.stringify(bad));
+    assert.deepEqual(roomSettings(room), { wordLength: 5, raceGoal: 'accuracy', cards: true }, JSON.stringify(bad));
+  }
+});
+
+test('turn room has only the cards setting', () => {
+  const room = { mode: 'turn', state: 'waiting', wordLength: null, cards: true, seats: [{ id: 'host' }] };
+  assert.equal(changeSettings(room, { cards: false }), '');
+  assert.equal(room.cards, false);
+  assert.notEqual(changeSettings(room, { wordLength: 6 }), '');
+  assert.notEqual(changeSettings(room, { raceGoal: 'speed' }), '');
+  assert.equal(room.wordLength, null);
+  room.state = 'setting';
+  assert.notEqual(changeSettings(room, { cards: true }), '');
+  assert.equal(room.cards, false);
+});
+
+test('settings are locked during a match and wait for the next one after it', () => {
+  const room = { ...raceRoom(2), raceGoal: 'accuracy', cards: false };
+  startRaceRound(room, 'слово', { newMatch: true, now: 0 });
+  assert.notEqual(changeSettings(room, { wordLength: 6 }), '');
+  for (let round = 1; round <= TOTAL_ROUNDS; round++) {
+    if (round > 1) startRaceRound(room, 'слово', { newMatch: false, now: 0 });
+    room.seats.forEach(seat => finish(seat, 3, 100));
+    closeRaceRound(room);
+    if (round < TOTAL_ROUNDS) assert.notEqual(changeSettings(room, { raceGoal: 'speed' }), '');
+  }
+
+  assert.equal(changeSettings(room, { wordLength: 'random', cards: true }), '');
+  assert.equal(changeSettings(room, { raceGoal: 'speed' }), '');
+  // Итоги показывают сыгранный матч, выбор виден отдельно
+  const view = buildRaceState(room, 'p2');
+  assert.deepEqual([view.wordLength, view.randomLength, view.raceGoal, view.cards], [5, false, 'accuracy', false]);
+  assert.deepEqual(view.settings, { wordLength: 'random', raceGoal: 'speed', cards: true });
+
+  startRaceRound(room, 'корабль', { newMatch: true, now: 0 });
+  assert.deepEqual([room.wordLength, room.randomLength, room.raceGoal, room.cards], [7, true, 'speed', true]);
+  assert.ok(room.seats.every(seat => seat.cards));
+  assert.deepEqual(roomSettings(room), { wordLength: 'random', raceGoal: 'speed', cards: true });
+  assert.equal('next' in room, false);
+});
+
+test('rematch without cards takes the old ones away', () => {
+  const room = { ...raceRoom(2), cards: true };
+  startRaceRound(room, 'слово', { newMatch: true, now: 0 });
+  assert.ok(buildRaceState(room, 'p1').my);
+  room.round = TOTAL_ROUNDS;
+  closeRaceRound(room);
+  changeSettings(room, { cards: false });
+  assert.ok(buildRaceState(room, 'p1').my);
+
+  startRaceRound(room, 'слово', { newMatch: true, now: 0 });
+  const view = buildRaceState(room, 'p1');
+  assert.equal(view.my, null);
+  assert.deepEqual(view.players.map(p => p.cards), [0, 0]);
 });

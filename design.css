@@ -54,7 +54,7 @@ body {
 ::selection { background: var(--design-accent); color: var(--design-ink); }
 input { caret-color: var(--design-accent-text); }
 
-:is(.primary, .ghost, .key, .icon-btn, .mode-card, .length-picker button, .goal-picker button, input):focus-visible {
+:is(.primary, .ghost, .key, .icon-btn, .mode-card, .length-picker button, .rule, .room-exit, .room-code, input):focus-visible {
   outline: 2px solid var(--design-accent-text);
   outline-offset: 2px;
 }
@@ -67,6 +67,8 @@ input { caret-color: var(--design-accent-text); }
    ========================================================================= */
 h2 { font-size: 22px; font-weight: 600; color: var(--design-text); }
 .screen h2 { text-align: center; text-wrap: balance; }
+/* Строка для программ чтения с экрана: на странице её не видно */
+.heard { position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .screen p { text-wrap: balance; }
 
 .primary,
@@ -179,8 +181,6 @@ input::placeholder { color: #858d82; }
 .mode-card-stats { margin-top: 6px; }
 #soloStatsLine { border: 0; background: var(--design-raised); color: var(--design-text); }
 
-:is(#raceGoalHint, #cardsHint) { flex: 1 1 0; text-wrap: balance; }
-
 /* Маленькие доски вместо значков: показывают, как идёт этот режим */
 .mode-art {
   display: block;
@@ -203,22 +203,6 @@ input::placeholder { color: #858d82; }
   width: 100%;
 }
 
-.menu-label {
-  width: 100%;
-  margin: 6px 0 -4px;
-  font-size: 15px;
-  font-weight: 600;
-}
-.join-row { max-width: none; }
-#joinBtn { background: var(--design-accent); color: var(--design-ink); }
-
-/* Имя игрока */
-.name-row { display: flex; align-items: center; gap: 8px; width: 100%; }
-.name-row label { flex: none; margin-right: 6px; font-size: 15px; font-weight: 600; }
-.name-row input { flex: 1; min-width: 0; padding-inline: 14px; font-size: 17px; letter-spacing: normal; text-align: left; }
-.name-row button { flex: none; }
-.invite-hint { width: 100%; margin: 0; color: var(--design-accent-text); font-size: 15px; font-weight: 500; text-align: center; }
-
 /* Выбор длины слова */
 .length-row {
   display: flex;
@@ -230,14 +214,14 @@ input::placeholder { color: #858d82; }
   color: var(--design-muted);
   font-size: 14px;
 }
-:is(.length-picker, .goal-picker) {
+.length-picker {
   display: flex;
   gap: 2px;
   padding: 4px;
   border-radius: 16px;
   background: var(--design-panel);
 }
-:is(.length-picker, .goal-picker) button {
+.length-picker button {
   min-width: 44px;
   height: 44px;
   padding: 0 12px;
@@ -251,7 +235,7 @@ input::placeholder { color: #858d82; }
   cursor: pointer;
   transition: background-color .15s, color .15s;
 }
-:is(.length-picker, .goal-picker) button[aria-pressed="true"] { background: var(--design-accent); color: var(--design-ink); }
+.length-picker button[aria-pressed="true"] { background: var(--design-accent); color: var(--design-ink); }
 
 .s-lobby,
 .s-setup,
@@ -266,57 +250,315 @@ input::placeholder { color: #858d82; }
 .s-setup input,
 .s-setup .primary,
 .s-setup .ghost,
-.s-lobby .primary,
-.s-lobby .ghost,
-.s-local-pass .primary,
-.lobby-actions { width: 100%; max-width: none; }
+.s-local-pass .primary { width: 100%; max-width: none; }
 
-/* Код комнаты — четыре плитки */
-.s-lobby .room-code {
+/* =========================================================================
+   ПО СЕТИ И КОМНАТА
+   Насыщенный зелёный на экране один: это следующий шаг. Выбранное — тёмно-зелёное с обводкой.
+   Что меняется, то переворачивается, как буква на доске.
+   ========================================================================= */
+.ico {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.net-row { display: grid; gap: 8px; }
+.net-row > :is(label, h3) { margin: 0; font-size: 15px; font-weight: 600; line-height: 20px; }
+
+/* Имя: «Случайное» внутри поля */
+.name-field {
   display: flex;
-  justify-content: center;
+  height: 54px;
+  padding: 3px;
+  border: 1.5px solid #5f695f;
+  border-radius: 14px;
+  background: #0a0c0a;
+}
+.name-field:focus-within { border-color: var(--design-text); }
+.name-field input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  font-size: 17px;
+  letter-spacing: normal;
+  text-align: left;
+}
+.name-field input:focus-visible { outline: 0; }
+.name-field .ghost {
+  display: flex;
+  align-items: center;
   gap: 8px;
+  min-height: 0;
+  padding: 0 14px 0 12px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+/* Две карточки, каждая сразу создаёт комнату */
+.net-create { grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.net-create > :is(h3, .net-note) { grid-column: 1 / -1; }
+.create-card {
+  display: grid;
+  grid-template: "art . plus" auto "title title title" auto "desc desc desc" 1fr / 130px 1fr 40px;
+  align-items: center;
+  gap: 6px 0;
+  padding: 18px 20px 20px;
+}
+.create-card .mode-art { grid-area: art; width: 100%; height: auto; margin: 0; }
+.create-card .mode-card-title { grid-area: title; margin-top: 8px; }
+.create-card .mode-card-desc { grid-area: desc; align-self: start; text-wrap: balance; }
+.create-card:disabled { opacity: 1; cursor: default; }
+.create-plus {
+  grid-area: plus;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  background: var(--design-line);
+  color: var(--design-text);
+  transition: background-color .15s, color .15s;
+}
+.create-plus .ico { width: 22px; height: 22px; stroke-width: 2.8; }
+/* Код вписан целиком — следующий шаг «Войти», своя комната подождёт */
+.s-menu-network:not(:has(#joinBtn.ready)) #createRaceBtn .create-plus { background: var(--design-accent); color: var(--design-ink); }
+.create-card:disabled .create-plus { animation: turn-over .8s ease-in-out infinite; }
+.screen .net-note { text-align: left; font-size: 13px; line-height: 1.4; color: var(--design-muted); }
+
+/* Код: клетки, как на доске, а поле ввода поверх них одно и прозрачное */
+.net-join { grid-template: "label error" auto "line line" auto / auto 1fr; }
+.net-join > label { grid-area: label; }
+.net-join .error { grid-area: error; min-height: 0; line-height: 20px; text-align: right; }
+.code-line { grid-area: line; display: flex; gap: 12px; }
+.code-field { position: relative; display: flex; gap: 6px; }
+.code-field span {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 1.5px solid #5f695f;
+  border-radius: 10px;
+  background: #0a0c0a;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1;
+}
+.code-field span:not(:empty) { border-color: #7f887d; background: var(--design-raised); }
+.code-field:has(input:focus) .next { border-color: var(--design-text); }
+.code-field input[type="text"] { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; }
+.code-field:has(input:focus-visible) { outline: 2px solid var(--design-accent-text); outline-offset: 3px; border-radius: 10px; }
+.code-field.shake { animation: row-shake .32s ease; }
+#joinBtn { flex: 1; min-height: 52px; }
+#joinBtn.ready { background: var(--design-accent); color: var(--design-ink); }
+
+/* По приглашению: код, имя и «Войти», остальное — за тихой кнопкой */
+.s-menu-network:not(.invited) #ownRoomBtn, .invited .net-create, .invited .code-field input { display: none; }
+.invited :is(.net-join, .code-line) { display: contents; }
+.invited #joinLabel { order: 1; font-size: 17px; font-weight: 600; text-align: center; }
+.invited .code-field { order: 2; justify-content: center; margin-top: calc(10px - var(--net-gap, 24px)); }
+.invited .code-field span { width: 60px; height: 60px; border: 0; border-radius: 12px; background: var(--design-text); color: var(--design-ink); font-size: 32px; }
+.invited .net-row:not(.net-join) { order: 3; }
+.invited .net-join .error { order: 4; text-align: center; }
+.invited #joinBtn { order: 5; flex: none; min-height: 54px; font-size: 16px; }
+.invited #ownRoomBtn { order: 6; align-self: center; border: 0; background: none; color: var(--design-muted); font-weight: 500; }
+
+/* ---------- Комната ---------- */
+.s-lobby { padding: 12px 24px 24px; }
+.room-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-bottom: -10px; }
+.room-exit {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  margin-left: -8px;
+  padding: 0 10px 0 2px;
+  border: 0;
+  border-radius: var(--design-control);
+  background: none;
+  color: var(--design-muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+/* Код и клавиша «скопировать» — одна кнопка и пять равных клеток */
+.room-invite { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.room-code {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
   width: 100%;
   padding: 0;
   border: 0;
+  border-radius: 12px;
   background: none;
-  letter-spacing: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 .room-code span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 68px;
-  height: 68px;
-  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.08;
+  border-radius: 12px;
   background: var(--design-text);
   color: var(--design-ink);
-  font-size: 36px;
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1;
 }
-.lobby-role { color: var(--design-accent-text); }
-.lobby-actions .ghost { padding: 8px; font-size: 14px; white-space: nowrap; }
-#lobbyStatus { color: var(--design-text); }
+.guest .room-code span:not(.key-copy) { background: var(--design-absent); color: var(--design-text); }
+.room-code .key-copy { background: var(--design-raised); color: var(--design-text); transition: background-color .15s; }
+.key-copy .ico { width: 24px; height: 24px; }
+.key-copy .ok, .done .key-copy .ico { display: none; }
+.done .key-copy .ok { display: block; color: var(--design-accent-text); stroke-width: 2.6; }
+#copyLinkBtn { display: flex; align-items: center; justify-content: center; gap: 10px; }
+/* Вдвоём игра начнётся, как только друг войдёт: сначала выбор, потом приглашение */
+.duel #lobbySettings { order: 1; }
+.duel .room-invite { order: 2; }
+.duel :is(.room-start, .lobby-cards) { order: 3; }
 
-.lobby-players {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  width: 100%;
-}
-.lobby-players-title {
-  grid-column: 1 / -1;
-  text-align: center;
-  font-size: 14px;
-  color: var(--design-text);
-}
-.lobby-player {
-  padding: 11px 12px;
-  border-radius: 8px;
+.seats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.seat {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 50px;
+  padding: 7px 12px;
+  border-radius: 10px;
   background: var(--design-raised);
   font-size: 14px;
+  line-height: 1.2;
 }
-.lobby-player.me { background: rgba(105, 178, 101, 0.22); }
-.lobby-player.empty { background: #1b1f1b; color: #8a9287; }
+.seat b { font-weight: 500; overflow-wrap: anywhere; }
+.seat small { font-size: 12px; color: var(--design-muted); }
+.seat.away small { color: var(--design-warn); }
+.seat.me { background: rgba(105, 178, 101, .22); }
+.seat.me small { color: #b5c2b0; }
+.seat.empty { border: 1.5px dashed #333a33; background: none; color: #8a9287; }
+@media (min-width: 521px) and (max-height: 700px) {
+  .seat b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+.room-start { display: grid; gap: 8px; }
+#startRaceBtn { min-height: 52px; font-size: 16px; }
+.room-wait {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 52px;
+  color: var(--design-text);
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+}
+.dots { display: flex; gap: 4px; }
+.dots i { width: 10px; height: 10px; border-radius: 2.5px; background: var(--design-absent); animation: turn-over 1.8s ease-in-out infinite; }
+.dots i:nth-child(2) { background: var(--design-present); animation-delay: .15s; }
+.dots i:nth-child(3) { background: var(--design-accent); animation-delay: .3s; }
+@keyframes turn-over { 0%, 60%, 100% { transform: none; } 30% { transform: rotateX(180deg); } }
+
+/* ---------- Плитки настроек (settings.js): хосту — клавиши, гостю — пустые клетки ---------- */
+.rules { width: 100%; }
+.rules-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; height: 20px; margin-bottom: 8px; line-height: 20px; }
+.rules-head h3 { flex: none; margin: 0; font-size: 15px; font-weight: 600; }
+.rules-head span { font-size: 13px; text-align: right; color: var(--design-muted); }
+.rules-head:has(.rules-news:not(:empty)) .rules-hint { display: none; }
+.rules-news:empty { position: absolute; } /* не прячем: иначе программа чтения с экрана не объявит новость */
+.rules-head .rules-news { font-weight: 500; color: var(--design-warn); }
+.rules-head .good { color: var(--design-accent-text); }
+.rules-head .bad { color: var(--design-lose); }
+.rules-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.rule {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 76px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--design-line);
+  color: var(--design-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.15;
+  cursor: default;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s, transform .1s;
+}
+.mine .rule { background: #2a302a; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .28); cursor: pointer; }
+.mine .rule:active { transform: scale(.97); }
+.rule.changed { box-shadow: inset 0 0 0 2px var(--design-present); }
+.rule > b { font-size: 27px; font-weight: 600; line-height: 28px; white-space: nowrap; }
+.rule > .mark { width: 30px; height: 30px; margin-block: -1px; stroke-width: 2.2; }
+.rule > .more { position: absolute; right: 5px; top: 5px; width: 18px; height: 18px; stroke-width: 2.2; }
+
+/* Две карты, как те, что вылетают в игре; без карт — сложенная колода */
+.fan { display: flex; height: 28px; align-items: center; }
+.fan i {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 27px;
+  border-radius: 5px;
+  background: #5a2825;
+  box-shadow: inset 0 0 0 1.5px #e2726b;
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1;
+  transform: rotate(8deg) translateY(1px);
+}
+.fan .good { background: #2c4a27; box-shadow: inset 0 0 0 1.5px var(--design-accent); transform: rotate(-8deg); }
+.fan.off i { background: #3a423a; box-shadow: inset 0 0 0 1.5px #7f887d; font-size: 0; transform: translateX(-6px) rotate(5deg); }
+.fan.off .good { background: #2f362f; transform: translateX(6px) rotate(-5deg); }
+
+/* Варианты раскрываются на месте плиток */
+.rule > .tick {
+  display: none;
+  position: absolute;
+  right: -3px;
+  top: -5px;
+  width: 20px;
+  height: 20px;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--design-accent);
+  color: var(--design-ink);
+  stroke-width: 4;
+}
+.rule[aria-pressed="true"] { background: #23361f; box-shadow: inset 0 0 0 2px var(--design-accent); }
+.rule[aria-pressed="true"] > .tick { display: block; }
+.option:not(.wide) { gap: 7px; font-size: 12px; }
+.option:not(.wide) > span:last-of-type { height: 6px; line-height: 6px; }
+.option.wide { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 0 8px 0 14px; font-size: 14px; font-weight: 600; text-align: left; }
+.option small { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 400; color: var(--design-muted); }
+/* Слово такой длины в миниатюре */
+.cells { display: flex; gap: 2px; }
+.cells i { width: 5px; height: 6px; border-radius: 1.5px; background: #7f887d; }
+[aria-pressed="true"] .cells i { background: var(--design-accent); }
+
+/* После матча главное — итог, поэтому плитки в одну строку */
+#matchSettings .rule { flex-direction: row; gap: 6px; height: 46px; white-space: nowrap; }
+#matchSettings .rule > b { font-size: 19px; line-height: 20px; }
+#matchSettings .rule > .mark { width: 22px; height: 22px; margin: 0; }
+#matchSettings .rule > .more { top: 14px; }
+#matchSettings .fan { zoom: .74; }
+#matchSettings .option:not(.wide) { flex-direction: column; gap: 4px; }
+#matchSettings .option.wide { gap: 10px; }
 
 /* =========================================================================
    ИГРОВОЙ ЭКРАН
@@ -328,7 +570,8 @@ input::placeholder { color: #858d82; }
   gap: 0;
   justify-content: flex-start;
 }
-.app.is-round-over .s-game { overflow-y: auto; }
+/* Поля по 6 px — для кольца фокуса: край прокрутки его срезал бы */
+.app.is-round-over .s-game { overflow-y: auto; width: calc(100% + 12px); max-width: none; margin-inline: -6px; padding-inline: 6px; }
 .app.is-setter:not(.is-round-over) .game-bottom { margin-top: 12px; }
 
 .game-header {
@@ -363,6 +606,8 @@ input::placeholder { color: #858d82; }
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+/* Длинное имя не залезает на строку ниже. Со щитом в шапке строка переносится: его терять нельзя */
+.disconnected-banner, .round-badge:not(:has(.guard)) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .disconnected-banner {
   padding: 0;
   border: 0;
@@ -385,6 +630,14 @@ input::placeholder { color: #858d82; }
 #board .row.active .tile { border-color: #5a635a; background: #191d19; }
 #board .row.active .tile.filled { border-color: #98a195; background: #272d27; }
 /* Подсказка: уже угаданная буква, поверх неё можно ввести свою */
+/* Краб сидит там, куда встанет следующая буква */
+.tile.crab::after { content: "🦀"; font-size: calc(var(--tile) * .46); animation: crab .5s ease-in-out infinite alternate; }
+@keyframes crab { from { transform: translateX(-9%) rotate(-7deg); } to { transform: translateX(9%) rotate(7deg); } }
+/* Ряд подарил соперник */
+.row.gifted { position: relative; }
+.row.gifted::after { content: "🎁"; position: absolute; right: -7px; top: -9px; font-size: calc(var(--tile) * .36); line-height: 1; transform: rotate(12deg); }
+/* Перемотка: копия клетки летит на свою клавишу */
+.tile.flown { position: fixed; z-index: 47; pointer-events: none; }
 .tile[data-hint]::before { content: attr(data-hint); color: var(--design-accent-text); opacity: .45; }
 
 .message-line {
@@ -404,6 +657,8 @@ input::placeholder { color: #858d82; }
 #message.win { color: var(--design-accent-text); }
 #message.lose { color: var(--design-lose); }
 #message.warn { color: var(--design-warn); }
+/* Во время раунда — одна строка: вторая сдвигала бы клавиши под пальцем */
+.app:not(.is-round-over) #message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .is-round-over #message { font-size: 18px; font-weight: 600; }
 .result-who { display: block; font-weight: 700; }
 .result-why { display: block; font-size: 15px; font-weight: 500; line-height: 1.3; }
@@ -426,9 +681,13 @@ input::placeholder { color: #858d82; }
   padding-block: 6px;
   line-height: 1.25;
 }
+#nextRoundBtn span { text-wrap: balance; }
 #nextRoundBtn small { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 500; opacity: .8; }
 /* Готовность подтверждена: кнопка ждёт, но нажать её ещё можно */
 #nextRoundBtn.ready { background: #23361f; box-shadow: inset 0 0 0 2px var(--design-accent); color: var(--design-text); }
+/* Итог четверых длиннее телефона: прокручивается он, а кнопка остаётся внизу окна */
+.is-round-over #nextRoundBtn { position: sticky; bottom: 0; z-index: 1; flex: none; box-shadow: 0 0 0 6px var(--design-bg), 0 -6px 8px 2px var(--design-bg); }
+.is-round-over #nextRoundBtn.ready { box-shadow: inset 0 0 0 2px var(--design-accent), 0 0 0 6px var(--design-bg), 0 -6px 8px 2px var(--design-bg); }
 kbd {
   flex: none;
   padding: 3px 8px;
@@ -567,32 +826,69 @@ kbd {
   flex: 0 0 auto;
   max-width: none;
   gap: 4px;
-  margin: auto 0 20px;
+  margin: auto 0 var(--over-gap);
   padding: 0;
   border: 0;
   background: none;
   overflow: visible;
 }
-.is-match-over .game-bottom { margin: 0 0 auto; gap: 20px; }
+.is-match-over .s-game { --over-gap: 20px; scroll-padding-bottom: 80px; } /* снизу прилипла кнопка */
+.is-match-over .s-game::after { content: ""; margin-bottom: auto; } /* с отступом сверху держит итог посередине */
+.is-match-over .message-line { display: none; }
+.is-match-over .game-bottom { display: contents; }
+.is-match-over :is(#secretReminder, #matchSettings) { flex: none; margin-bottom: var(--over-gap); }
+.is-match-over .secret-label { font-size: 14px; line-height: 1.3; text-align: center; text-wrap: balance; }
 .ms-title { font-size: 30px; font-weight: 700; }
 .ms-title.win { color: var(--design-accent-text); }
 .ms-title.lose { color: var(--design-text); }
 .ms-title.draw { color: var(--design-text); }
-.ms-subtitle { margin-bottom: 14px; text-align: center; color: var(--design-muted); font-size: 15px; }
+.ms-subtitle { margin-bottom: 10px; text-align: center; text-wrap: balance; color: var(--design-muted); font-size: 15px; }
 .ms-table-wrap {
   border-radius: var(--design-radius);
   background: var(--design-panel);
 }
-.ms-table { font-size: 14px; font-variant-numeric: tabular-nums; }
-.ms-table th { padding: 10px 4px; border-bottom-color: var(--design-line); color: var(--design-text); font-weight: 600; }
-.ms-table th { overflow-wrap: anywhere; line-height: 1.2; }
-.ms-table th:first-child { color: var(--design-muted); font-weight: 500; }
-.ms-table td { padding: 8px 4px; border-bottom-color: #232823; line-height: 1.25; }
+.ms-table { table-layout: fixed; font-size: 14px; font-variant-numeric: tabular-nums; }
+.ms-table th { padding: 10px 4px; border-bottom-color: var(--design-line); color: var(--design-text); font-weight: 600; line-height: 1.2; }
+.ms-table th:first-child { width: 54px; color: var(--design-muted); font-weight: 500; }
+.ms-table th > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.ms-table td { padding: 6px 2px; border-bottom-color: #232823; line-height: 1.25; white-space: nowrap; }
 .ms-table small { display: block; font-size: 12px; font-weight: 400; color: var(--design-muted); }
 .ms-table td.ms-win { background: rgba(105, 178, 101, 0.26); box-shadow: none; }
 .ms-round { color: var(--design-muted); }
 .ms-table .ms-total td { font-size: 16px; font-weight: 700; color: var(--design-text); }
 .ms-table .ms-total td.ms-round { font-size: 13px; font-weight: 600; color: var(--design-muted); }
+/* Низкое окно: строка таблицы в одну строку, на телефоне слово встаёт рядом с пояснением */
+@media (max-height: 720px) {
+  .is-match-over .s-game { --over-gap: 12px; }
+}
+@media (min-width: 521px) and (max-height: 720px) {
+  .ms-table td small { display: inline; margin-left: 5px; }
+  .is-match-over #nextRoundBtn { width: 100%; }
+}
+@media (max-width: 520px) and (max-height: 720px) {
+  .is-match-over .s-game { --over-gap: 10px; }
+  .ms-table th { padding-block: 6px; }
+  .ms-table td { padding-block: 4px; }
+}
+/* Плитки «Следующий матч» прилипают над кнопкой: таблица уходит под них */
+@media (min-height: 501px) {
+  .is-match-over #matchSettings { position: sticky; bottom: 64px; z-index: 1; background: var(--design-bg); box-shadow: 0 0 0 6px var(--design-bg); }
+}
+/* Там же загаданное слово встаёт рядом с подписью, а не под ней */
+@media (max-width: 520px) and (max-height: 720px), (min-width: 560px) and (max-width: 1119px) and (max-height: 620px) {
+  .is-round-over #secretReminder { flex-direction: row; justify-content: space-between; width: 100%; gap: 12px; }
+  .is-round-over .secret-label { font-size: 13px; text-align: left; text-wrap: pretty; }
+  .is-round-over .secret-word { flex: none; gap: 3px; }
+  .is-round-over .secret-letter { width: 26px; height: 28px; border-radius: 6px; font-size: 15px; }
+}
+@media (max-width: 380px) {
+  .ms-table th { font-size: 13px; }
+}
+@media (max-width: 345px) {
+  .ms-table, .ms-table th { font-size: 12px; }
+  .ms-table th { padding-inline: 2px; }
+  .ms-table th:first-child { width: 46px; }
+}
 
 /* =========================================================================
    ДВИЖЕНИЕ
@@ -648,7 +944,7 @@ kbd {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .screen, .tile, .row, .fx-confetti, .wordmark span { animation: none !important; }
+  .screen, .tile, .tile::after, .row, .fx-confetti, .wordmark span, .dots i, .create-plus, .code-field.shake { animation: none !important; }
 }
 
 /* =========================================================================
@@ -663,11 +959,9 @@ kbd {
   .app:not([data-screen="game"]) { gap: 18px; }
   .app[data-screen="landing"] { gap: 20px; }
 
-  .s-lobby,
   .s-setup,
   .s-waiting-setup,
   .s-local-pass { padding: 22px 16px 16px; }
-  .s-lobby { gap: 14px; }
 
   /* Карточки режимов в строку: текст слева, доска справа */
   .mode-card {
@@ -685,8 +979,7 @@ kbd {
 
   .length-row { flex-direction: column; align-items: stretch; }
   .length-picker { display: grid; grid-template-columns: repeat(4, 1fr) 1.5fr; }
-  .goal-picker { display: grid; grid-template-columns: 1fr 1fr; }
-  :is(.length-picker, .goal-picker) button { width: 100%; padding: 0 6px; }
+  .length-picker button { width: 100%; padding: 0 6px; }
 
   #keyboard { padding: 0; gap: 6px; border-radius: 0; }
   .kb-row { gap: 3px; }
@@ -694,6 +987,52 @@ kbd {
   .key.wide { font-size: 13px; }
   .round-badge { font-size: 14px; }
   .ms-title { font-size: 26px; }
+  #matchSettings .rule > .more { display: none; } /* стрелке нет места, о нажатии говорит строка над плитками */
+
+  /* Меню «По сети» длинное: место логотипа отдаём полям */
+  .app[data-screen="menu-network"] { padding-top: 2px; }
+  .app[data-screen="menu-network"] .wordmark { display: none; }
+  .s-menu-network { padding-inline: 8px; }
+  .net-create { grid-template-columns: 1fr; gap: 10px; }
+  .create-card { grid-template: "plus title art" auto "desc desc desc" auto / 40px minmax(0, 1fr) 96px; gap: 10px 12px; padding: 16px; }
+  .create-card .mode-card-title { align-self: center; margin: 0; }
+  .create-card .mode-card-desc { font-size: 14px; }
+
+  .app[data-screen="lobby"] { gap: 14px; }
+  .s-lobby { --room-gap: 16px; padding: 8px 16px 16px; }
+  .room-head { margin-bottom: -8px; }
+  .room-head h2 { font-size: 20px; }
+  .room-invite { gap: 10px; }
+  .room-code span { aspect-ratio: 1.12; border-radius: 10px; font-size: 29px; }
+  .lobby-cards .codex { grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .lobby-cards .codex button { height: 44px; font-size: 21px; }
+}
+/* Низкий телефон или строка адреса сверху: поле кода всё равно должно быть видно */
+@media (max-width: 520px) and (max-height: 700px) {
+  .s-menu-network { --net-gap: 16px; }
+  .create-card { row-gap: 6px; padding: 11px 14px; }
+}
+/* Узкий телефон */
+@media (max-width: 380px) {
+  .option.wide { gap: 9px; padding: 0 4px 0 10px; }
+  .option small { font-size: 12px; }
+  #matchSettings .rule:not(.option) { gap: 4px; padding: 0 2px; font-size: 12.5px; letter-spacing: -.01em; }
+  #matchSettings .rule:not(.option) > .mark { width: 18px; height: 18px; }
+}
+/* Длинное имя важнее надписи «Случайное»: на кнопке остаётся кубик */
+@media (max-width: 420px) {
+  .name-field .ghost { padding: 0 12px; font-size: 0; }
+}
+@media (max-width: 345px) {
+  .layout { --wordmark: 34px; }
+  .room-exit { min-width: 44px; }
+  .room-exit span, .option.wide > :is(.mark, .fan), #matchSettings .rule > :is(.mark, .fan) { display: none; }
+  .create-card { grid-template-columns: 40px minmax(0, 1fr) 0; padding-block: 9px; }
+  .create-card .mode-art { display: none; }
+  .option:not(.wide) > b { font-size: 21px; }
+  .code-line { gap: 8px; }
+  .code-field span { width: 46px; }
+  #joinBtn { padding-inline: 8px; }
 }
 
 /* На узком экране статистика и правила стоят под карточками главной */
@@ -708,6 +1047,11 @@ kbd {
     padding: 0 16px;
   }
   .layout:has(> .app[data-screen="landing"]) .side-left { order: 2; padding-bottom: 24px; }
+
+  /* Приглашение: новичок видит под кнопкой «Войти» правила и цвета */
+  .layout:has(> .app[data-screen="menu-network"] .invited) { flex-direction: column; align-items: center; justify-content: flex-start; gap: 28px; }
+  .layout > .app[data-screen="menu-network"]:has(.invited) { flex: none; min-height: 0; }
+  .layout:has(> .app[data-screen="menu-network"] .invited) .side-left { display: block; order: 2; width: 100%; max-width: 520px; padding: 0 16px 24px; }
 
   /* Статистика — четыре числа в ряд */
   .solo-result { width: 100%; }
@@ -753,26 +1097,73 @@ kbd {
 
   .round-badge { font-size: 16px; }
   .is-round-over .game-bottom { margin-top: 12px; }
-  .is-match-over .game-bottom { margin: 0 0 auto; }
   #nextRoundBtn { width: auto; min-width: 280px; }
 
   .side .opponent-boards { display: flex; flex-direction: column; gap: 18px; margin: 0; }
   .side .opponent-board-wrap { gap: 8px; align-items: flex-start; width: max-content; min-width: 200px; }
   .side .opponent-board-label { justify-content: space-between; font-size: 14px; line-height: 20px; }
+  .side :is(.opponent-board-wrap, .opponent-board-label) { max-width: 100%; }
   .side .opponent-board-label .opp-name { font-weight: 600; }
   .side .opponent-board-label .opp-status { display: inline; color: var(--design-muted); }
   .side .opponent-board-wrap.solved .opp-status { color: var(--design-accent-text); }
 }
 
-/* Ноутбук: меню «По сети» должно помещаться без прокрутки */
+/* Ноутбук: меню «По сети» и комната должны помещаться без прокрутки */
 @media (min-width: 521px) and (max-height: 820px) {
   .layout { --menu-top: 18px; --wordmark: 60px; }
   .app:not([data-screen="game"]) { gap: 16px; }
-  .mode-art { margin: 0 0 12px; }
   .app[data-screen="menu-network"] { gap: 10px; }
-  .s-menu-network { gap: 12px !important; }
-  .s-menu-network .mode-card { padding: 14px 20px; }
-  .s-menu-network .mode-art { height: 40px; width: auto; margin-bottom: 8px; }
+  .s-menu-network { --net-gap: 18px; }
+  .mode-art { margin: 0 0 12px; }
+}
+
+/* Телефон боком: слева код и игроки, справа настройки и «Начать игру» */
+@media (min-width: 560px) and (max-height: 500px) {
+  .app[data-screen="lobby"] { max-width: 760px; padding-top: 0; }
+  .app:is([data-screen="lobby"], [data-screen="menu-network"]) .wordmark { display: none; }
+  .app[data-screen="menu-network"] { padding-top: 2px; }
+  .app[data-screen="lobby"] .s-lobby { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 14px 24px; max-width: none; padding-block: 6px 12px; }
+  .room-head, .lobby-cards { grid-column: 1 / -1; }
+  .room-invite { grid-area: 2 / 1; }
+  .seats { grid-area: 3 / 1; }
+  #lobbySettings { grid-area: 2 / 2; }
+  .room-start { grid-area: 3 / 2; align-self: start; }
+  .room-code span { aspect-ratio: 1.3; font-size: 28px; }
+}
+@media (min-width: 560px) and (max-width: 799px) and (max-height: 500px) {
+  .option.wide { padding: 0 4px 0 10px; }
+  .option.wide > :is(.mark, .fan) { display: none; }
+}
+
+/* Игра на телефоне боком и в низком окне ноутбука: доска слева во всю высоту, остальное справа. Клетку считает boardMetrics в app.js, условие то же */
+@media (min-width: 560px) and (max-width: 1119px) and (max-height: 620px) {
+  .app[data-screen="game"]:not(.is-match-over) { max-width: 860px; }
+  .app[data-screen="game"]:not(.is-match-over) .s-game {
+    display: grid;
+    grid-template: auto auto auto 1fr / auto minmax(0, 1fr);
+    column-gap: 20px;
+  }
+  .app:not(.is-match-over) #board { grid-area: 1 / 1 / span 4; align-self: start; }
+  .app:not(.is-match-over) .game-header { grid-area: 1 / 2; height: 40px; margin: 0; }
+  .app:not(.is-match-over) .message-line { grid-area: 2 / 2; margin: 2px 0 6px; }
+  .app:not(.is-match-over) .opponent-boards { grid-area: 3 / 2; margin-bottom: 6px; }
+  .app:not(.is-match-over) .game-bottom { grid-area: 4 / 2; gap: 8px; }
+  #keyboard { gap: 5px; }
+  .kb-row { gap: 4px; }
+  .key { height: clamp(32px, (100dvh - 222px) / 3, 46px); }
+  .standing-row { min-height: 28px; }
+  .is-round-over #nextRoundBtn { box-shadow: 0 0 0 6px var(--design-bg); }
+  .is-round-over #nextRoundBtn.ready { box-shadow: inset 0 0 0 2px var(--design-accent), 0 0 0 6px var(--design-bg); }
+  /* Окошки встают поверх клавиш: над кнопками им не хватило бы высоты */
+  .tools .card-pop, .message-line .tray { position: fixed; right: max(12px, 50vw - 430px); bottom: 8px; width: min(340px, 50vw); max-height: calc(100dvh - 16px); overflow-y: auto; }
+  @media (max-height: 330px) { .opponent-board { display: none; } }
+  /* Счётчик на кнопке трея не залезает под кнопку «Хохотушки» */
+  .message-line .tray-btn { top: 0; transform: none; }
+  /* Загаданное слово — над таблицей: внизу его закрыла бы прилипшая кнопка */
+  .app:not(.is-match-over) #secretReminder { order: -1; }
+  /* Итог матча прокручивается пальцем от любого края */
+  .app.is-match-over[data-screen="game"] { max-width: none; }
+  .app.is-match-over .s-game { padding-inline: max(6px, 50% - 260px); }
 }
 
 @media (min-width: 1600px) and (min-height: 900px) {
@@ -846,19 +1237,15 @@ kbd {
   #nextRoundBtn.ready:hover { background: #2c4427; }
   .ghost:hover:not(:disabled) { background: var(--design-line); border-color: transparent; }
   .mode-card:hover { background: #1c201c; transform: translateY(-2px); }
-  :is(.length-picker, .goal-picker) button:hover:not([aria-pressed="true"]) { background: var(--design-raised); }
-  #joinBtn:hover { background: #7ac276; color: var(--design-ink); }
+  .length-picker button:hover:not([aria-pressed="true"]) { background: var(--design-raised); }
+  .create-card:hover .create-plus { background: #3a423a; }
+  .s-menu-network:not(:has(#joinBtn.ready)) #createRaceBtn:hover .create-plus, #joinBtn.ready:hover { background: #7ac276; }
+  .invited #ownRoomBtn:hover, .room-exit:hover { background: none; color: var(--design-text); }
+  .room-code:hover .key-copy { background: var(--design-line); }
+  .mine .rule:hover:not([aria-pressed="true"]) { background: #353c35; }
 }
 @media (hover: none) {
   .key:hover:not(:disabled) { filter: none; }
-}
-
-/* Подпись над полем имени на телефоне */
-@media (max-width: 520px) {
-  .name-row { flex-wrap: wrap; }
-  .name-row label { flex-basis: 100%; }
-  /* Меню «По сети» длинное: место логотипа отдаём полям */
-  .app[data-screen="menu-network"] .wordmark { display: none; }
 }
 
 /* =========================================================================
@@ -915,6 +1302,12 @@ kbd {
 /* Баф зелёный, дебаф красный; что есть что, видно и по значку, и в окошке карты */
 .tool.good { background: #23361f; }
 .tool.bad { background: #43211f; }
+/* Редкость видна по ободку: у редкой карты серебряный, у легендарной золотой */
+.rare { --rim: #b9c9d6; }
+.legendary { --rim: #f2c94c; }
+.tool.card:is(.rare, .legendary) { box-shadow: inset 0 0 0 1.5px var(--rim); }
+.tool.card.legendary { background: linear-gradient(180deg, #5b4a17, #23361f); }
+.tool.card.legendary.bad { background: linear-gradient(180deg, #6d4517, #43211f); }
 .tool.card[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--design-text); }
 .tool.slot { background: none; box-shadow: inset 0 0 0 1.5px var(--design-line); cursor: default; }
 /* Гнездо заряда: сюда копятся деления, отсюда вылетают карты */
@@ -922,7 +1315,8 @@ kbd {
 .pips { display: flex; gap: 4px; overflow: visible; }
 .pips s { width: 13px; height: 8px; border-radius: 3px; background: #333a33; transition: background-color .2s, box-shadow .2s; }
 .pips .on { background: var(--design-present); box-shadow: 0 0 8px rgba(220, 182, 76, .45); }
-.tool.charge:has(.on) i { opacity: 1; }
+.pips .half { background: linear-gradient(90deg, var(--design-present) 50%, #333a33 50%); }
+.tool.charge:has(.on, .half) i { opacity: 1; }
 .tool.charge.flying { box-shadow: inset 0 0 0 1.5px var(--design-present); animation: nest 1s ease-in-out infinite alternate; }
 @keyframes nest { to { box-shadow: inset 0 0 0 1.5px var(--design-present), 0 0 18px rgba(220, 182, 76, .4); } }
 .tool.fresh { animation: card-in .5s var(--ease-out); }
@@ -948,6 +1342,10 @@ kbd {
 .card-pop p { margin: 6px 0 12px; text-align: left; font-size: 14px; line-height: 1.4; color: var(--design-text); }
 .card-pop > span { display: block; margin-bottom: 8px; font-size: 13px; color: var(--design-muted); }
 .card-aims { display: flex; flex-direction: column; gap: 6px; }
+/* «Звонок»: алфавит, известные буквы погашены */
+.card-letters { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.card-letters .card-aim { min-height: 40px; padding: 0; border-radius: 8px; background: #3a413a; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .28); color: var(--design-text); }
+.card-letters .card-aim:disabled { opacity: .45; }
 .card-aim {
   min-height: 44px;
   padding: 8px 12px;
@@ -968,6 +1366,7 @@ kbd {
 /* Летящие карты: над игрой и окошками, под мультиками */
 .sky { position: fixed; inset: 0; z-index: 52; overflow: hidden; pointer-events: none; }
 .bird {
+  --edge: var(--design-accent);
   position: absolute;
   left: 0;
   top: 0;
@@ -982,7 +1381,7 @@ kbd {
   border: 0;
   border-radius: 16px;
   background: #2c4a27;
-  box-shadow: inset 0 0 0 3px var(--design-accent), 0 16px 34px rgba(0, 0, 0, .55);
+  box-shadow: inset 0 0 0 3px var(--edge), 0 16px 34px rgba(0, 0, 0, .55);
   color: var(--design-text);
   font: inherit;
   line-height: 1.1;
@@ -996,7 +1395,43 @@ kbd {
 }
 /* Попасть можно и чуть мимо края */
 .bird::before { content: ""; position: absolute; inset: -12px; border-radius: 26px; }
-.bird.bad { background: #5a2825; box-shadow: inset 0 0 0 3px #e2726b, 0 16px 34px rgba(0, 0, 0, .55); }
+.bird.bad { --edge: #e2726b; background: #5a2825; }
+.bird.rare { box-shadow: inset 0 0 0 3px var(--edge), 0 0 0 3px var(--rim), 0 16px 34px rgba(0, 0, 0, .55); }
+.bird.legendary {
+  background: radial-gradient(circle at 50% 36%, #5d7a2c, #2c4a27 70%);
+  box-shadow: inset 0 0 0 3px var(--edge), 0 0 0 3px var(--rim), 0 0 30px 4px rgba(242, 201, 76, .5), 0 16px 34px rgba(0, 0, 0, .55);
+}
+.bird.bad.legendary { background: radial-gradient(circle at 50% 36%, #96502a, #5a2825 70%); }
+/* По редким картам бежит блик */
+.bird:is(.rare, .legendary)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, .38) 50%, transparent 58%) no-repeat 180% 0 / 260% 100%;
+  animation: shine 2.2s ease-in-out infinite;
+  pointer-events: none;
+}
+.bird.legendary::after { animation-duration: 1.3s; }
+@keyframes shine {
+  from { background-position: 180% 0; }
+  60%, to { background-position: -80% 0; }
+}
+.bird em {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  padding: 2px 8px;
+  border-radius: 9px;
+  background: var(--rim);
+  color: #171b16;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 15px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
 .bird i { font-size: 44px; font-style: normal; line-height: 1; }
 .bird b { max-width: 100%; margin-top: 3px; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
 .bird small { font-size: 12px; font-weight: 500; opacity: .85; }
@@ -1101,8 +1536,11 @@ kbd {
 
 /* Все карты комнаты, пока игра не началась */
 .lobby-cards { width: 100%; padding-top: 18px; border-top: 1px solid var(--design-line); }
-.codex { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; width: 100%; }
-.codex button { width: 100%; height: 44px; padding: 0; border: 0; font-size: 21px; cursor: default; }
+.lobby-cards .side-title { text-align: left; }
+.codex { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; width: 100%; }
+.codex button { width: 100%; height: 36px; padding: 0; border: 0; font-size: 19px; cursor: default; }
+.codex :is(.rare, .legendary) { box-shadow: inset 0 0 0 1.5px var(--rim); }
+.codex-title { margin: -2px 0 -7px; font-size: 13px; font-weight: 600; text-align: left; color: var(--design-muted); }
 
 /* Подсказки (tips.js): светлая бумажка поверх тёмной игры, значок — как клетка с доски */
 .tip {
@@ -1161,7 +1599,7 @@ kbd {
 }
 .tip[data-side="bottom"] .tip-arrow { top: -5px; bottom: auto; border-radius: 3px 0 0; }
 
-@media (max-width: 520px) {
+@media (max-width: 520px), (min-width: 560px) and (max-width: 1119px) and (max-height: 620px) {
   .tools { gap: 5px; }
   .tool { flex-direction: column; gap: 3px; padding: 0 2px; font-size: 11px; }
   .tool i { font-size: 18px; }
@@ -1188,6 +1626,6 @@ kbd {
   .card-aim:not(:disabled):hover { filter: brightness(1.1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tool.fresh, .tool.charge.flying, .card-pop, .tray { animation: none; }
+  .tool.fresh, .tool.charge.flying, .card-pop, .tray, .bird::after { animation: none; }
   .tip, .tip[data-side="bottom"] { transform: none; }
 }

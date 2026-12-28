@@ -14,6 +14,18 @@
 <link rel="stylesheet" href="fun/fun.css">
 </head>
 <body>
+<!-- Рисунки для кнопок и плиток настроек: <use href="#i-имя"> -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" stroke-width="2.6"/></symbol>
+  <symbol id="i-target" viewBox="0 0 28 28"><circle cx="14" cy="14" r="11"/><circle cx="14" cy="14" r="6"/><circle cx="14" cy="14" r="2.2" style="fill:var(--design-accent);stroke:var(--design-accent)"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 28 28"><path d="M15.5 3 5.5 16h7.2L11.5 25l10-13h-7.2z" style="fill:var(--design-present);stroke:var(--design-present)"/></symbol>
+</svg>
 
 <div class="layout">
 <aside class="side side-left" aria-label="Сведения об игре">
@@ -73,66 +85,63 @@
       <button class="icon-btn" id="networkBackBtn" type="button" aria-label="Назад" data-tip="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
       <h2>По сети</h2>
     </div>
-    <p id="inviteHint" class="invite-hint" role="status" hidden></p>
-    <div class="name-row">
-      <label for="nameInput">Ваше имя</label>
-      <input id="nameInput" type="text" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false">
-      <button class="ghost" id="randomNameBtn" type="button">Случайное</button>
-    </div>
-    <h3 class="menu-label">Войти по коду</h3>
-    <div class="join-row">
-      <input id="joinCodeInput" type="text" placeholder="КОД" maxlength="4"
-             autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">
-      <button class="ghost" id="joinBtn" type="button">Войти</button>
-    </div>
-    <div class="error" id="menuError"></div>
-    <h3 class="menu-label">Создать комнату</h3>
-    <div class="length-row">
-      <span id="raceLengthLabel">Букв в слове соревнования</span>
-      <div class="length-picker" role="group" aria-labelledby="raceLengthLabel"></div>
-    </div>
-    <div class="length-row">
-      <span id="raceGoalHint" role="status"></span>
-      <div class="goal-picker" role="group" aria-label="Режим соревнования">
-        <button type="button" data-goal="accuracy">На точность</button>
-        <button type="button" data-goal="speed">На скорость</button>
-      </div>
-    </div>
-    <div class="length-row">
-      <span id="cardsHint" role="status"></span>
-      <div class="goal-picker" role="group" aria-label="Бафы и дебафы">
-        <button type="button" data-cards="on">С бафами</button>
-        <button type="button" data-cards="off">Без них</button>
-      </div>
-    </div>
-    <div class="cards-grid">
-      <button class="mode-card" id="createRaceBtn" type="button">
-        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="2.4"><path class="art-x" d="M1.5 11.9h2.5v2.5h-2.5zM14.3 11.9h2.5v2.5h-2.5zM20.7 11.9h2.5v2.5h-2.5zM7.9 18.3h2.5v2.5h-2.5zM20.7 18.3h2.5v2.5h-2.5zM32.6 11.9h2.5v2.5h-2.5zM39 11.9h2.5v2.5h-2.5zM51.8 11.9h2.5v2.5h-2.5zM39 18.3h2.5v2.5h-2.5zM45.4 18.3h2.5v2.5h-2.5zM51.8 18.3h2.5v2.5h-2.5zM63.7 11.9h2.5v2.5h-2.5zM70.1 11.9h2.5v2.5h-2.5zM76.5 11.9h2.5v2.5h-2.5zM82.9 11.9h2.5v2.5h-2.5zM63.7 18.3h2.5v2.5h-2.5zM76.5 18.3h2.5v2.5h-2.5zM82.9 18.3h2.5v2.5h-2.5zM63.7 24.7h2.5v2.5h-2.5zM76.5 24.7h2.5v2.5h-2.5zM101.2 11.9h2.5v2.5h-2.5zM107.6 11.9h2.5v2.5h-2.5zM114 11.9h2.5v2.5h-2.5z"/><path class="art-y" d="M7.9 11.9h2.5v2.5h-2.5zM14.3 18.3h2.5v2.5h-2.5zM45.4 11.9h2.5v2.5h-2.5zM32.6 18.3h2.5v2.5h-2.5zM82.9 24.7h2.5v2.5h-2.5zM94.8 11.9h2.5v2.5h-2.5z"/><path class="art-g" d="M1.5 18.3h2.5v2.5h-2.5zM1.5 24.7h2.5v2.5h-2.5zM7.9 24.7h2.5v2.5h-2.5zM14.3 24.7h2.5v2.5h-2.5zM20.7 24.7h2.5v2.5h-2.5zM70.1 18.3h2.5v2.5h-2.5zM70.1 24.7h2.5v2.5h-2.5z"/><path class="art-e" d="M1.5 31.1h2.5v2.5h-2.5zM7.9 31.1h2.5v2.5h-2.5zM14.3 31.1h2.5v2.5h-2.5zM20.7 31.1h2.5v2.5h-2.5zM1.5 37.5h2.5v2.5h-2.5zM7.9 37.5h2.5v2.5h-2.5zM14.3 37.5h2.5v2.5h-2.5zM20.7 37.5h2.5v2.5h-2.5zM32.6 24.7h2.5v2.5h-2.5zM39 24.7h2.5v2.5h-2.5zM45.4 24.7h2.5v2.5h-2.5zM51.8 24.7h2.5v2.5h-2.5zM32.6 31.1h2.5v2.5h-2.5zM39 31.1h2.5v2.5h-2.5zM45.4 31.1h2.5v2.5h-2.5zM51.8 31.1h2.5v2.5h-2.5zM32.6 37.5h2.5v2.5h-2.5zM39 37.5h2.5v2.5h-2.5zM45.4 37.5h2.5v2.5h-2.5zM51.8 37.5h2.5v2.5h-2.5zM63.7 31.1h2.5v2.5h-2.5zM70.1 31.1h2.5v2.5h-2.5zM76.5 31.1h2.5v2.5h-2.5zM82.9 31.1h2.5v2.5h-2.5zM63.7 37.5h2.5v2.5h-2.5zM70.1 37.5h2.5v2.5h-2.5zM76.5 37.5h2.5v2.5h-2.5zM82.9 37.5h2.5v2.5h-2.5zM94.8 18.3h2.5v2.5h-2.5zM101.2 18.3h2.5v2.5h-2.5zM107.6 18.3h2.5v2.5h-2.5zM114 18.3h2.5v2.5h-2.5zM94.8 24.7h2.5v2.5h-2.5zM101.2 24.7h2.5v2.5h-2.5zM107.6 24.7h2.5v2.5h-2.5zM114 24.7h2.5v2.5h-2.5zM94.8 31.1h2.5v2.5h-2.5zM101.2 31.1h2.5v2.5h-2.5zM107.6 31.1h2.5v2.5h-2.5zM114 31.1h2.5v2.5h-2.5zM94.8 37.5h2.5v2.5h-2.5zM101.2 37.5h2.5v2.5h-2.5zM107.6 37.5h2.5v2.5h-2.5zM114 37.5h2.5v2.5h-2.5z"/></svg>
-        <span class="mode-card-title">Соревновательный</span>
-        <span class="mode-card-desc">От 2 до 4 игроков, одно слово на всех. Матч из 5 раундов</span>
-      </button>
+    <div class="error" id="menuError" role="alert"></div>
 
-      <button class="mode-card" id="createBtn" type="button">
-        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="4.8"><path class="art-x" d="M4.4 23.4h5.2v5.2h-5.2zM17.4 23.4h5.2v5.2h-5.2zM30.4 23.4h5.2v5.2h-5.2zM43.4 23.4h5.2v5.2h-5.2zM69.4 10.4h5.2v5.2h-5.2zM95.4 10.4h5.2v5.2h-5.2zM108.4 10.4h5.2v5.2h-5.2zM82.4 23.4h5.2v5.2h-5.2zM95.4 23.4h5.2v5.2h-5.2z"/><path class="art-y" d="M82.4 10.4h5.2v5.2h-5.2zM108.4 23.4h5.2v5.2h-5.2z"/><path class="art-g" d="M69.4 23.4h5.2v5.2h-5.2z"/><path class="art-e" d="M69.4 36.4h5.2v5.2h-5.2zM82.4 36.4h5.2v5.2h-5.2zM95.4 36.4h5.2v5.2h-5.2zM108.4 36.4h5.2v5.2h-5.2z"/><path class="art-dot" d="M7 26h0M20 26h0M33 26h0M46 26h0"/></svg>
-        <span class="mode-card-title">Друг с другом</span>
-        <span class="mode-card-desc">Загадывайте слова друг другу по очереди</span>
-      </button>
+    <div class="net-row">
+      <label for="nameInput">Ваше имя</label>
+      <div class="name-field">
+        <input id="nameInput" type="text" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false">
+        <button class="ghost" id="randomNameBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-dice"/></svg>Случайное</button>
+      </div>
     </div>
+
+    <div class="net-row net-create" role="group" aria-labelledby="createLabel">
+      <h3 id="createLabel">Создать комнату</h3>
+      <button class="mode-card create-card" id="createRaceBtn" type="button">
+        <span class="create-plus"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></span>
+        <span class="mode-card-title">Соревнование</span>
+        <span class="mode-card-desc">От 2 до 4 игроков, одно слово на всех. Матч из 5 раундов</span>
+        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="2.4"><path class="art-x" d="M1.5 11.9h2.5v2.5h-2.5zM14.3 11.9h2.5v2.5h-2.5zM20.7 11.9h2.5v2.5h-2.5zM7.9 18.3h2.5v2.5h-2.5zM20.7 18.3h2.5v2.5h-2.5zM32.6 11.9h2.5v2.5h-2.5zM39 11.9h2.5v2.5h-2.5zM51.8 11.9h2.5v2.5h-2.5zM39 18.3h2.5v2.5h-2.5zM45.4 18.3h2.5v2.5h-2.5zM51.8 18.3h2.5v2.5h-2.5zM63.7 11.9h2.5v2.5h-2.5zM70.1 11.9h2.5v2.5h-2.5zM76.5 11.9h2.5v2.5h-2.5zM82.9 11.9h2.5v2.5h-2.5zM63.7 18.3h2.5v2.5h-2.5zM76.5 18.3h2.5v2.5h-2.5zM82.9 18.3h2.5v2.5h-2.5zM63.7 24.7h2.5v2.5h-2.5zM76.5 24.7h2.5v2.5h-2.5zM101.2 11.9h2.5v2.5h-2.5zM107.6 11.9h2.5v2.5h-2.5zM114 11.9h2.5v2.5h-2.5z"/><path class="art-y" d="M7.9 11.9h2.5v2.5h-2.5zM14.3 18.3h2.5v2.5h-2.5zM45.4 11.9h2.5v2.5h-2.5zM32.6 18.3h2.5v2.5h-2.5zM82.9 24.7h2.5v2.5h-2.5zM94.8 11.9h2.5v2.5h-2.5z"/><path class="art-g" d="M1.5 18.3h2.5v2.5h-2.5zM1.5 24.7h2.5v2.5h-2.5zM7.9 24.7h2.5v2.5h-2.5zM14.3 24.7h2.5v2.5h-2.5zM20.7 24.7h2.5v2.5h-2.5zM70.1 18.3h2.5v2.5h-2.5zM70.1 24.7h2.5v2.5h-2.5z"/><path class="art-e" d="M1.5 31.1h2.5v2.5h-2.5zM7.9 31.1h2.5v2.5h-2.5zM14.3 31.1h2.5v2.5h-2.5zM20.7 31.1h2.5v2.5h-2.5zM1.5 37.5h2.5v2.5h-2.5zM7.9 37.5h2.5v2.5h-2.5zM14.3 37.5h2.5v2.5h-2.5zM20.7 37.5h2.5v2.5h-2.5zM32.6 24.7h2.5v2.5h-2.5zM39 24.7h2.5v2.5h-2.5zM45.4 24.7h2.5v2.5h-2.5zM51.8 24.7h2.5v2.5h-2.5zM32.6 31.1h2.5v2.5h-2.5zM39 31.1h2.5v2.5h-2.5zM45.4 31.1h2.5v2.5h-2.5zM51.8 31.1h2.5v2.5h-2.5zM32.6 37.5h2.5v2.5h-2.5zM39 37.5h2.5v2.5h-2.5zM45.4 37.5h2.5v2.5h-2.5zM51.8 37.5h2.5v2.5h-2.5zM63.7 31.1h2.5v2.5h-2.5zM70.1 31.1h2.5v2.5h-2.5zM76.5 31.1h2.5v2.5h-2.5zM82.9 31.1h2.5v2.5h-2.5zM63.7 37.5h2.5v2.5h-2.5zM70.1 37.5h2.5v2.5h-2.5zM76.5 37.5h2.5v2.5h-2.5zM82.9 37.5h2.5v2.5h-2.5zM94.8 18.3h2.5v2.5h-2.5zM101.2 18.3h2.5v2.5h-2.5zM107.6 18.3h2.5v2.5h-2.5zM114 18.3h2.5v2.5h-2.5zM94.8 24.7h2.5v2.5h-2.5zM101.2 24.7h2.5v2.5h-2.5zM107.6 24.7h2.5v2.5h-2.5zM114 24.7h2.5v2.5h-2.5zM94.8 31.1h2.5v2.5h-2.5zM101.2 31.1h2.5v2.5h-2.5zM107.6 31.1h2.5v2.5h-2.5zM114 31.1h2.5v2.5h-2.5zM94.8 37.5h2.5v2.5h-2.5zM101.2 37.5h2.5v2.5h-2.5zM107.6 37.5h2.5v2.5h-2.5zM114 37.5h2.5v2.5h-2.5z"/></svg>
+      </button>
+      <button class="mode-card create-card" id="createBtn" type="button">
+        <span class="create-plus"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></span>
+        <span class="mode-card-title">Друг с другом</span>
+        <span class="mode-card-desc">Вдвоём: загадывайте слова друг другу по очереди</span>
+        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="4.8"><path class="art-x" d="M4.4 23.4h5.2v5.2h-5.2zM17.4 23.4h5.2v5.2h-5.2zM30.4 23.4h5.2v5.2h-5.2zM43.4 23.4h5.2v5.2h-5.2zM69.4 10.4h5.2v5.2h-5.2zM95.4 10.4h5.2v5.2h-5.2zM108.4 10.4h5.2v5.2h-5.2zM82.4 23.4h5.2v5.2h-5.2zM95.4 23.4h5.2v5.2h-5.2z"/><path class="art-y" d="M82.4 10.4h5.2v5.2h-5.2zM108.4 23.4h5.2v5.2h-5.2z"/><path class="art-g" d="M69.4 23.4h5.2v5.2h-5.2z"/><path class="art-e" d="M69.4 36.4h5.2v5.2h-5.2zM82.4 36.4h5.2v5.2h-5.2zM95.4 36.4h5.2v5.2h-5.2zM108.4 36.4h5.2v5.2h-5.2z"/><path class="art-dot" d="M7 26h0M20 26h0M33 26h0M46 26h0"/></svg>
+      </button>
+      <p id="settingsNote" class="net-note"></p>
+    </div>
+
+    <div class="net-row net-join">
+      <label for="joinCodeInput" id="joinLabel">Войти по коду</label>
+      <div class="error" id="joinError" role="alert"></div>
+      <div class="code-line">
+        <div class="code-field" id="codeField">
+          <span></span><span></span><span></span><span></span>
+          <input id="joinCodeInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">
+        </div>
+        <button class="ghost" id="joinBtn" type="button">Войти</button>
+      </div>
+    </div>
+    <button class="ghost" id="ownRoomBtn" type="button">Создать свою комнату</button>
   </section>
 
   <section class="screen s-lobby">
-    <h2 id="lobbyHeading">Комната создана</h2>
-    <p class="lobby-role" id="lobbyRole">Вы — хост</p>
-    <p id="lobbySubheading">Отправьте другу код:</p>
-    <div class="room-code" id="roomCodeDisplay">----</div>
-    <div class="lobby-actions">
-      <button class="ghost" id="copyCodeBtn" type="button">Скопировать код</button>
-      <button class="ghost" id="copyLinkBtn" type="button">Скопировать ссылку</button>
+    <div class="room-head">
+      <button class="room-exit" id="cancelLobbyBtn" type="button" aria-label="Выйти из комнаты"><svg class="ico" aria-hidden="true"><use href="#i-back"/></svg><span>Выйти</span></button>
+      <h2 id="lobbyHeading">Соревнование</h2>
     </div>
-    <div id="lobbyPlayers" class="lobby-players" hidden></div>
-    <p id="lobbyStatus">Ожидание второго игрока…</p>
-    <button class="primary" id="startRaceBtn" type="button" hidden>Начать игру</button>
-    <button class="ghost" id="cancelLobbyBtn" type="button">Отменить</button>
+    <div class="room-invite">
+      <button class="room-code" id="copyCodeBtn" type="button" data-tip="Скопировать код"><span></span><span></span><span></span><span></span><span class="key-copy"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg><svg class="ico ok" aria-hidden="true"><use href="#i-check"/></svg></span></button>
+      <button class="ghost" id="copyLinkBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg><span>Скопировать ссылку</span></button>
+    </div>
+    <ul id="lobbyPlayers" class="seats" hidden></ul>
+    <div id="lobbySettings"></div>
+    <div class="room-start">
+      <button class="primary" id="startRaceBtn" type="button" hidden>Начать игру</button>
+      <p class="room-wait" id="lobbyWait"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="lobbyStatus" role="status"></span></p>
+      <div class="error" id="lobbyError" role="alert"></div>
+    </div>
     <div id="lobbyCards" class="lobby-cards" hidden></div>
   </section>
 
@@ -186,6 +195,7 @@
       <div id="standings" class="standings" hidden></div>
       <div id="soloResult" class="solo-result" hidden></div>
       <div id="secretReminder" class="secret-reminder" hidden></div>
+      <div id="matchSettings" hidden></div>
       <button class="primary" id="nextRoundBtn" type="button" hidden>Следующий раунд</button>
       <div id="tools" class="tools" hidden></div>
       <div id="keyboard"></div>
@@ -208,6 +218,7 @@
 <script src="evaluate.js" defer></script>
 <script src="socket.io.min.js" defer></script>
 <script src="tips.js" defer></script>
+<script src="settings.js" defer></script>
 <script src="fun/sound.js" defer></script>
 <script src="fun/draw.js" defer></script>
 <script src="fun/projector.js" defer></script>
