@@ -1,4 +1,5 @@
 import { normalize } from './evaluate.js';
+import { dealCards, nextRoundCards, fillCharge, viewCards, countCards } from './cards.js';
 
 export { normalize, evaluate } from './evaluate.js';
 
@@ -164,10 +165,13 @@ export function startRaceRound(room, secret, { newMatch, now = Date.now() }) {
     room.roundHistory = [];
     room.matchOver = false;
     room.matchWinners = [];
+    room.feed = [];
   } else {
     room.round++;
   }
   for (const seat of room.seats) Object.assign(seat, emptyRaceProgress());
+  if (newMatch) dealCards(room, room.seats);
+  else nextRoundCards(room, activeSeats(room));
   room.secret = secret;
   room.wordLength = secret.length;
   room.state = 'playing';
@@ -205,6 +209,9 @@ export function closeRaceRound(room) {
     const best = Math.max(...seats.map(s => s.score));
     room.matchOver = true;
     room.matchWinners = seats.filter(s => s.score === best).map(s => s.id);
+  } else {
+    // Утешение: кто не взял раунд, тому полный заряд
+    for (const seat of activeSeats(room)) if (seat !== winnerSeat) fillCharge(room, seat);
   }
 }
 
@@ -225,7 +232,10 @@ export function buildTurnState(room, role, extras = {}) {
     maxTries: extras.maxTries || MAX_TRIES,
     guesses: room.guesses,
     funMode: !!room.funMode,
-    funHard: !!(room.funMode && room.funHard),
+    cards: !!room.cards,
+    my: viewCards(seatById(room, role)),
+    feed: room.feed || [],
+    opponentCards: countCards(room.seats.find(s => s.id !== role)),
     opponentName: (room.seats.find(s => s.id !== role) || {}).name || '',
     hasHost: !!(seatById(room, 'host') || {}).socket,
     hasGuest: !!(seatById(room, 'guest') || {}).socket,
@@ -250,7 +260,9 @@ export function buildRaceState(room, id, { online = () => true } = {}) {
     wordLength: room.wordLength,
     randomLength: !!room.randomLength,
     funMode: !!room.funMode,
-    funHard: !!(room.funMode && room.funHard),
+    cards: !!room.cards,
+    my: viewCards(me),
+    feed: room.feed || [],
     raceGoal: room.raceGoal || 'accuracy',
     maxTries: room.maxTries,
     maxPlayers: MAX_RACE_PLAYERS,
@@ -269,6 +281,7 @@ export function buildRaceState(room, id, { online = () => true } = {}) {
       score: seat.score,
       ready: seat.ready,
       tries: seat.guesses.length,
+      cards: countCards(seat),
       finished: seat.finished,
       solved: seat.solvedAt !== null,
       results: seat.guesses.map(g => g.result)

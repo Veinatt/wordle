@@ -12,7 +12,7 @@ import { FILMS } from "./films.js";
 import { Ink } from "./ink.js";
 import { tricks, bang, screen, LAMP, EYE } from "./over.js";
 
-const ABC = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
+const ABC = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ67"; // цифры — для «Сикс севен»
 const FONT = '"Rubik", system-ui, sans-serif';
 
 // Картинка буквы для лепки: высота прописной буквы — cap пикселей

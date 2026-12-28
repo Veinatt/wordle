@@ -85,8 +85,9 @@
   .fun-bait { animation: none; }
 }
 
+/* Прокручивается вместе с меню: иначе на маленьком телефоне ложилась бы на кнопки */
 .fun-menu {
-  position: fixed;
+  position: absolute;
   top: calc(8px + env(safe-area-inset-top));
   right: calc(8px + env(safe-area-inset-right));
   z-index: 50;
@@ -156,10 +157,10 @@
   line-height: 1.15;
   cursor: pointer;
 }
-:is(.fun-list, .fun-pranks) button:disabled { background: #202520; color: #7f887f; cursor: default; }
+:is(.fun-list, .fun-pranks) button:is(:disabled, [aria-disabled="true"]) { background: #202520; color: #7f887f; cursor: default; }
 .fun-menu button:focus-visible { outline: 2px solid var(--design-accent); outline-offset: 2px; }
 @media (hover: hover) {
-  :is(.fun-list, .fun-pranks) button:not(:disabled):hover { background: #384138; }
+  :is(.fun-list, .fun-pranks) button:not(:disabled, [aria-disabled="true"]):hover { background: #384138; }
 }
 
 .fun-room { padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid #343b34; }
@@ -281,3 +282,8 @@ body.hard::before {
 }
 /* Качка и тряска не должны вызывать полосы прокрутки */
 html:has(.fun-quake), html:has(.fun-tipsy) { overflow: hidden; }
+
+/* Склероз: цвета на клавишах и на доске забыты */
+body.amnesia .key:is(.correct, .present, .absent) { background: #3a413a; color: var(--design-text); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .28); }
+body.amnesia #board .tile:is(.correct, .present, .absent) { background: var(--design-absent); border-color: var(--design-absent); color: var(--design-absent-text); }
+body.amnesia #board .tile[data-hint]::before { opacity: 0; }

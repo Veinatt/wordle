@@ -1,5 +1,5 @@
 /* Реквизит и декорации */
-import { TAU, lerp, clamp, V, M, MAT, C, lin } from "./math.js";
+import { TAU, lerp, clamp, hash, V, M, MAT, C, lin } from "./math.js";
 import { Mesh, sculpt, sdf } from "./sculpt.js";
 import { W, make } from "./cast.js";
 
@@ -461,5 +461,110 @@ export const PROPS = {
         m.lathe([[.29, .01], [.24, .10], [0, .22]], [.10, .03, .02], 24);
         m.as(MAT.wood).tube([[0, .28, 0], [0, 1.45, 0]], .034, C.wood, 10);
         m.ball([0, 1.46, 0], .045, C.wood, 12, 8);
+    }),
+
+    /* ---- Меч в камне ---- */
+    sword: () => make(MAT.metal, m => {      // гарда в y = 0, клинок вниз, рукоять вверх
+        const w = .092, h = .024, L = -1.35, tip = -1.62, side = make(MAT.metal, q => {
+            q.quad([0, L, h], [w, L, 0], [w, 0, 0], [0, 0, h], [.78, .82, .90]);
+            q.quad([-w, L, 0], [0, L, h], [0, 0, h], [-w, 0, 0], [.62, .66, .74]);
+            q.quad([0, tip, 0], [w, L, 0], [0, L, h], [0, L, h], [.78, .82, .90]);
+            q.quad([0, tip, 0], [0, L, h], [-w, L, 0], [-w, L, 0], [.62, .66, .74]);
+        });
+        m.add(side, trs(0, 0, 0)).add(side, trs(0, 0, 0, 0, Math.PI, 0));
+        m.tube([[-.30, .07, 0], [-.16, .02, 0], [0, .03, 0], [.16, .02, 0], [.30, .07, 0]], .036, C.gold, 12);
+        for (const s of [1, -1]) m.ball([s * .31, .075, 0], .052, C.gold, 14, 10);
+        m.as(MAT.leather).tube([[0, .04, 0], [0, .44, 0]], .034, C.dark, 12);
+        m.as(MAT.metal).ball([0, .49, 0], .066, C.gold, 18, 12);
+        m.as(MAT.gloss).ball([0, .035, .03], .036, C.red, 14, 10);
+    }),
+    crown: () => make(MAT.metal, m => {
+        m.lathe([[.25, 0], [.265, .02], [.27, .15], [.245, .15], [.235, .02], [.25, 0]], C.gold, 40);
+        for (let i = 0; i < 8; i++) {
+            const a = i / 8 * TAU, s = Math.sin(a), c = Math.cos(a);
+            m.as(MAT.metal).tube([[s * .257, .12, c * .257], [s * .272, .22, c * .272], [s * .286, .32, c * .286]], u => .062 * (1 - u * .8), C.gold, 10);
+            m.ball([s * .288, .335, c * .288], .027, C.gold, 12, 8);
+            m.as(MAT.gloss).ball([s * .268, .085, c * .268], .030, i % 2 ? C.red : C.blue, 12, 8);
+        }
+        m.as(MAT.cloth).ball([0, .10, 0], [.235, .14, .235], lin(0x8f1230), 24, 12);
+    }),
+
+    /* ---- Футбол ---- */
+    football: () => {                       // радиус 1, чёрные пятна в вершинах икосаэдра
+        const g = (1 + Math.sqrt(5)) / 2, spots = [];
+        for (const a of [1, -1]) for (const b of [g, -g]) spots.push(V.norm([0, a, b]), V.norm([a, b, 0]), V.norm([b, 0, a]));
+        return sculpt((x, y, z, col) => {
+            const r = Math.hypot(x, y, z), n = [x / r, y / r, z / r], k = Math.max(...spots.map(s => V.dot(s, n))), seam = Math.abs(k - .925) < .006;
+            const d = r - 1 + (seam ? .018 : 0);
+            return col ? [d, ...(k > .925 ? [.02, .02, .025] : [.84, .83, .80])] : d;
+        }, [-1.06, -1.06, -1.06], [1.06, 1.06, 1.06], 72, MAT.gloss, .05);
+    },
+
+    /* ---- Дуэль ---- */
+    tumbleweed: () => make(MAT.wood, m => { // радиус 1
+        for (let i = 0; i < 16; i++) {
+            const a = i * 2.4, b = i * 1.1, R = trs(0, 0, 0, a, b, 0, .80 + (i % 4) * .06);
+            m.add(make(MAT.wood, q => q.tube(Array.from({ length: 20 }, (_, k) => {
+                const u = k / 20 * TAU;
+                return [Math.sin(u) + Math.sin(u * 5 + i) * .07, Math.sin(u * 3 + i) * .16, Math.cos(u) + Math.cos(u * 4 + i) * .07];
+            }), .020, [.42, .27, .13], 5, true)), R);
+        }
+    }),
+    // Пистолет для вантузов: ствол вдоль +z, ладонь в начале координат
+    popgun: () => make(MAT.gloss, m => {
+        m.add(make(MAT.metal, q => q.lathe([[.0, 0], [.055, 0], [.060, .30], [.085, .36], [.075, .36], [.05, .30], [.0, .30]], C.gold, 24)), trs(0, .10, .02, Math.PI / 2));
+        m.as(MAT.wood).tube([[0, -.09, -.06], [0, .02, -.02], [0, .10, .08]], .040, C.wood, 10);
+        m.as(MAT.metal).box(0, .10, .02, .09, .11, .16, C.steel, .02);
+        m.tube([[0, .15, -.05], [0, .22, -.09]], .015, C.steel, 6);
+    }),
+
+    /* ---- Айсберг ---- */
+    // Сколотые грани: каждая глыба — пересечение плоскостей. Спереди ровная стена под слово: центр [0, 3, 1.5], наклон −.10
+    iceberg: () => {
+        const through = (n, p) => {
+            const u = V.norm(n);
+            return [...u, V.dot(u, p)];
+        };
+        const shard = (x, z, h, r, n, s) => Array.from({ length: n }, (_, i) => {
+            const a = (i + hash(s + i) * .6) / n * TAU, e = Math.atan2(r * (.8 + hash(s + i * 3) * .4), h * (.95 + hash(s + i * 5) * .4)), q = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)];
+            return [...q, V.dot(q, [x, h, z])];
+        });
+        const rocks = [
+            [through([0, .10, .995], [0, 3, 1.5]), through([.1, .25, -.97], [0, 0, -1.8]), through([-.98, .14, .12], [-2.9, 0, .5]), through([.97, .18, .16], [2.9, 0, .5]), through([-.30, .95, .08], [-.6, 4.75, 0]), through([.42, .90, .10], [.9, 4.4, 0]), through([-.62, .20, .75], [-2.5, 2, 1.1]), through([.55, .30, .78], [2.6, 1.6, 1.1])],
+            shard(.4, 1.5, 1.7, 1.3, 7, 3), shard(-1.9, 1.3, 2.3, .9, 6, 11), shard(2.3, .8, 2.6, .8, 6, 23), shard(-2.6, -.4, 3.3, .9, 6, 31), shard(1.6, -1.1, 3.9, 1.1, 7, 47)
+        ];
+        const joint = (a, b) => {                   // рёбра чуть оплавлены
+            const h = Math.max(0, .09 - Math.abs(a - b)) / .09;
+            return Math.max(a, b) + h * h * .0225;
+        };
+        const solid = (x, y, z) => Math.max(-y - .5, Math.min(...rocks.map(f => f.reduce((d, p) => joint(d, p[0] * x + p[1] * y + p[2] * z - p[3]), -9))));
+        return sculpt((x, y, z, col) => {
+            const d = solid(x, y, z);
+            if (!col) return d;
+            // На пологих гранях снег, в толще — синие прожилки
+            const up = clamp((solid(x, y + .02, z) - d) / .02 * 2 - .9), vein = Math.exp(-(((Math.sin(x * 1.3 + y * .8 + z * .9 + Math.sin(y * 1.7 + x) * .5)) / .10) ** 2)), k = clamp(y / 4.6) * (1 - vein * .75);
+            return [d, lerp(lerp(.05, .27, k), .84, up), lerp(lerp(.22, .54, k), .91, up), lerp(lerp(.42, .76, k), .98, up)];
+        }, [-3.2, -.6, -2.4], [3.2, 5, 2.9], 92, MAT.jelly, .14);
+    },
+    // Круг на воде
+    ripple: () => make(MAT.gloss, m => m.lathe([[.965, 0], [1, .012], [1.035, 0]], [1, 1, 1], 64)),
+    // Нос лайнера: форштевень в z = 0, палуба в y = 0, корпус уходит в −z
+    prow: () => make(MAT.gloss, m => {
+        const LEN = 16, half = u => 3.1 * (1 - (1 - Math.min(1, u * 1.5)) ** 2.4) ** .8, zAt = (u, y) => -u * LEN + y * .28 * (1 - u);
+        const band = (y0, y1, col) => {
+            for (const s of [1, -1]) m.grid(40, 6, (u, v) => {
+                const y = lerp(y0, y1, v);
+                return [s * (half(u) * (1 + Math.min(0, y) * .10) + .03), y, zAt(u, y)];
+            }, col, (u, v) => [0, lerp(y0, y1, v), zAt(u, 0) - .4]);
+        };
+        band(.42, .05, C.white);
+        band(.05, -2.6, [.018, .020, .030]);
+        band(-2.6, -4.4, lin(0x8a1c1c));
+        for (const s of [1, -1]) {           // борт изнутри и планширь
+            m.grid(40, 1, (u, v) => [s * (half(u) - .06), lerp(.42, -.02, v), zAt(u, 0) - .10], C.white, u => [s * 9, 0, zAt(u, 0)]);
+            m.as(MAT.wood).tube(Array.from({ length: 26 }, (_, i) => [s * half(i / 25), .45, zAt(i / 25, 0)]), .055, C.wood, 8);
+            m.as(MAT.gloss);
+        }
+        m.as(MAT.wood).grid(40, 10, (u, v) => [(v * 2 - 1) * half(u), 0, zAt(u, 0)], [.48, .30, .16], u => [0, -9, zAt(u, 0)]);
     })
 };

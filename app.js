@@ -3,7 +3,6 @@
 
     const {
         SERVER_URL,
-        LETTERS,
         KB_LAYOUT,
         STATE_RANK,
         SOLO_WORD_LENGTH
@@ -72,15 +71,21 @@
     const raceTimerEl = document.getElementById("raceTimer");
     const standingsEl = document.getElementById("standings");
     const gameBottomEl = document.getElementById("gameBottom");
+    const toolsEl = document.getElementById("tools");
     const soloStatsLine = document.getElementById("soloStatsLine");
     const matchSummaryEl = document.getElementById("matchSummary");
     // Боковые панели видны только на широком экране (та же граница в design.css)
     const soloResultEl = document.getElementById("soloResult");
+    const trayBtn = document.getElementById("trayBtn");
+    const trayEl = document.getElementById("tray");
+    const lobbyCardsEl = document.getElementById("lobbyCards");
     const layoutEl = document.querySelector(".layout");
     const sideInfoEl = document.getElementById("sideInfo");
     const sideExtraEl = document.getElementById("sideExtra");
     const sideOpponentsEl = document.getElementById("sideOpponents");
     const wideQuery = window.matchMedia("(min-width: 1120px)");
+    // Подсказка к элементу: { title, text, icon, tone, foot, tap } (tips.js)
+    const tip = window.WordleTip || (node => node);
     /* =====================================================================
        Состояние
        ===================================================================== */
@@ -121,6 +126,10 @@
         matchWinners: [],
         roundHistory: [],
         finishDeadline: null,
+        cards: false, // комната с бафами и дебафами
+        my: null, // своя рука, заряд и щиты
+        feed: [], // кто кому что кинул, новые в конце
+        known: {}, // что открыли бафы и подсказки: letters, has, gone
     };
 
     // «Друг с другом» на одном устройстве: игроки загадывают по очереди
@@ -135,7 +144,8 @@
         score: {
             p1: 0,
             p2: 0
-        }
+        },
+        words: 0 // сколько раз в раунде нажали «Слово»
     };
 
     // «Против бота»: компьютер загадывает слово из словаря, игрок угадывает
@@ -146,7 +156,9 @@
         wordLength: 0,
         guesses: [],
         maxTries: 6,
-        lastWord: null
+        lastWord: null,
+        opened: {}, // буквы, открытые за серию: место → буква
+        words: 0
     };
 
     /* =====================================================================
@@ -223,7 +235,7 @@
     } catch (e) {}
 
     function setupGoalPicker() {
-        const buttons = document.querySelectorAll(".goal-picker button");
+        const buttons = document.querySelectorAll("[data-goal]");
         const refresh = () => {
             buttons.forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.goal === chosenRaceGoal)));
             document.getElementById("raceGoalHint").textContent = RACE_GOAL_HINTS[chosenRaceGoal];
@@ -232,6 +244,30 @@
             chosenRaceGoal = btn.dataset.goal;
             try {
                 localStorage.setItem(RACE_GOAL_KEY, chosenRaceGoal);
+            } catch (e) {}
+            refresh();
+        }));
+        refresh();
+    }
+
+    /* ---- Бафы и дебафы в новой комнате ---- */
+    const CARDS_KEY = "wordle-cards-v1";
+    let chosenCards = true;
+    try {
+        chosenCards = localStorage.getItem(CARDS_KEY) !== "off";
+    } catch (e) {}
+
+    function setupCardsPicker() {
+        const buttons = document.querySelectorAll("[data-cards]");
+        const refresh = () => {
+            buttons.forEach(btn => btn.setAttribute("aria-pressed", String((btn.dataset.cards === "on") === chosenCards)));
+            document.getElementById("cardsHint").textContent = chosenCards ?
+                "Открывайте буквы, ловите карты и кидайте их в соперников" : "Обычная игра без карт";
+        };
+        buttons.forEach(btn => btn.addEventListener("click", () => {
+            chosenCards = btn.dataset.cards === "on";
+            try {
+                localStorage.setItem(CARDS_KEY, chosenCards ? "on" : "off");
             } catch (e) {}
             refresh();
         }));
@@ -266,6 +302,7 @@
     }
     setupLengthPickers();
     setupGoalPicker();
+    setupCardsPicker();
 
     function isKnownWord(n) {
         return DICTIONARY.indexOf(n) !== -1;
@@ -348,6 +385,8 @@
      Статистика solo в localStorage
      ===================================================================== */
     const SOLO_STATS_KEY = "wordle-solo-stats-v1";
+    const HINT_EVERY = 3; // подсказка за каждые столько побед подряд
+    const HINT_MAX = 3;
 
     const soloStats = (() => {
         const DEFAULT = {
@@ -356,7 +395,9 @@
             totalWins: 0,
             totalGames: 0,
             lastBrokenStreak: 0,
-            recordBroken: false
+            recordBroken: false,
+            hints: 0,
+            hintEarned: false // последняя победа принесла подсказку
         };
 
         function load() {
@@ -366,13 +407,17 @@
                     ...DEFAULT
                 };
                 const d = JSON.parse(raw) || {};
+                const streak = Math.max(0, Number(d.streak) || 0);
                 return {
-                    streak: Math.max(0, Number(d.streak) || 0),
+                    streak,
                     bestStreak: Math.max(0, Number(d.bestStreak) || 0),
                     totalWins: Math.max(0, Number(d.totalWins) || 0),
                     totalGames: Math.max(0, Number(d.totalGames) || 0),
                     lastBrokenStreak: Math.max(0, Number(d.lastBrokenStreak) || 0),
-                    recordBroken: !!d.recordBroken
+                    recordBroken: !!d.recordBroken,
+                    // Серия, набранная до появления подсказок, тоже считается
+                    hints: Math.min(HINT_MAX, d.hints === undefined ? Math.floor(streak / HINT_EVERY) : Math.max(0, Number(d.hints) || 0)),
+                    hintEarned: !!d.hintEarned
                 };
             } catch (e) {
                 return {
@@ -408,6 +453,16 @@
             get recordBroken() {
                 return !!data.recordBroken;
             },
+            get hints() {
+                return data.hints;
+            },
+            get hintEarned() {
+                return data.hintEarned;
+            },
+            spendHint() {
+                data.hints = Math.max(0, data.hints - 1);
+                save(data);
+            },
 
             addWin() {
                 const prevBest = data.bestStreak;
@@ -415,6 +470,8 @@
                 data.totalGames += 1;
                 data.totalWins += 1;
                 data.lastBrokenStreak = 0;
+                data.hintEarned = data.streak % HINT_EVERY === 0 && data.hints < HINT_MAX;
+                if (data.hintEarned) data.hints++;
 
                 if (data.streak > prevBest) {
                     data.bestStreak = data.streak;
@@ -511,7 +568,9 @@
                     wordLength: saved.solo.wordLength,
                     guesses: Array.isArray(saved.solo.guesses) ? saved.solo.guesses : [],
                     maxTries: saved.solo.maxTries || 6,
-                    lastWord: saved.solo.lastWord || null
+                    lastWord: saved.solo.lastWord || null,
+                    opened: saved.solo.opened || {},
+                    words: saved.solo.words || 0
                 });
                 state.mode = "local";
                 state.gameMode = "solo";
@@ -538,7 +597,8 @@
                     score: saved.hotseat.score || {
                         p1: 0,
                         p2: 0
-                    }
+                    },
+                    words: saved.hotseat.words || 0
                 });
                 state.mode = "local";
                 state.gameMode = "turn";
@@ -620,7 +680,9 @@
 
         // Размеры доски можно измерить, только когда игровой экран уже показан
         const show = () => {
+            const changed = appEl.dataset.screen !== target;
             appEl.dataset.screen = target;
+            if (changed) window.scrollTo(0, 0); // прокрутка прошлого экрана новому не нужна
             if (target === "game" && inGameState()) renderGame();
             fun("wake");
         };
@@ -702,7 +764,7 @@
             7: 5
         })[n] || 6 : 8;
         const height = appEl.dataset.screen === "game" ? appEl.clientHeight : window.innerHeight - 16;
-        let reserved = 52 + 42 + 16 + keyboardHeight(); // шапка, сообщение, отступы
+        let reserved = 52 + 42 + 16 + TOOLS_HEIGHT + keyboardHeight(); // шапка, сообщение, отступы, кнопки помощи
         if (state.gameMode === "race" && !wideQuery.matches) reserved += opponentSlot().height;
 
         const cap = !wideQuery.matches || window.innerHeight < 900 ? 76 : window.innerHeight < 1000 ? 84 : 96;
@@ -771,6 +833,7 @@
         visibleGuesses().forEach(g => g.result.forEach((mark, i) => {
             if (mark === "correct") hints[i] = g.guess[i];
         }));
+        Object.assign(hints, state.known.letters);
         for (let r = 0; r < state.maxTries; r++) {
             const rowEl = boardEl.children[r];
             const g = state.guesses[r];
@@ -820,7 +883,7 @@
 
     /* Тайный режим хохотушек. Хост в любой момент дописывает к адресу ?urag=on
        (или #urag=on, тогда без перезагрузки) — и приколы включаются у всей комнаты.
-       urag=hard — то же и режим «Жесть», urag=off выключает всё. У остальных игроков параметр ничего не делает. */
+       urag=off выключает всё. Вне комнаты urag=hard включает «Жесть» себе. У остальных игроков параметр ничего не делает. */
     const URAG_VALUES = ["on", "hard", "off"];
     const URAG_KEY = "wordle-urag"; // ждёт, пока игрок окажется хостом комнаты
 
@@ -851,8 +914,7 @@
         if (!value || state.mode !== "network" || !state.roomId || !amHost() || !socket.connected) return;
         sessionStorage.removeItem(URAG_KEY);
         socket.emit("set-fun-mode", {
-            on: value !== "off",
-            hard: value === "hard"
+            on: value !== "off"
         }, () => {});
     }
 
@@ -860,12 +922,8 @@
     function syncFunRoom() {
         fun("room", state.mode === "network" ? {
             on: state.funMode,
-            hard: state.funHard,
+            cards: state.cards,
             host: amHost(),
-            setHard: hard => socket.emit("set-fun-mode", {
-                on: true,
-                hard
-            }, () => {}),
             prank: kind => socket.emit("prank", {
                 kind
             }, () => {})
@@ -1015,6 +1073,10 @@
         visibleGuesses().forEach(g => {
             for (let i = 0; i < g.guess.length; i++) updateKey(g.guess[i], g.result[i]);
         });
+        const { letters = {}, has = [], gone = [] } = state.known;
+        Object.values(letters).forEach(ch => updateKey(ch, "correct"));
+        has.forEach(ch => updateKey(ch, "present"));
+        gone.forEach(ch => updateKey(ch, "absent"));
     }
 
     /* =====================================================================
@@ -1078,6 +1140,242 @@
         el.dataset.state = res;
         el.classList.remove("absent", "present", "correct");
         el.classList.add(res);
+    }
+
+    /* =====================================================================
+       Кнопки помощи: подходящее слово, буква за серию, карты
+       ===================================================================== */
+    const TOOLS_HEIGHT = 60; // вместе с отступом; высота кнопок — .tools в design.css
+    const WORDS_PER_ROUND = 1;
+    const WORDS_KEY = "wordle-words-used"; // комната и сколько раз нажали: переживает перезагрузку
+    let netWords = 0;
+
+    function setNetWords(n) {
+        netWords = n;
+        try {
+            sessionStorage.setItem(WORDS_KEY, `${state.roomId}:${n}`);
+        } catch (e) {}
+    }
+
+    function loadNetWords() {
+        try {
+            const [room, n] = (sessionStorage.getItem(WORDS_KEY) || "").split(":");
+            netWords = room === state.roomId ? Number(n) || 0 : 0;
+        } catch (e) {}
+    }
+
+    function wordsLeft() {
+        const used = state.mode === "network" ? netWords : state.gameMode === "solo" ? solo.words : hotseat.words;
+        return Math.max(0, WORDS_PER_ROUND - used);
+    }
+
+    // Слово из словаря, которое не спорит ни с одним открытым цветом
+    function suggestWord() {
+        const known = {
+            guesses: visibleGuesses(),
+            ...state.known
+        };
+        for (const list of [ANSWERS, DICTIONARY]) {
+            const good = list.filter(w => w.length === state.wordLength && shared.fits(w, known));
+            if (good.length) return good[Math.floor(Math.random() * good.length)];
+        }
+        return null;
+    }
+
+    function useWord() {
+        if (!canType() || state.revealRow >= 0 || !wordsLeft()) return;
+        const word = suggestWord();
+        if (!word) {
+            note("Подходящих слов в словаре нет");
+            return;
+        }
+        if (state.mode === "network") setNetWords(netWords + 1);
+        else if (state.gameMode === "solo") solo.words++;
+        else hotseat.words++;
+        state.current = word;
+        renderBoard();
+        renderTools();
+        saveLocalState();
+        fun("key", word[word.length - 1]);
+    }
+
+    // Буква за серию побед: только против бота
+    function useStreakHint() {
+        if (state.gameMode !== "solo" || !canType() || state.revealRow >= 0 || !soloStats.hints) return;
+        const shut = [...solo.secret].map((_, i) => i)
+            .filter(i => !(i in solo.opened) && !solo.guesses.some(g => g.result[i] === "correct"));
+        if (!shut.length) {
+            note("Все буквы уже открыты");
+            return;
+        }
+        const place = shut[Math.floor(Math.random() * shut.length)];
+        solo.opened[place] = solo.secret[place];
+        soloStats.spendHint();
+        soloApply();
+        showOpened(place, solo.secret[place]);
+    }
+
+    function showOpened(place, letter) {
+        const row = boardEl.children[state.guesses.length];
+        if (row && !prefersReducedMotion()) replayClass(row.children[place], "flip");
+        note(`Открыта буква «${letter.toUpperCase()}», ${place + 1}-я по счёту`);
+    }
+
+    // Недоступная кнопка остаётся живой для подсказки: из неё видно, почему нажать нельзя
+    function tool(icon, label, count, about, onClick) {
+        const b = el("button", "tool");
+        b.type = "button";
+        b.setAttribute("aria-disabled", String(!count || !canType()));
+        b.append(el("i", "", icon), el("span", "", label), el("b", "", count));
+        b.addEventListener("click", onClick);
+        return tip(b, { icon, ...about });
+    }
+
+    const cardsUi = window.WordleCards && window.WordleCards.hand({
+        box: toolsEl,
+        charging: () => state.isSetter ?
+            "Чем меньше букв соперник откроет за попытку, тем больше заряда достанется вам" :
+            "Новая жёлтая буква даёт 1, новая зелёная 2, попавший в вас дебаф 1" +
+            (state.gameMode === "race" ? ". Проигранный раунд заряжает полностью" : ""),
+        // Карты летают над доской, а на широком экране ещё и за её краями
+        field: () => {
+            const app = appEl.getBoundingClientRect(), beyond = Math.max(0, Math.min(90, app.left - 8));
+            return {
+                left: app.left - beyond,
+                right: app.right + beyond,
+                top: boardEl.getBoundingClientRect().top,
+                bottom: toolsEl.getBoundingClientRect().top - 8
+            };
+        },
+        // Без анимации карты стоят по бокам доски, а где тесно — под сообщением
+        // или на самой доске, но не на строке ввода
+        spots: (w, h) => {
+            const board = boardEl.getBoundingClientRect(), text = messageEl.getBoundingClientRect(), gap = 8;
+            const x = (board.left + board.right) / 2, y = (board.top + board.bottom) / 2;
+            if (board.left >= w + gap * 2) return [[board.left - gap - w / 2, y], [board.right + gap + w / 2, y]];
+            const row = boardEl.querySelector(".row.active");
+            let top = toolsEl.getBoundingClientRect().top - gap - h;
+            if (top < text.bottom) top = text.top - gap - h;
+            if (row && row.getBoundingClientRect().bottom > top && row.getBoundingClientRect().top < top + h) top = board.top;
+            return [[x - gap - w / 2, top + h / 2], [x + gap + w / 2, top + h / 2]];
+        },
+        take: (drop, kind, done) => emitAck("catch-card", {
+            drop,
+            kind
+        }, res => done(!!res && !res.error)),
+        say: (what, info, node) => {
+            if (what === "fly") note("Ловите одну из двух карт!", 4500);
+            else if (what === "caught") note(`Поймано: ${info.icon} ${info.name}`);
+            else note("Упустили обе. Одно деление заряда осталось");
+            fun("cards", {
+                what,
+                node
+            });
+        },
+        helps: () => canType() || (state.busy && !state.isSetter),
+        targets: kind => cardRivals().map(p => {
+            const note = p.away ? "не в сети" : kind === "steal" ? (p.cards ? "" : "карт нет") : p.done ? "уже закончил" : "";
+            return {
+                id: p.id,
+                name: p.name,
+                note,
+                off: !!note
+            };
+        }),
+        play: (card, target, done) => emitAck("use-card", {
+            card: card.id,
+            target
+        }, res => {
+            done();
+            if (!res || res.error) flash((res && res.error) || "Ошибка", "warn");
+            else showPlayed(res);
+        })
+    });
+
+    // Соперники одинаково для обоих сетевых режимов
+    function cardRivals() {
+        if (state.gameMode === "race") {
+            return opponents().filter(p => !p.left).map(p => ({
+                id: p.id,
+                name: playerName(p),
+                cards: p.cards,
+                done: p.finished,
+                away: !p.online
+            }));
+        }
+        return [{
+            id: state.role === "host" ? "guest" : "host",
+            name: rivalName(),
+            cards: state.opponentCards,
+            done: !state.isSetter,
+            away: state.disconnectedOpponent
+        }];
+    }
+
+    // Что сделал мой баф. О дебафе расскажет событие card: его видят все
+    function showPlayed(res) {
+        const list = (res.letters || []).map(ch => ch.toUpperCase()).join(", ");
+        if (res.kind === "letter") showOpened(res.place, res.letter);
+        else if (res.kind === "xray") note(`В слове есть буква «${res.letter.toUpperCase()}»`);
+        else if (res.kind === "broom") note(`Этих букв нет: ${list}`);
+        else if (res.kind === "shield") note("Щит поставлен");
+        else if (res.kind === "bounce") note("Бумеранг наготове");
+        else if (res.kind === "only") note(`Слово только из этих букв: ${list}`);
+        else if (res.kind === "steal") note(`Ваша добыча: ${window.WordleCards.about(res.loot).name}`);
+    }
+
+    function onCard(e) {
+        if (!inGameState() || !window.WordleCards) return;
+        const info = window.WordleCards.about(e.kind), me = state.role;
+        if (e.kind === "steal") {
+            if (e.from !== me) note(`${seatName(e.from)}: ${info.icon} кража${e.to === me ? " вашей карты" : ` у игрока ${seatName(e.to)}`}`);
+            return;
+        }
+        const end = {
+            blocked: " · щит отбил",
+            returned: " · бумеранг вернул"
+        }[e.outcome] || "";
+        note(`${seatName(e.from)} → ${e.to === me ? "вам" : seatName(e.to)}: ${info.icon} ${info.name}${end}`, 3200);
+        const victim = e.outcome === "hit" ? e.to : e.outcome === "returned" ? e.from : null;
+        if (victim === me && state.serverState === "playing") fun("debuff", e.kind);
+        else if (e.outcome === "blocked" && e.to === me) fun("blocked");
+    }
+
+    let toolsKey = ""; // что нарисовано сейчас
+
+    function renderTools() {
+        const playing = inGameState() && state.serverState === "playing";
+        const guessing = playing && !state.isSetter && !state.myFinished;
+        const my = playing && state.mode === "network" && state.cards && cardsUi ? state.my : null;
+        const left = wordsLeft(), solo = state.gameMode === "solo", hints = soloStats.hints;
+        // Без нужды кнопки не пересоздаём: слетали бы фокус и подсказка
+        const key = JSON.stringify([solo, state.isSetter, guessing && [left, hints, canType()], my && [my.hand, my.charge, !!my.drop]]);
+        if (key !== toolsKey) {
+            toolsKey = key;
+            const nodes = [];
+            if (guessing) {
+                nodes.push(tool("🔮", "Слово", left, {
+                    title: "Подходящее слово",
+                    text: "Впишет в строку слово, которое не спорит с открытыми цветами",
+                    foot: left ? (solo ? "Один раз на каждое слово" : "Один раз за раунд") : (solo ? "На это слово уже потрачено" : "В этом раунде уже потрачено")
+                }, useWord));
+                if (solo) {
+                    nodes.push(tool("🔑", "Буква", hints, {
+                        title: "Буква за серию",
+                        text: "Откроет одну букву на своём месте",
+                        foot: hints ? `Даётся за каждые ${HINT_EVERY} победы подряд` : `Угадайте ${HINT_EVERY} слова подряд, чтобы получить`
+                    }, useStreakHint));
+                }
+            }
+            if (my) nodes.push(...cardsUi.render(my));
+            else if (cardsUi) cardsUi.reset();
+            // Открытое окошко карты живёт рядом с кнопками, его не трогаем
+            toolsEl.querySelectorAll(".tool").forEach(node => node.remove());
+            toolsEl.prepend(...nodes);
+            toolsEl.hidden = !nodes.length;
+        }
+        // Карты вылетают, когда открылся последний ряд
+        if (my && appEl.dataset.screen === "game" && (state.revealRow < 0 || !my.drop)) cardsUi.fly(my.drop);
     }
 
     /* =====================================================================
@@ -1197,6 +1495,7 @@
         hotseat.secret = n;
         hotseat.wordLength = n.length;
         hotseat.guesses = [];
+        hotseat.words = 0;
         hotseat.phase = "pass";
         secretInput.value = "";
         state.current = "";
@@ -1296,6 +1595,8 @@
         solo.secret = w;
         solo.lastWord = w;
         solo.guesses = [];
+        solo.opened = {};
+        solo.words = 0;
         solo.phase = "playing";
     }
 
@@ -1309,6 +1610,9 @@
             guesses: solo.guesses,
             isSetter: false,
             secret: solo.secret,
+            known: {
+                letters: solo.opened
+            },
             hasHost: true,
             hasGuest: true
         });
@@ -1349,6 +1653,18 @@
        Сообщения
        ===================================================================== */
     let flashTimer = null;
+    let noteUntil = 0; // пока сообщение о карте на экране, счётчик попыток его не затирает
+
+    function note(text, ms = 2600) {
+        noteUntil = Date.now() + ms;
+        messageEl.textContent = text;
+        messageEl.className = "note";
+        clearTimeout(flashTimer);
+        flashTimer = setTimeout(() => {
+            noteUntil = 0;
+            if (inGameState()) renderGameMessage();
+        }, ms);
+    }
 
     function buzz() {
         if (navigator.vibrate) navigator.vibrate(40);
@@ -1359,6 +1675,7 @@
             buzz();
             fun("warn");
         }
+        noteUntil = 0;
         messageEl.textContent = text;
         messageEl.className = cls || "";
         const row = boardEl.children[state.guesses.length];
@@ -1397,7 +1714,15 @@
         }
         state.opponentName = s.opponentName || "";
         state.funMode = !!s.funMode;
-        state.funHard = !!s.funHard;
+        state.cards = !!s.cards;
+        state.my = s.my || null;
+        state.opponentCards = s.opponentCards || 0;
+        state.feed = s.feed || [];
+        state.known = s.known || (s.my ? {
+            letters: s.my.letters,
+            has: s.my.has,
+            gone: s.my.gone
+        } : {});
         state.winner = s.winner || null;
         state.myFinished = !!s.finished;
         state.players = s.players || [];
@@ -1420,6 +1745,11 @@
             state.current = "";
         }
         if (state.mode === "network" && state.guesses.length > prevGuessCount) state.current = "";
+        if (state.mode === "network" && s.state === "playing" && prevState !== "playing") {
+            // После перезагрузки страницы раунд тот же, иначе начался новый
+            if (prevState === "landing") loadNetWords();
+            else setNetWords(0);
+        }
 
         if (state.mode === "local" && state.gameMode === "solo") {
             if (prevState === "playing" && s.state === "won") {
@@ -1441,6 +1771,7 @@
             roomCodeDisplay.replaceChildren(...(state.roomId || "----").split("").map(ch => el("span", "", ch)));
             startRaceBtn.hidden = !(isRace && isHost && count >= 2);
             renderLobbyPlayers();
+            renderLobbyCards();
             lobbyRoleEl.hidden = isRace; // своё место уже подсвечено в списке игроков
 
             if (isHost) {
@@ -1494,6 +1825,7 @@
             buildKeyboard();
             if (prevRound !== state.round || state.guesses.length < state.animatedGuessCount) {
                 cancelReveal();
+                noteUntil = 0;
                 state.animatedGuessCount = state.guesses.length;
                 resetKeyboard();
             }
@@ -1552,6 +1884,14 @@
         return state.opponentName || "Соперник";
     }
 
+    // Имя по месту в комнате; годится и для тех, кто уже вышел
+    function seatName(id) {
+        if (id === state.role) return "Вы";
+        if (state.gameMode !== "race") return rivalName();
+        const p = state.players.find(q => q.id === id);
+        return p ? playerName(p) : "Соперник";
+    }
+
     // Имя вводит другой игрок: в разметку только так
     function escapeHtml(text) {
         return String(text).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
@@ -1581,6 +1921,26 @@
         }
     }
 
+    // Все карты комнаты: пока игра не началась, можно посмотреть, что какая делает.
+    // На широком экране они в боковой панели, на узком — под кнопками лобби
+    function codexCard() {
+        const { kinds, about, describe } = window.WordleCards, grid = el("div", "codex");
+        kinds.forEach(kind => {
+            const info = about(kind), b = el("button", info.bad ? "bad" : "good", info.icon);
+            b.type = "button";
+            b.dataset.tipTap = "";
+            b.setAttribute("aria-label", info.name);
+            grid.append(describe(b, info));
+        });
+        return sideCard("Бафы и дебафы", el("p", "side-note",
+            "Новые буквы копят заряд. Полный заряд выпускает две карты, поймать можно одну. Бафы помогают вам, дебафы летят в соперников"), grid);
+    }
+
+    function renderLobbyCards() {
+        lobbyCardsEl.hidden = !state.cards || !window.WordleCards || wideQuery.matches;
+        if (!lobbyCardsEl.hidden && !lobbyCardsEl.childElementCount) lobbyCardsEl.append(codexCard());
+    }
+
     function renderNextButton() {
         let show = isRoundOver();
         if (state.gameMode === "race") show = show && activePlayers().length >= 2;
@@ -1589,24 +1949,29 @@
         if (!show) return;
 
         nextRoundBtn.disabled = false;
+        const race = state.gameMode === "race", ready = race && amReady();
+        let label;
         if (state.gameMode === "solo") {
-            nextRoundBtn.textContent = "Следующее слово";
+            label = "Следующее слово";
         } else if (state.gameMode === "turn") {
-            nextRoundBtn.textContent = isNetworkSetter() ?
-                "Следующий раунд" : "Следующий раунд — загадать слово";
+            label = isNetworkSetter() ? "Следующий раунд" : "Следующий раунд — загадать слово";
         } else {
-            const baseLabel = state.matchOver ? "Сыграть ещё раз" : "Следующий раунд";
-            const active = activePlayers();
-            const ready = active.filter(p => p.ready).length;
-            const iAmReady = active.some(p => p.id === state.role && p.ready);
-            if (active.length === 2) {
-                nextRoundBtn.textContent = iAmReady ? "Ждём соперника…" :
-                    baseLabel + (ready ? " (соперник готов)" : "");
-            } else {
-                nextRoundBtn.textContent = (iAmReady ? "Ждём остальных" : baseLabel) +
-                    (ready ? ` (готовы ${ready} из ${active.length})` : "");
-            }
+            const active = activePlayers(), count = active.filter(p => p.ready).length;
+            label = ready ? "Вы готовы" : state.matchOver ? "Сыграть ещё раз" : "Следующий раунд";
+            if (active.length === 2) label += ready ? ", ждём соперника…" : count ? " (соперник готов)" : "";
+            else if (count) label += ready ? `, ждём остальных: ${count} из ${active.length}` : ` (готовы ${count} из ${active.length})`;
         }
+        const text = el("span", "", label);
+        if (ready) text.append(el("small", "", "Нажмите ещё раз, чтобы отменить"));
+        nextRoundBtn.classList.toggle("ready", ready);
+        if (race) nextRoundBtn.setAttribute("aria-pressed", String(ready));
+        else nextRoundBtn.removeAttribute("aria-pressed");
+        nextRoundBtn.replaceChildren(text, el("kbd", "", "Пробел"));
+    }
+
+    // Готовность к следующему раунду гонки
+    function amReady() {
+        return activePlayers().some(p => p.id === state.role && p.ready);
     }
 
     // Весь игровой экран. Итог раунда появляется, только когда открылся последний ряд
@@ -1632,6 +1997,8 @@
         if (matchEnd) renderMatchSummary();
         else renderGameMessage();
         renderNextButton();
+        renderTools();
+        renderTray();
         refreshKeyboardDisabled();
         if (state.revealRow < 0) renderSidePanels();
     }
@@ -1745,6 +2112,25 @@
     }
 
     function renderRoundBadge() {
+        renderRoundText();
+        // Готовые щит и бумеранг видит только их хозяин
+        if (!state.my || state.serverState !== "playing" || !window.WordleCards) return;
+        ["shield", "bounce"].filter(kind => state.my[kind]).forEach(kind => {
+            const info = window.WordleCards.about(kind), mark = el("button", "guard", info.icon), title = `${info.name} наготове`;
+            mark.type = "button";
+            mark.setAttribute("aria-label", title);
+            roundBadgeEl.append(" ", tip(mark, {
+                title,
+                text: info.text,
+                icon: info.icon,
+                tone: "good",
+                foot: "Соперники этого не видят",
+                tap: true
+            }));
+        });
+    }
+
+    function renderRoundText() {
         if (!state.round) {
             roundBadgeEl.hidden = true;
             return;
@@ -1829,7 +2215,8 @@
                 (isRoundOver() && state.winner === p.id ? " winner" : ""));
             wrap.setAttribute("aria-label", `${playerName(p)}: ${status}`);
             const label = el("div", "opponent-board-label");
-            label.append(el("span", "opp-name", playerName(p)), el("span", "opp-status", status));
+            label.append(el("span", "opp-name", playerName(p)),
+                ...(state.cards && !p.left ? [rivalHand(p.cards)] : []), el("span", "opp-status", status));
             const board = el("div", "opponent-board");
             for (let r = 0; r < state.maxTries; r++) {
                 const rowEl = el("div", "opp-row");
@@ -1842,6 +2229,75 @@
             opponentBoardsEl.append(wrap);
         });
     }
+
+    // Сколько карт у соперника: три прямоугольника, полные — занятые
+    function rivalHand(count) {
+        const total = window.WordleCards ? window.WordleCards.HAND : 3, box = el("span", "opp-hand");
+        for (let i = 0; i < total; i++) box.append(el("s", i < count ? "on" : ""));
+        return tip(box, {
+            text: count ? `Карт в руке: ${count} из ${total}` : "Карт в руке нет",
+            tap: true
+        });
+    }
+
+    /* ---- Трей: кто кому что кинул. На широком экране он в левой панели, на узком — под кнопкой ---- */
+    const OUTCOMES = {
+        hit: "попадание",
+        blocked: "щит отбил",
+        returned: "бумеранг вернул",
+        stolen: "карта украдена",
+        help: "подсказка себе"
+    };
+    let traySeen = null; // номер последнего события, которое игрок уже видел
+
+    function feedRows(limit) {
+        const rows = [];
+        let round = state.round;
+        state.feed.slice(-limit).reverse().forEach(e => {
+            if (e.round !== round) rows.push(el("div", "feed-round", `Раунд ${round = e.round}`));
+            const info = window.WordleCards.about(e.kind), row = el("div", "feed-row" + (e.to === state.role ? " mine" : "")), text = el("div");
+            const who = seatName(e.from) + (e.to ? ` → ${e.to === state.role ? "вы" : seatName(e.to)}` : "");
+            text.append(el("b", "", who), el("span", "", `${info.name} · ${OUTCOMES[e.outcome] || ""}`));
+            row.append(el("i", info.bad ? "bad" : "good", info.icon), text);
+            rows.push(window.WordleCards.describe(row, info));
+        });
+        return rows.length ? rows : [el("p", "side-note", "Пока никто ничего не кинул")];
+    }
+
+    function trayCard() {
+        return sideCard("Кто кому что кинул", ...feedRows(window.innerHeight < 860 ? 5 : 8));
+    }
+
+    function openTray(open) {
+        trayEl.hidden = !open;
+        trayBtn.setAttribute("aria-expanded", String(open));
+        renderTray();
+    }
+
+    function renderTray() {
+        const show = state.mode === "network" && state.cards && !!window.WordleCards && inGameState() && !(isRoundOver() && state.matchOver);
+        if (!show) {
+            trayEl.hidden = true;
+            trayBtn.setAttribute("aria-expanded", "false");
+        }
+        const last = state.feed.length ? state.feed[state.feed.length - 1].n : 0;
+        // После перезагрузки страницы старые события новыми не считаем
+        if (traySeen === null || wideQuery.matches || !trayEl.hidden) traySeen = last;
+        const fresh = Math.max(0, last - traySeen), count = trayBtn.querySelector("b");
+        trayBtn.hidden = !show;
+        trayBtn.setAttribute("aria-label", "Кто кому что кинул" + (fresh ? `, новых: ${fresh}` : ""));
+        count.hidden = !fresh;
+        count.textContent = fresh;
+        if (!trayEl.hidden) trayEl.replaceChildren(el("h2", "side-title", "Кто кому что кинул"), ...feedRows(20));
+    }
+
+    trayBtn.addEventListener("click", () => openTray(trayEl.hidden));
+    document.addEventListener("pointerdown", e => {
+        if (!trayEl.hidden && !trayEl.contains(e.target) && !trayBtn.contains(e.target)) openTray(false);
+    });
+    document.addEventListener("keydown", e => {
+        if (e.key === "Escape" && !trayEl.hidden) openTray(false);
+    });
 
     /* ---- Боковые панели ---- */
     function el(tag, className, text) {
@@ -1897,6 +2353,7 @@
         const card = sideCard("Против бота",
             sideRow("Серия побед", soloStats.streak, "big"),
             sideRow("Рекорд", soloStats.bestStreak),
+            ...(wideQuery.matches ? [sideRow("Подсказок «Буква»", soloStats.hints)] : []),
             ...(toRecord > 0 ? [sideRow("До рекорда", toRecord, "to-record")] : []),
             sideRow("Сыграно слов", games),
             sideRow("Угадано", Math.round(soloStats.totalWins / games * 100) + "%"));
@@ -1936,6 +2393,7 @@
             .map(p => sideRow(playerName(p) + (p.left ? " (вышел)" : ""), p.score,
                 p.id === state.role ? "me" : ""));
         const cards = [sideCard(state.matchOver ? "Итоговые места" : "Победы в раундах", pips, ...standings)];
+        if (state.cards && !state.matchOver && window.WordleCards) cards.push(trayCard());
 
         if (state.roundHistory.length && !state.matchOver) {
             const rounds = state.roundHistory.map(h => {
@@ -1968,19 +2426,22 @@
         }
         return sideCard("Счёт",
             sideRow("Вы", state.myScore, "me"),
-            sideRow(rivalName(), state.opponentScore));
+            sideRow(rivalName(), state.opponentScore),
+            ...(state.cards ? [sideRow("Карт у соперника", state.opponentCards)] : []));
     }
 
     function renderSidePanels() {
         let info, extra;
         if (!inGameState()) {
             info = [rulesCard(), legendCard()];
-            extra = [state.mode === "network" && state.gameMode === "race" ? raceRulesCard() : soloStatsCard()];
+            const online = state.mode === "network", race = online && state.gameMode === "race", codex = online && state.cards && !!window.WordleCards;
+            extra = [...(race ? [raceRulesCard()] : []), ...(codex ? [codexCard()] : []), ...(race || codex ? [] : [soloStatsCard()])];
         } else if (state.gameMode === "race") {
             info = raceCards();
             extra = state.matchOver ? [myMatchCard()] : [];
         } else {
             info = state.gameMode !== "solo" ? [turnScoreCard()] : soloStats.totalGames ? [soloStatsCard()] : [];
+            if (state.mode === "network" && state.cards && window.WordleCards) info.push(trayCard());
             extra = [];
         }
         sideInfoEl.replaceChildren(...info);
@@ -2062,6 +2523,7 @@
     }
 
     function renderGameMessage() {
+        if (state.serverState === "playing" && Date.now() < noteUntil) return;
         // Раунд уже решён, но последний ряд ещё открывается
         if (state.serverState !== "playing" && !isRoundOver()) {
             messageEl.textContent = "";
@@ -2106,7 +2568,8 @@
             } else if (state.serverState === "won") {
                 const tries = state.guesses.length;
                 messageEl.textContent =
-                    `Угадано за ${tries} ${plural(tries, ["попытку", "попытки", "попыток"])}`;
+                    `Угадано за ${tries} ${plural(tries, ["попытку", "попытки", "попыток"])}` +
+                    (soloStats.hintEarned ? ". Серия! +1 к «Букве»" : "");
                 messageEl.className = "win";
             } else {
                 const streak = soloStats.lastBrokenStreak;
@@ -2229,7 +2692,12 @@
         clearLocalState();
         fun("stop");
         state.mode = "menu";
-        state.funMode = state.funHard = false;
+        state.funMode = state.cards = false;
+        state.my = null;
+        state.known = {};
+        state.feed = [];
+        traySeen = null;
+        renderTools();
         syncFunRoom();
         state.menu = name;
         state.gameMode = null;
@@ -2310,7 +2778,8 @@
         createBtn.disabled = true;
         saveName();
         emitAck("create-room", {
-            name: nameInput.value
+            name: nameInput.value,
+            cards: chosenCards
         }, res => {
             createBtn.disabled = false;
             if (!res || res.error) {
@@ -2333,7 +2802,8 @@
         emitAck("create-race-room", {
             name: nameInput.value,
             wordLength: chosenWordLength,
-            raceGoal: chosenRaceGoal
+            raceGoal: chosenRaceGoal,
+            cards: chosenCards
         }, res => {
             createRaceBtn.disabled = false;
             if (!res || res.error) {
@@ -2458,7 +2928,17 @@
     });
 
     secretInput.addEventListener("keydown", e => {
-        if (e.key === "Enter") setSecretBtn.click();
+        if (e.key === "Enter") {
+            setSecretBtn.click();
+            return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const ch = typedLetter(e);
+        if (!ch || ch === e.key.toLowerCase()) return; // раскладка и так русская
+        e.preventDefault();
+        const from = secretInput.selectionStart, to = secretInput.selectionEnd;
+        if (secretInput.value.length - (to - from) >= secretInput.maxLength) return;
+        secretInput.setRangeText(ch, from, to, "end");
     });
 
     passDoneBtn.addEventListener("click", hotseatPassDone);
@@ -2478,7 +2958,10 @@
         nextRoundBtn.disabled = true;
 
         if (state.gameMode === "race") {
-            socket.emit("next-race-round", res => {
+            // Второе нажатие снимает готовность
+            emitAck("next-race-round", amReady() ? {
+                ready: false
+            } : undefined, res => {
                 if (!res || res.error) {
                     nextRoundBtn.disabled = false;
                     flash((res && res.error) || "Ошибка", "warn");
@@ -2516,6 +2999,20 @@
     /* =====================================================================
        Физическая клавиатура
        ===================================================================== */
+    // Буквы русской раскладки по месту клавиши: английскую переключать не нужно
+    const KEY_LETTERS = { Backquote: "ё" };
+    [
+        ["KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft BracketRight", "йцукенгшщзхъ"],
+        ["KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon Quote", "фывапролджэ"],
+        ["KeyZ KeyX KeyC KeyV KeyB KeyN KeyM Comma Period", "ячсмитьбю"]
+    ].forEach(([codes, letters]) => codes.split(" ").forEach((code, i) => KEY_LETTERS[code] = letters[i]));
+
+    // Русская буква нажатой клавиши при любой раскладке, "" — не буква
+    function typedLetter(e) {
+        const key = (e.key || "").toLowerCase(); // у автозаполнения клавиши нет
+        return /^[а-яё]$/.test(key) ? key : KEY_LETTERS[e.code] || "";
+    }
+
     document.addEventListener("keydown", e => {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         if (appEl.dataset.screen !== "game") return;
@@ -2532,8 +3029,8 @@
             return;
         }
 
-        const ch = normalize(e.key);
-        if (ch.length === 1 && LETTERS.indexOf(ch) !== -1) {
+        const ch = normalize(typedLetter(e));
+        if (ch) {
             e.preventDefault();
             handleKey(ch);
         }
@@ -2546,6 +3043,16 @@
             e.preventDefault();
             passDoneBtn.click();
         }
+    });
+
+    // Пробел после раунда — главная кнопка: подтверждает готовность, а второй раз снимает
+    document.addEventListener("keydown", e => {
+        if (e.key !== " " || e.ctrlKey || e.metaKey || e.altKey) return;
+        const btn = { game: nextRoundBtn, "local-pass": passDoneBtn }[appEl.dataset.screen], focused = document.activeElement;
+        // У кнопки в фокусе пробел свой
+        if (!btn || btn.hidden || (focused && focused.closest("button, input, a"))) return;
+        e.preventDefault();
+        if (!e.repeat && !btn.disabled) btn.click();
     });
 
     document.addEventListener("mousedown", e => {
@@ -2601,6 +3108,10 @@
         if (state.mode === "network" && data) fun("prank", data.kind);
     });
 
+    socket.on("card", data => {
+        if (state.mode === "network" && data) onCard(data);
+    });
+
     socket.on("opponent-disconnected", () => {
         if (state.mode !== "network") return;
         state.disconnectedOpponent = true;
@@ -2639,6 +3150,7 @@
 
     window.addEventListener("resize", () => {
         if (appEl.dataset.screen === "game" && inGameState()) renderGame();
+        else if (appEl.dataset.screen === "lobby") renderLobbyCards();
     });
 
     // Локальные режимы не работают без словаря

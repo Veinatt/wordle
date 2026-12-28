@@ -152,7 +152,7 @@ export const strike = {
 };
 // Плитки слова по бокам от героя: слово читается слева направо
 export function flank(word, t, o = {}) {
-    const n = word.length, half = Math.floor(n / 2), w = K.view.w, step = (o.step || .92) * (.3 + .7 * w ** 2), gap = (o.gap || 1.35) * (.4 + .6 * w);
+    const n = word.length, half = Math.floor(n / 2), w = K.view.w, step = (o.step || .92) * (.3 + .7 * w ** 2) * Math.min(1, 2 / (Math.ceil(n / 2) - 1)), gap = (o.gap || 1.35) * (.4 + .6 * w);
     tiles(word, { k: (o.k || .68) * Math.min(1, .1 + w), root: o.root, col: o.col, spot: i => {
         const s = i < half ? -1 : 1, j = i < half ? half - 1 - i : i - half;
         return [s * (gap + j * step), 0, (o.z ?? 1.3) - j * .22, -s * (o.turn ?? .22)];
