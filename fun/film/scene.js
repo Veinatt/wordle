@@ -3,16 +3,33 @@ import { M, V, TAU, hash } from "./math.js";
 
 export const SIZE = 20; // чисел на один экземпляр: матрица 3×4, цвет, материал, четыре параметра
 export const crowd = new Map(), floors = new Map(), skins = [], puffs = [], panes = [], beams = [], lights = [];
+/* Мультик заранее отрендерен в видео, а слово у каждого игрока своё. Всё, что зависит от слова, соперника или числа попыток,
+   помечается own и рисуется в игре поверх видео. Буквы («@Х») и плитки помечены сами; plain снимает пометку с постоянных букв */
+export const marks = new Map();
+let mine = 0;
+const within = (v, fn) => {
+    const was = mine;
+    mine = v;
+    try {
+        return fn();
+    } finally {
+        mine = was;
+    }
+};
+export const own = fn => within(1, fn);
+export const plain = fn => within(-1, fn);
+const mark = name => mine > 0 || (!mine && name[0] === "@") ? 1 : 0;
 const ONE = [1, 1, 1], NO = [0, 0, 0, 0];
 
 export function wipe() {
     crowd.forEach(a => a.length = 0);
     floors.forEach(a => a.length = 0);
+    marks.forEach(a => a.length = 0);
     skins.length = puffs.length = panes.length = beams.length = lights.length = 0;
 }
 // Примерка: рисует, узнаёт места частей и убирает нарисованное
 export function probe(fn) {
-    const all = () => [...crowd.values(), ...floors.values(), skins, puffs, panes, beams, lights], was = new Map(all().map(a => [a, a.length])), r = fn();
+    const all = () => [...crowd.values(), ...floors.values(), ...marks.values(), skins, puffs, panes, beams, lights], was = new Map(all().map(a => [a, a.length])), r = fn();
     all().forEach(a => a.length = was.get(a) || 0);
     return r;
 }
@@ -20,27 +37,34 @@ const pack = (a, m, c, mat, x) => {
     a.push(m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13], m[2], m[6], m[10], m[14], c[0], c[1], c[2], mat, x[0], x[1] || 0, x[2] || 0, x[3] || 0);
     return a;
 };
-const into = map => (name, m, c = ONE, mat = -1, x = NO) => {
+const into = (map, tag) => (name, m, c = ONE, mat = -1, x = NO) => {
     let a = map.get(name);
     if (!a) map.set(name, a = []);
     pack(a, m, c, mat, x);
+    let q = marks.get(tag + name);
+    if (!q) marks.set(tag + name, q = []);
+    q.push(mark(name));
 };
-export const put = into(crowd);
+export const put = into(crowd, "");
 // Пол, в котором отражается всё остальное
-export const floor = into(floors);
-export const skin = (name, m, bones, c = ONE, mat = -1, x = NO) => skins.push({ name, bones, data: pack([], m, c, mat, x) });
-export const pane = (name, m, c = ONE, x = NO, mat = -1) => panes.push({ name, data: pack([], m, c, mat, x) });
+export const floor = into(floors, "_");
+export const skin = (name, m, bones, c = ONE, mat = -1, x = NO) => skins.push({ name, own: mark(name), bones, data: pack([], m, c, mat, x) });
+export const pane = (name, m, c = ONE, x = NO, mat = -1) => panes.push({ name, own: mark(name), data: pack([], m, c, mat, x) });
 export const light = (p, c, r) => lights.length < 6 && lights.push([...p, ...c, r]);
 
 /* Частица: место, размер, цвет, непрозрачность, вид, поворот, зерно, жар или вытянутость */
 export const PUFF = { smoke: 0, glow: 1, spark: 2, drop: 3, bubble: 4, ring: 5 };
 export const puff = (p, size, c, a, kind = 0, rot = 0, seed = 0, heat = 0) => {
-    if (a > .003 && size > 0) puffs.push([p[0], p[1], p[2], size, c[0], c[1], c[2], a, kind, rot, seed, heat]);
+    if (a > .003 && size > 0) {
+        const q = [p[0], p[1], p[2], size, c[0], c[1], c[2], a, kind, rot, seed, heat];
+        q.own = mark("");
+        puffs.push(q);
+    }
 };
 // Луч прожектора от точки к точке
 export function beam(a, b, r0, r1, c, fall = 1.2) {
     const y = V.sub(b, a), l = Math.hypot(...y), n = V.norm(y), x = V.norm(V.cross(n, Math.abs(n[1]) > .9 ? [1, 0, 0] : [0, 1, 0])), z = V.cross(x, n);
-    beams.push({ name: r0 / r1 > .5 ? "beamTube" : "beamCone", data: pack([], new Float32Array([x[0] * r1, x[1] * r1, x[2] * r1, 0, n[0] * l, n[1] * l, n[2] * l, 0, z[0] * r1, z[1] * r1, z[2] * r1, 0, ...a, 1]), c, 0, [fall, 0, 0, 0]) });
+    beams.push({ own: mark(""), name: r0 / r1 > .5 ? "beamTube" : "beamCone", data: pack([], new Float32Array([x[0] * r1, x[1] * r1, x[2] * r1, 0, n[0] * l, n[1] * l, n[2] * l, 0, z[0] * r1, z[1] * r1, z[2] * r1, 0, ...a, 1]), c, 0, [fall, 0, 0, 0]) });
 }
 
 /* ---- Взрывы, дым и искры: всё зависит только от времени ---- */

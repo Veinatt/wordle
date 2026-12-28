@@ -39,7 +39,7 @@ export const rexMoves = {
     // Кулачки вверх: выше не достаёт
     joy: (t, k = 1) => {
         const h = abs(sin(t * 7)) * .22 * k;
-        return { t, y: -.10 + h, fly: 0, fl: [0, max(0, h - .10) * .8, 0, .2], fr: [0, max(0, h - .10) * .8, 0, .2], lean: -.08, side: sin(t * 7) * .08, neck: [sin(t * 3.5) * .12, -.12], head: [0, -.16, sin(t * 7) * .10], jaw: .45 + sin(t * 14) * .2, tail: [sin(t * 7) * .5, .4], wag: .25, hl: [.10, .10 + sin(t * 14) * .05, .18], hr: [.10, .10 - sin(t * 14) * .05, .18] };
+        return { t, y: -.10 + h, fly: 0, fl: [0, max(0, h - .10) * .8, 0, .2], fr: [0, max(0, h - .10) * .8, 0, .2], lean: -.08, side: sin(t * 7) * .08, neck: [sin(t * 3.5) * .16, -.02], head: [sin(t * 3.5) * .10, .10, sin(t * 7) * .14], jaw: .45 + sin(t * 14) * .2, tail: [sin(t * 7) * .5, .4], wag: .25, hl: [.10, .10 + sin(t * 14) * .05, .18], hr: [.10, .10 - sin(t * 14) * .05, .18] };
     },
     laugh: (t, k = 1) => ({ t, y: -.05 + abs(sin(t * 11)) * .03 * k, lean: -.06, bend: abs(sin(t * 11)) * .05, neck: [0, -.10], head: [sin(t * 2) * .10, -.14 + sin(t * 22) * .03, .06], jaw: .35 + abs(sin(t * 11)) * .35, blink: .85, tail: [0, .2], hl: [-.10, -.12, .24], hr: [-.10, -.12, .24] }),
     sad: (t, k = 1) => ({ t, y: -.10, lean: .10 * k, bend: .16 * k, neck: [sin(t * .9) * .10, .30 * k], head: [0, .32 * k, sin(t * .9) * .05], jaw: .02, open: .10, angry: -.9, look: [0, -.25], tail: [0, -.12], wag: .04, hl: [-.06, -.24, .16], hr: [-.06, -.24, .16] }),

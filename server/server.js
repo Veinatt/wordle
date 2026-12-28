@@ -75,7 +75,6 @@ const httpServer = createServer(app);
 
 const ALLOWED_ORIGIN = (process.env.FRONTEND_URL || '').replace(/\/+$/, '') || '*'; // адрес из браузера копируют с чертой на конце
 const DISCONNECT_GRACE_MS = Number(process.env.DISCONNECT_GRACE_MS) || 25000;
-const ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 const RACE_FINISH_LIMIT_MS = Number(process.env.RACE_FINISH_LIMIT_MS) || 60 * 1000;
 const ROOMS_FILE = process.env.ROOMS_FILE || path.join(__dirname, 'data', 'rooms.json');
 // Без O и 0, I и 1: на слух и на глаз их путают
@@ -326,6 +325,7 @@ function removePlayer(room, seat) {
   const canStay = room.mode === 'race' &&
     (rest.length >= 2 || room.state === 'waiting' || room.matchOver);
   if (!canStay) {
+    room.closed = true; // кто был без связи, узнает об этом при возвращении
     clearRaceFinishTimer(room);
     emitToSeats(rest, 'opponent-left', {
       name: seat.name || ''
@@ -346,12 +346,13 @@ function leaveCurrentRoom(socket) {
     const seat = seatBySocket(room, socket.id);
     if (seat) removePlayer(room, seat);
   }
-  socket.data.roomId = null;
+  socket.data.roomId = socket.data.token = null;
 }
 
-function enterRoom(socket, room) {
+function enterRoom(socket, room, token) {
   socket.join(room.id);
   socket.data.roomId = room.id;
+  socket.data.token = token;
 }
 
 function emitTurnState(room) {
@@ -434,7 +435,7 @@ io.on('connection', (socket) => {
       seats: []
     }, payload.name);
     rooms.set(room.id, room);
-    enterRoom(socket, room);
+    enterRoom(socket, room, token);
     cb({
       ok: true,
       roomId: room.id,
@@ -499,7 +500,7 @@ io.on('connection', (socket) => {
     const seat = addRaceSeat(room, token, socket.id, payload.name);
     room.hostId = seat.id;
     rooms.set(room.id, room);
-    enterRoom(socket, room);
+    enterRoom(socket, room, token);
     cb({
       ok: true,
       roomId: room.id,
@@ -518,8 +519,6 @@ io.on('connection', (socket) => {
         error: 'Некорректный запрос'
       });
     }
-    if (socket.data.roomId) leaveCurrentRoom(socket);
-
     const roomId = roomCode(payload.roomId);
     const room = rooms.get(roomId);
     if (!room) {
@@ -528,6 +527,8 @@ io.on('connection', (socket) => {
         error: 'Комната не найдена'
       });
     }
+    const own = seatBySocket(room, socket.id);
+    if (own) return cb({ ok: true, roomId, role: own.id, token: own.token });
     const maxPlayers = room.mode === 'race' ? MAX_RACE_PLAYERS : 2;
     if (activeSeats(room).length >= maxPlayers) return cb({
       error: 'Комната уже заполнена'
@@ -535,6 +536,8 @@ io.on('connection', (socket) => {
     if (room.state !== 'waiting') return cb({
       error: 'Игра уже идёт'
     });
+    // Прежнее место отдаём, только когда новое точно есть
+    if (socket.data.roomId) leaveCurrentRoom(socket);
 
     const token = genToken();
     let seat;
@@ -551,7 +554,7 @@ io.on('connection', (socket) => {
       room.state = 'setting';
     }
 
-    enterRoom(socket, room);
+    enterRoom(socket, room, token);
     cb({
       ok: true,
       roomId,
@@ -587,10 +590,21 @@ io.on('connection', (socket) => {
         error: 'Неверный токен'
       });
     }
+    if (payload.free && isSeatOnline(seat)) return cb({
+      error: 'Место занято'
+    });
+    if (room.closed) {
+      removePlayer(room, seat);
+      return cb({
+        error: 'Соперник вышел',
+        closed: true
+      });
+    }
+    if (socket.data.roomId && socket.data.roomId !== roomId) leaveCurrentRoom(socket);
 
     seat.socket = socket.id;
     clearDisconnectTimer(room, seat.id);
-    enterRoom(socket, room);
+    enterRoom(socket, room, token);
     cb({
       ok: true,
       roomId,
@@ -1026,6 +1040,14 @@ io.on('connection', (socket) => {
     const seat = seatBySocket(room, socket.id);
     if (!seat) return;
 
+    // Та же игра открыта ещё в одной вкладке: место переходит к ней
+    const twin = [...io.sockets.sockets.values()].find(s => s !== socket && s.connected && s.data.roomId === room.id && s.data.token === seat.token);
+    if (twin) {
+      seat.socket = twin.id;
+      emitState(room);
+      return;
+    }
+
     if (room.mode === 'race') emitState(room);
     else emitToSeats(otherSeats(room, seat), 'opponent-disconnected');
 
@@ -1038,8 +1060,8 @@ setInterval(() => {
   for (const room of rooms.values()) {
     const lastActivity = room.lastActivity || room.createdAt;
     const idle = now - lastActivity;
-    const everyoneGone = !room.seats.some(seat => seat.socket);
-    if ((everyoneGone && idle > 10 * 60 * 1000) || idle > ROOM_TTL_MS) deleteRoom(room);
+    // Пока хоть кто-то на связи, комната ждёт друзей сколько угодно
+    if (!room.seats.some(isSeatOnline) && idle > 10 * 60 * 1000) deleteRoom(room);
   }
   persistRooms();
 }, 60 * 1000);

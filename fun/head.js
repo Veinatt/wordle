@@ -1,6 +1,7 @@
 /* =========================================================================
    Летающая голова. Машет ушами, следит за вводом и переживает за игрока:
    ничего не угадано — дурачится, что-то есть — «неплохо», много — в шоке.
+   Сама голова объёмная (head3d.js, модели из Blender); рисованная ниже — запасная, если WebGL2 нет.
    ========================================================================= */
 (function () {
     "use strict";
@@ -177,6 +178,10 @@
     function steam(g, s, t, side) {
         for (let i = 0; i < 6; i++) {
             const p = (t * 2 + i / 6) % 1;
+            if (solid) {
+                cloud(side * s * (.5 + p * .9), -s * (.1 + p * .3), s * (.14 + p * .32), .8 * (1 - p));
+                continue;
+            }
             D.circle(g, side * s * (.5 + p * .9), -s * (.1 + p * .3), s * (.06 + p * .16));
             D.paint(g, `rgba(240,245,255,${.8 * (1 - p)})`);
         }
@@ -265,6 +270,7 @@
     };
 
     const POP = 5; // сторона холста в ширинах головы
+    let solid = null, tried = 0, glass = null; // объёмная голова, её холст
     let canvas, g, bubble, view = null, enabled = true;
     let pos = null, vel = { x: 0, y: 0 }, act = null, gone = true, lastAct = "", lastKey = 0, typed = -9, erased = -9;
     let caret = 0, look = { x: 0, y: 0 }, snoreAt = 0, bubbleTimer = null, size = 0, dprOld = 0, woke = -9;
@@ -281,6 +287,42 @@
         document.body.append(canvas, bubble);
         g = canvas.getContext("2d");
     }
+    // Модели грузятся, пока голова ещё не прилетела; не вышло — летит рисованная
+    let loading = false;
+    function solidify() {
+        if (loading || solid || tried >= 3) return;
+        loading = true;
+        tried++;
+        const c = document.createElement("canvas");
+        c.className = "fun-head";
+        c.setAttribute("aria-hidden", "true");
+        canvas.before(c);
+        import("./head3d.js").then(m => m.open(c)).then(m => {
+            solid = m;
+            glass = c;
+        }).catch(err => {
+            console.warn("Объёмная голова не загрузилась:", err);
+            tried = 3;
+            c.remove();
+        }).then(() => loading = false);
+    }
+    // Видеокарта забрала холст: пока грузим новый, летит рисованная
+    function alive() {
+        if (solid && solid.lost) {
+            glass.remove();
+            solid = glass = null;
+            solidify();
+        }
+        return !!solid;
+    }
+    const cloud = (x, y, r, a) => {
+        const f = g.createRadialGradient(x, y, 0, x, y, r);
+        f.addColorStop(0, `rgba(244,247,255,${a})`);
+        f.addColorStop(.55, `rgba(226,233,246,${a * .55})`);
+        f.addColorStop(1, "rgba(215,224,240,0)");
+        g.fillStyle = f;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+    };
 
     // Голова висит под строкой ввода, над пустыми рядами: буквы и цвета не закрывает
     function place(v, t) {
@@ -323,7 +365,7 @@
         g.setTransform(k, 0, 0, k, 0, 0);
         g.clearRect(0, 0, side, side);
         D.at(g, side / 2, side / 2, 0, 1, 1, () => {
-            if (o.brick !== undefined) {
+            if (o.brick !== undefined && !solid) {
                 const q = o.brick, y = q < .38 ? lerp(-2.2, -.62, q / .38) : -.35 - Math.sin(clamp((q - .38) * 2.2) * Math.PI) * .6 + Math.max(0, q - .8) * 3;
                 D.at(g, q > .38 ? (q - .38) * s * 1.1 : 0, y * s - s * .12, q * 3, 1, 1, () => {
                     D.box(g, -s * .34, -s * .16, s * .68, s * .32, s * .04);
@@ -331,7 +373,7 @@
                 });
             }
             D.at(g, 0, 0, o.rot || 0, (o.scale || 1) * (o.sx || 1), (o.scale || 1) * (o.sy || 1), () => {
-                if (o.rex) {
+                if (o.rex && !solid) {
                     g.save();
                     g.beginPath();
                     g.rect(-s * 2, -s * 3, s * 4, s * 2.68);
@@ -339,20 +381,31 @@
                     D.at(g, 0, s * (.75 - o.rex * .95), 0, -1, 1, () => D.rex(g, { x: 0, y: 0, s: s * .74, open: o.rex > .6 ? .8 : 0 })); // крышка справа, смотрит влево
                     g.restore();
                 }
-                draw(g, s, { ...o, t });
-                if (o.red > 0) {
+                if (!solid) draw(g, s, { ...o, t });
+                if (o.red > 0 && !solid) {
                     g.globalCompositeOperation = "source-atop";
                     g.fillStyle = `rgba(255,40,30,${o.red * .45})`;
                     g.fillRect(-s * 2, -s * 2, s * 4, s * 4);
                     g.globalCompositeOperation = "source-over";
                 }
                 if (o.steam) [-1, 1].forEach(q => steam(g, s, t, q));
-                if (o.boom > 0) {
+                if (o.boom > 0 && solid) { // вспышка и дым, мозги летят объёмные
+                    const f = 1 - seg(o.boom, 0, .22), e = g.createRadialGradient(0, -s * .5, 0, 0, -s * .5, s * 1.3);
+                    e.addColorStop(0, `rgba(255,244,205,${f})`);
+                    e.addColorStop(1, "rgba(255,150,60,0)");
+                    g.fillStyle = e;
+                    g.fillRect(-s * 1.4, -s * 1.9, s * 2.8, s * 2.8);
+                    for (let i = 0; i < 9; i++) cloud(Math.sin(i * 2.4) * s * o.boom * .8, -s * (.55 + o.boom * (.5 + i % 3 * .3)), s * (.16 + o.boom * .4), .6 * Math.max(0, 1 - o.boom * 1.1));
+                } else if (o.boom > 0) {
                     D.boom(g, 6, 0, -s * .8, s * .6, seg(o.boom, 0, 1));
                     D.burst(g, 7, 16, 0, -s * .5, o.boom, { u: s / 34, speed: 80, size: 3, emoji: "🧠", dir: -Math.PI / 2, spread: 2, life: 1.8 });
                 }
                 if (o.puff) for (let i = 0; i < 4; i++) {
                     const p = (t * 4 + i / 4) % 1;
+                    if (solid) {
+                        cloud(0, s * (.6 + p * .8), s * (.14 + p * .3), .75 * (1 - p));
+                        continue;
+                    }
                     D.circle(g, 0, s * (.6 + p * .8), s * (.08 + p * .15));
                     D.paint(g, `rgba(240,245,255,${.7 * (1 - p)})`);
                 }
@@ -373,7 +426,7 @@
         });
     }
 
-    let prev = 0;
+    let prev = 0, waitFrom = 0;
     // Возвращает false, если рисовать нечего
     function frame() {
         const v = view && view(), t = now(), dt = Math.min(.05, t - prev);
@@ -385,7 +438,8 @@
         }
         const target = act && act.leave ? null : place(v, t);
         if (gone) {
-            if (!target) return false;
+            solidify();
+            if (!target || loading && t - (waitFrom = waitFrom || t) < 3) return !!target;
             gone = false;
             lastKey = t;
             pos = { x: target.x + (Math.random() < .5 ? -1 : 1) * window.innerWidth * .7, y: target.y - 160 };
@@ -456,6 +510,12 @@
         // Во время реакции голова подрастает, но на последней строке остаётся маленькой
         const x = pos.x + (o.dx || 0) * size, y = pos.y + (o.dy || 0) * size;
         canvas.style.transform = `translate(${x - css / 2}px, ${y - css / 2}px)`;
+        if (alive()) {
+            glass.style.width = glass.style.height = css + "px";
+            glass.style.transform = canvas.style.transform;
+            glass.style.display = "block";
+            solid.draw(css, size, { ...o, t }, dpr);
+        }
         render(size, t, o, dpr);
         const bw = bubble.offsetWidth, left = x > window.innerWidth / 2 ? x - size * .95 - bw : x + size * .95;
         bubble.style.transform = `translate(${clamp(left, 8, window.innerWidth - bw - 8)}px, ${pos.y - size * .3}px)`;
@@ -467,6 +527,7 @@
         gone = true;
         act = null;
         canvas.style.display = "none";
+        if (glass) glass.style.display = "none";
         bubble.classList.remove("on");
     }
 
@@ -489,7 +550,12 @@
             return gone || !lastKey ? 0 : now() - lastKey;
         },
         // Для проверки: рисует любой момент реакции на любом холсте
+        get solid() {
+            return solid;
+        },
         preview(ctx, x, y, s, name, q) {
+            const had = solid;
+            solid = null; // показывает рисованную
             const pose = ACTS[name] ? ACTS[name].pose(q) : {};
             D.at(ctx, x + (pose.dx || 0) * s, y + (pose.dy || 0) * s, 0, 1, 1, () => {
                 const [og, oc] = [g, canvas];
@@ -501,6 +567,7 @@
                 delete ctx.setTransform;
                 delete ctx.clearRect;
                 [g, canvas] = [og, oc];
+                solid = had;
             });
         }
     };

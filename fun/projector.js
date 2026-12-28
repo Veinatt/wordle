@@ -67,14 +67,19 @@
         start: (id, info) => movie.start(id, info),
         frame(t, dt, W, H, g) {
             show(true);
-            movie.stage.adapt(dt);
+            movie.stage.adapt(dt, !!movie.clip);
             movie.frame(t, W, H);
             movie.ink(g, t, W, H);
         },
-        hide: () => show(false),
+        hide() {
+            show(false);
+            if (movie) movie.stop();
+        },
         /* ---- Поверх игры ---- */
         tricks: () => alive() ? api.tricks : null,
+        decor: () => alive() ? api.decor : null,
         bang: () => api.bang,
+        chips: () => api.chips,
         signs: paint => alive() && movie.signs(paint),
         // Хватает ли сил на взрыв от каждой буквы
         fast: () => alive() && lag < .034,

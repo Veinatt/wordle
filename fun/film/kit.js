@@ -1,6 +1,6 @@
 /* Приёмы, общие для всех мультиков: камера, слова из букв, живые плитки, броски, вывески */
 import { TAU, clamp, lerp, smooth, seg, ease, outC, inQ, back, hash, V, M, MAT, C, add3, lin } from "./math.js";
-import { put, floor, light, puff, PUFF, beam } from "./scene.js";
+import { put, floor, light, puff, PUFF, beam, own, plain } from "./scene.js";
 import { tile, mul3 } from "./actors.js";
 import { tileMoves } from "./moves.js";
 
@@ -162,4 +162,4 @@ export const DUSK = { sun: [-.6, .28, -.6], sunC: [2.6, 1.35, .75], up: [.32, .2
 export const NIGHT = { sun: [-.4, .7, .45], sunC: [.75, .90, 1.35], up: [.10, .14, .28], dn: [.05, .05, .09], rimA: [.6, .10, .5], rimB: [.05, .35, .7], fog: [.02, .03, .07, .014], sky: { top: lin(0x050817), mid: lin(0x101a3c), low: lin(0x26305c), land: lin(0x0a0d18), sun: [.5, .6, .9], stars: 1 }, expo: 1.05 };
 export const HALL = { sun: [-.35, .9, .5], sunC: [2.0, 1.75, 1.55], up: [.26, .22, .38], dn: [.16, .08, .16], rimA: [1.1, .10, .80], rimB: [.05, .60, 1.1], fog: [.05, .02, .09, .012], sky: { top: [.01, .01, .02], mid: [.02, .01, .03], low: [.03, .02, .05], land: [.01, .01, .02] }, expo: 1.0 };
 
-export { TAU, clamp, lerp, smooth, seg, ease, outC, inQ, back, hash, V, M, MAT, C, add3, lin, mul3, put, floor, light, puff, PUFF, beam, tileMoves, tile };
+export { own, plain, TAU, clamp, lerp, smooth, seg, ease, outC, inQ, back, hash, V, M, MAT, C, add3, lin, mul3, put, floor, light, puff, PUFF, beam, tileMoves, tile };

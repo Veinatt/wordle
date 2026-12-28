@@ -1283,6 +1283,13 @@ kbd {
   -webkit-tap-highlight-color: transparent;
 }
 .tool i { flex: none; font-size: 19px; font-style: normal; line-height: 1; }
+/* Картинка карты вместо эмодзи: размер задаёт font-size места, где она стоит */
+.pic { font-style: normal; }
+.pic img { display: block; width: 1.3em; height: 1.3em; object-fit: contain; pointer-events: none; user-select: none; }
+.rare .pic img, .pic.rare img { filter: drop-shadow(0 0 .1em #cfe3f5); }
+.legendary .pic img, .pic.legendary img { filter: drop-shadow(0 0 .12em #ffd95a); }
+.tool.card { gap: 5px; }
+.tool.card i { font-size: 22px; }
 .tool span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool b {
   flex: none;
@@ -1308,6 +1315,15 @@ kbd {
 .tool.card:is(.rare, .legendary) { box-shadow: inset 0 0 0 1.5px var(--rim); }
 .tool.card.legendary { background: linear-gradient(180deg, #5b4a17, #23361f); }
 .tool.card.legendary.bad { background: linear-gradient(180deg, #6d4517, #43211f); }
+.tool.card.legendary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(115deg, transparent 42%, rgba(255, 236, 170, .34) 50%, transparent 58%) no-repeat 180% 0 / 260% 100%;
+  animation: shine 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
 .tool.card[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--design-text); }
 .tool.slot { background: none; box-shadow: inset 0 0 0 1.5px var(--design-line); cursor: default; }
 /* Гнездо заряда: сюда копятся деления, отсюда вылетают карты */
@@ -1339,6 +1355,8 @@ kbd {
   animation: screen-in .16s var(--ease-out);
 }
 .card-pop > b { font-size: 17px; }
+.card-pop > .pic { float: left; margin: -4px 12px 8px -4px; font-size: 60px; line-height: 1; }
+.card-pop > :is(span, .card-aims, .card-letters) { clear: both; }
 .card-pop p { margin: 6px 0 12px; text-align: left; font-size: 14px; line-height: 1.4; color: var(--design-text); }
 .card-pop > span { display: block; margin-bottom: 8px; font-size: 13px; color: var(--design-muted); }
 .card-aims { display: flex; flex-direction: column; gap: 6px; }
@@ -1432,7 +1450,7 @@ kbd {
   white-space: nowrap;
   transform: translateX(-50%);
 }
-.bird i { font-size: 44px; font-style: normal; line-height: 1; }
+.bird i { font-size: 50px; font-style: normal; line-height: 1; }
 .bird b { max-width: 100%; margin-top: 3px; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
 .bird small { font-size: 12px; font-weight: 500; opacity: .85; }
 .bird:focus-visible { outline: 3px solid var(--design-text); outline-offset: 3px; }
@@ -1517,6 +1535,11 @@ kbd {
 
 /* Щит и бумеранг наготове, карты соперника */
 .guard {
+  position: relative;
+  top: -3px;
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
   min-width: 28px;
   min-height: 28px;
   margin: -6px 0;
@@ -1579,6 +1602,7 @@ kbd {
   font-style: normal;
   line-height: 1;
 }
+.tip > i img { width: 36px; height: 36px; object-fit: contain; }
 .tip[data-tone="good"] > i { background: var(--design-accent); }
 .tip[data-tone="bad"] > i { background: #e2726b; }
 .tip-body { min-width: 0; align-self: center; }
@@ -1601,14 +1625,15 @@ kbd {
 
 @media (max-width: 520px), (min-width: 560px) and (max-width: 1119px) and (max-height: 620px) {
   .tools { gap: 5px; }
-  .tool { flex-direction: column; gap: 3px; padding: 0 2px; font-size: 11px; }
+  .tool, .tool.card { flex-direction: column; gap: 3px; padding: 0 2px; font-size: 11px; }
+  .tool.card i { font-size: 20px; }
   .tool i { font-size: 18px; }
   .tool span { max-width: 100%; }
   .tool b { position: absolute; top: 3px; right: 3px; min-width: 17px; padding: 1px 4px; font-size: 11px; }
   .pips { gap: 3px; padding: 3px 0; }
   .pips s { height: 7px; }
   .bird { width: 84px; height: 110px; border-radius: 14px; }
-  .bird i { font-size: 37px; }
+  .bird i { font-size: 42px; }
   .bird b { font-size: 13px; }
   .bird small { font-size: 11px; }
 }
@@ -1626,6 +1651,80 @@ kbd {
   .card-aim:not(:disabled):hover { filter: brightness(1.1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tool.fresh, .tool.charge.flying, .card-pop, .tray, .bird:is(.rare, .legendary)::after { animation: none; }
+  .tool.fresh, .tool.charge.flying, .tool.card.legendary::after, .card-pop, .tray, .bird:is(.rare, .legendary)::after { animation: none; }
   .tip, .tip[data-side="bottom"] { transform: none; }
+}
+
+.ms-mask { margin: 8px 0 0; font-size: 14px; color: var(--design-muted); }
+
+/* =========================================================================
+   ДОСТИЖЕНИЯ (achievements.js)
+   ========================================================================= */
+.awards-link { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
+.awards-link small { font-size: 14px; font-weight: 500; color: var(--design-muted); }
+.awards-total { display: grid; gap: 8px; font-size: 15px; color: var(--design-muted); }
+.award-bar { height: 6px; border-radius: 3px; background: var(--design-raised); overflow: hidden; }
+.award-bar s { display: block; height: 100%; border-radius: 3px; background: var(--design-accent); }
+.awards h3 { margin: 20px 0 8px; font-size: 15px; font-weight: 600; text-align: left; color: var(--design-muted); }
+.awards h3:first-child { margin-top: 0; }
+.awards-group { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.award {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 14px;
+  background: var(--design-panel);
+  text-align: left;
+}
+.award.got { background: var(--design-raised); }
+.award b, .award span, .award-toast :is(small, b, span) { display: block; }
+.award b { font-size: 15px; font-weight: 600; color: var(--design-text); }
+.award span { font-size: 13px; line-height: 1.35; color: var(--design-muted); }
+.award > small { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--design-muted); }
+.award.got > small { font-size: 16px; font-weight: 700; color: var(--design-accent-text); }
+.award .award-bar { height: 4px; margin-top: 7px; background: var(--design-line); }
+.medal {
+  --metal: #c98a5b;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--design-bg);
+  box-shadow: inset 0 0 0 2.5px var(--metal);
+  font-size: 21px;
+  font-style: normal;
+}
+.medal.silver { --metal: #b9c4c9; }
+.medal.gold { --metal: var(--design-present); }
+.award:not(.got) .medal { box-shadow: inset 0 0 0 2px var(--design-line-strong); filter: grayscale(1); opacity: .55; }
+/* Поверх игры, но не на строке ввода и не на клавишах */
+.award-toasts { position: fixed; z-index: 54; top: calc(8px + env(safe-area-inset-top)); left: 0; right: 0; display: grid; justify-items: center; padding: 0 12px; pointer-events: none; }
+.award-toast {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: center;
+  gap: 12px;
+  max-width: 400px;
+  padding: 10px 18px 10px 10px;
+  border-radius: 16px;
+  border: 1px solid var(--design-line);
+  background: #1a1e1a;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .5);
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: award-in .35s var(--ease-out);
+}
+.award-toast small { font-size: 12px; color: var(--design-muted); }
+.award-toast b { font-size: 16px; font-weight: 600; }
+.award-toast span { font-size: 13px; line-height: 1.3; color: var(--design-muted); }
+@keyframes award-in { from { transform: translateY(-120%); } }
+@media (min-width: 1120px) {
+  .awards-group { grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .award-toast { animation: none; }
 }

@@ -72,13 +72,14 @@
         const bad = Object.prototype.hasOwnProperty.call(DEBUFFS, kind);
         const [icon, name, text, tier = 0] = (bad ? DEBUFFS : BUFFS)[kind] || ["❔", "Карта", ""];
         const type = bad ? "bad" : "good", [how, foot, ask] = HOW[kind] || HOW[type], { look, rank, name: title } = TIERS[tier];
-        return { kind, bad, icon, name, text, tier, rank, look: type + look, how, foot: `${title[+bad]}: ${foot}`, ask, all: ALL.includes(kind) };
+        return { kind, bad, icon, pic: name === "Карта" ? "" : `fun/cards/${kind}.webp`, name, text, tier, rank, look: type + look, how, foot: `${title[+bad]}: ${foot}`, ask, all: ALL.includes(kind) };
     };
     const label = window.WordleTip || (node => node);
     const describe = (node, info) => label(node, {
         title: info.name,
         text: info.text,
         icon: info.icon,
+        pic: info.pic,
         tone: info.bad ? "bad" : "good",
         foot: info.foot
     });
@@ -89,6 +90,28 @@
         if (text !== undefined) node.textContent = text;
         return node;
     }
+
+    // Картинка карты; не загрузилась — остаётся эмодзи
+    function pic(info, className = "") {
+        const node = el("i", `pic ${className}`.trim());
+        node.setAttribute("aria-hidden", "true");
+        if (!info.pic) {
+            node.textContent = info.icon;
+            return node;
+        }
+        const img = el("img");
+        img.alt = "";
+        img.draggable = false;
+        img.onerror = () => { node.textContent = info.icon; };
+        img.src = info.pic;
+        node.append(img);
+        return node;
+    }
+    // Все картинки заранее, чтобы летящая карта не показалась пустой
+    let ready = null;
+    const preload = () => {
+        ready = ready || [...Object.keys(BUFFS), ...Object.keys(DEBUFFS)].map(kind => Object.assign(new Image(), { src: about(kind).pic }));
+    };
 
     /* ---- Полёт ----
        Две карты вылетают из гнезда заряда, кружат над доской и падают; поймать можно одну.
@@ -204,7 +227,7 @@
             const info = about(kind), b = el("button", "bird " + info.look);
             b.type = "button";
             b.setAttribute("aria-label", `Поймать карту «${info.name}»${info.rank ? `, ${info.rank}` : ""}. ${info.text}`);
-            b.append(el("i", "", info.icon), el("b", "", info.name), el("small", "", info.how));
+            b.append(pic(info), el("b", "", info.name), el("small", "", info.how));
             if (info.rank) b.append(el("em", "", info.rank));
             b.addEventListener("pointerdown", e => {
                 e.preventDefault();
@@ -259,14 +282,14 @@
        известно; play(карта, соперник или буква, готово); charging() — за что копится заряд;
        остальное — для полёта */
     function hand({ box, targets, helps, word, seen, play, charging, field, spots, take, say }) {
-        let known = null, pop = null, open = 0, shown = null;
+        let known = null, pop = null, open = 0, shown = null, retype = null;
         const sky = flight({ field, spots, take, say, nest: () => box.querySelector(".charge") });
 
         function close() {
             // С клавиатуры окошко открыли — к карте и возвращаемся
             const at = document.activeElement, back = pop && pop.contains(at) && at.matches(":focus-visible") && box.querySelector(`[data-card="${open}"]`);
             if (pop) pop.remove();
-            pop = shown = null;
+            pop = shown = retype = null;
             open = 0;
             box.querySelectorAll(".card").forEach(b => b.setAttribute("aria-expanded", "false"));
             if (back) back.focus({ preventScroll: true });
@@ -291,15 +314,22 @@
                 b.addEventListener("click", () => send(target));
                 list.append(b);
             };
-            const rivals = info.ask ? targets(card.kind) : [], present = card.kind === "gift" && word();
-            const ask = card.kind !== "gift" ? info.ask : present ? `${info.ask} «${present.toUpperCase()}»` : "Сначала наберите слово в своей строке";
+            const rivals = info.ask ? targets(card.kind) : [], gift = card.kind === "gift", present = gift && word();
+            const giftAsk = text => text ? `${info.ask} «${text.toUpperCase()}»` : "Сначала наберите слово в своей строке";
+            const ask = gift ? giftAsk(present) : info.ask, line = ask ? [el("span", "", ask)] : [];
             if (info.all && rivals.length > 1) add(card.kind === "cat" ? "Ко всем сразу" : "Во всех сразу", rivals.every(t => t.off));
             else if (card.kind === "ask" && helps()) {
                 list.className = "card-letters";
                 [...LETTERS].forEach(ch => add(ch.toUpperCase(), seen(ch), ch));
             } else if (info.ask) rivals.forEach(t => add(t.name + (t.note ? ` · ${t.note}` : ""), !!t.off || present === "", t.id));
             else add(helps() ? "Применить" : "Пригодится, когда будете угадывать", !helps());
-            pop.append(el("b", "", `${info.icon} ${info.name}`), el("p", "", info.text), ...(ask ? [el("span", "", ask)] : []), list);
+            pop.append(pic(info, info.look), el("b", "", info.name), el("p", "", info.text), ...line, list);
+            // Слово меняется — окошко остаётся на месте, меняется только его текст
+            if (gift) retype = () => {
+                const text = word();
+                line[0].textContent = giftAsk(text);
+                list.querySelectorAll("button").forEach((b, i) => b.disabled = !!rivals[i].off || !text);
+            };
             box.append(pop);
             const btn = box.querySelector(`[data-card="${card.id}"]`);
             if (!btn) return;
@@ -320,7 +350,7 @@
             b.dataset.card = card.id;
             b.setAttribute("aria-haspopup", "dialog");
             b.setAttribute("aria-expanded", String(open === card.id));
-            b.append(el("i", "", info.icon), el("span", "", info.name));
+            b.append(pic(info), el("span", "", info.name));
             b.addEventListener("click", () => open === card.id ? close() : show(card));
             return describe(b, info);
         }
@@ -347,6 +377,7 @@
             fly: drop => drop ? sky.start(drop) : sky.stop(),
             // Три места: карты, следом гнездо заряда. Новая карта подпрыгивает
             render({ hand: cards, charge, drop }) {
+                preload();
                 const nodes = Array.from({ length: HAND }, (_, i) => {
                     if (cards[i]) return cardButton(cards[i], known && !known.includes(cards[i].id));
                     if (i === cards.length) return chargeSlot(charge, !!drop);
@@ -359,7 +390,7 @@
                 return nodes;
             },
             // Слово в строке поменялось, а окошко «Подарка» открыто
-            typed: () => shown && shown.kind === "gift" && show(shown),
+            typed: () => retype && retype(),
             reset() {
                 close();
                 sky.stop();
@@ -368,5 +399,5 @@
         };
     }
 
-    window.WordleCards = { about, describe, hand, HAND, kinds: [...Object.keys(BUFFS), ...Object.keys(DEBUFFS)] };
+    window.WordleCards = { about, describe, pic, hand, HAND, kinds: [...Object.keys(BUFFS), ...Object.keys(DEBUFFS)] };
 })();

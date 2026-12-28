@@ -50,7 +50,7 @@
     canvas.className = "fun-stage";
     canvas.setAttribute("aria-hidden", "true");
     const g = canvas.getContext("2d");
-    let scene = null, toys = [], pending = null, looping = false, view = null, dirty = false;
+    let scene = null, toys = [], pending = null, waiting = null, looping = false, view = null, dirty = false;
     const now = () => performance.now() / 1000;
     D.stage = g;
     let prevTick = 0;
@@ -233,11 +233,14 @@
         loop();
     }
 
+    const award = (name, data) => window.WordleAwards && window.WordleAwards.on(name, data);
+
     function remember(id) {
         recent = [id, ...recent].slice(0, 6);
         if (seen.includes(id)) return;
         seen.push(id);
         save(SEEN_KEY, JSON.stringify(seen));
+        award("films", seen.length);
     }
 
     function endScene() {
@@ -295,20 +298,20 @@
 
     /* ---- Выбор мультика ----
        Пока есть непоказанные, показываем их: увидеть все должен каждый, даже кто всегда проигрывает */
-    const WINS = ["strike", "dance", "heist", "rocket", "neon", "kaiju", "sword", "football", "hero", "sixseven", "knockout", "bomb", "champion", "arrest"];
-    const FAILS = ["gutter", "funeral", "wasted", "meteor", "ufo", "toilet", "titanic", "tower", "duel", "shades"];
+    const WINS = ["strike", "dance", "heist", "rocket", "neon", "kaiju", "sword", "football", "hero", "sixseven", "knockout", "bomb", "champion", "arrest", "chef", "magic", "rodeo"];
+    const FAILS = ["gutter", "funeral", "wasted", "meteor", "ufo", "toilet", "titanic", "tower", "duel", "shades", "dentist", "elevator", "domino"];
     // Свой случай мультика, в нём он идёт первым: [наступил ли, как его добиться]
     const CASES = {
-        arrest: [end => end.tries === 1, "Угадайте слово с первой попытки"],
-        bomb: [end => end.tries === end.maxTries, "Угадайте слово с последней попытки"],
+        arrest: [end => end.solved && end.tries === 1, "Угадайте слово с первой попытки"],
+        bomb: [end => end.solved && end.tries === end.maxTries, "Угадайте слово с последней попытки"],
         champion: [end => end.match, "Выиграйте матч"],
         knockout: [end => end.race, "Выиграйте раунд соревнования"],
-        sixseven: [end => (end.word || "").length > 5, "Угадайте слово из шести или семи букв"],
+        sixseven: [end => end.solved && (end.word || "").length > 5, "Угадайте слово из шести или семи букв"],
         shades: [end => end.beaten, "Уступите раунд сопернику"],
         duel: [end => end.beaten, "Уступите раунд сопернику"]
     };
     const RARE = ["arrest", "bomb", "champion"]; // вне своего случая ждут, пока кончатся остальные новые
-    const SETTER = ["dance", "heist", "rocket", "kaiju", "hero", "gutter", "ufo", "toilet", "tower"]; // годятся тому, кто загадывал
+    const SETTER = ["dance", "heist", "rocket", "kaiju", "hero", "gutter", "ufo", "toilet", "tower", "magic", "rodeo", "elevator", "domino"]; // годятся тому, кто загадывал
     const RIVAL = ["shades", "duel"]; // соперник радуется победе: не годятся, когда слово не угадал никто
     const FOREIGN = .4; // как часто после проигрыша крутим новый победный, если есть и новые проигрышные
     let recent = []; // последние показанные, чтобы не повторяться
@@ -487,6 +490,7 @@
         bait.innerHTML = '<span aria-hidden="true">💡</span><b>Подсказка</b>';
         bait.addEventListener("click", () => {
             baitUsed = true;
+            award("rick");
             bait.hidden = true;
             lastInput = now();
             // Настоящая ссылка: всегда новая вкладка. noreferrer — код комнаты наружу не уходит
@@ -570,11 +574,14 @@
         // Пока грузится трёхмерный движок, карта ждёт его: иначе вместо неё выпала бы случайная неприятность
         debuff(kind, patience = 30) {
             stop();
+            clearTimeout(waiting);
             // Краб, чёрная дыра и подарок работают и без движения: их показывает сама игра
             if (reduced() && ["crab", "hole", "gift"].includes(kind)) return;
             if (reduced()) kind = "amnesia";
-            if (patience && !hard.has(kind) && !Film.failed) pending = setTimeout(EVENTS.debuff, 300, kind, patience - 1);
-            else hard.run(kind);
+            // Таймер свой: общий pending сбрасывает свёрнутая вкладка
+            if (patience && !hard.has(kind) && !Film.failed) waiting = setTimeout(EVENTS.debuff, 300, kind, patience - 1);
+            // Без движка этим трём замена не нужна: правило карты действует и так
+            else if (hard.has(kind) || !["crab", "hole", "gift"].includes(kind)) hard.run(kind);
         },
         blocked() {
             A.clunk();
@@ -632,7 +639,10 @@
             warns = 0;
             bestGreens = Math.max(bestGreens, greens);
             lastInput = now();
-            if (live() && EGGS[guess]) EGGS[guess]();
+            if (live() && EGGS[guess]) {
+                EGGS[guess]();
+                award("egg");
+            }
             if (!over) hard.row(greens + near === 0);
             if (over || !live()) return;
             if (done || greens === n) { // своё в гонке отыграно, остальные ещё думают
@@ -645,6 +655,7 @@
         },
         end(end) {
             stop();
+            clearTimeout(waiting);
             hard.end();
             if (live()) Head.react(end.won ? "win" : "lose");
             if (!films) {
@@ -658,6 +669,7 @@
         },
         stop() {
             stop();
+            clearTimeout(waiting);
             hard.calm();
         }
     };
@@ -831,9 +843,9 @@
             }
         },
         // Не отдаёт ли сценка эту клавишу
-        eats(k) {
+        eats(k, repeat) {
             try {
-                return hard.eats(k);
+                return hard.eats(k, repeat);
             } catch (err) {
                 console.error("Угар сломался:", err);
                 return false;
