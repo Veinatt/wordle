@@ -316,7 +316,7 @@ for q in (RA, RB):
 PT = []
 for i in range(6):
     ob = bpy.data.objects.new(f'pt{i}', bpy.data.lights.new(f'pt{i}', 'POINT'))
-    ob.data.shadow_soft_size = .15
+    ob.data.shadow_soft_size = .15; ob.visible_glossy = False      # иначе в мокрой дорожке лампа видна шаром
     sc.collection.objects.link(ob); PT.append(ob)
 def aim(ob, to_light, rgb, k):
     ob.rotation_mode = 'QUATERNION'
