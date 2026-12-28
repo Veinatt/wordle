@@ -77,6 +77,7 @@
         },
         /* ---- Поверх игры ---- */
         tricks: () => alive() ? api.tricks : null,
+        decor: () => alive() ? api.decor : null,
         bang: () => api.bang,
         signs: paint => alive() && movie.signs(paint),
         // Хватает ли сил на взрыв от каждой буквы

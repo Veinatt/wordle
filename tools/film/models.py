@@ -39,6 +39,7 @@ class Kit:
         if edit: edit(bm)
         if bev: bmesh.ops.bevel(bm, geom=[e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > .8], offset=bev, segments=2, profile=.6, affect='EDGES')
         return s.add(bm, mat, col, m, 40)
+    def ring(s, R, r, mat, col, m=None, n=48, k=12): return s.lathe([(R + r * cos(i / k * TAU), r * sin(i / k * TAU)) for i in range(k + 1)], n, mat, col, m, 180)
     def tube(s, pts, rad, mat, col, n=10, m=None, flat=None):
         """Трубка по точкам; flat — (ширина, толщина) для ленты"""
         bm = bmesh.new(); P = [Vector(p) for p in pts]; prev = None; up = Vector((0, 0, 1))
@@ -215,7 +216,130 @@ def bigFoot(k):
     for i in range(30):
         a = i / 30 * TAU; k.lathe([(.12 + .045 * cos(t / 8 * TAU), .045 * sin(t / 8 * TAU)) for t in range(9)], 12, METAL, lin(0xf2b632), Matrix.Translation((sin(a) * R, 2.45 - .32 * cos(a), cos(a) * R - .62)) @ Matrix.Rotation(a, 4, 'Y') @ Matrix.Rotation(math.pi / 2 if i % 2 else .3, 4, 'Z') @ Matrix.Diagonal((1.35, 1, .9, 1)) @ Matrix.Rotation(math.pi / 2, 4, 'X'), 180)
 
-MODELS = dict(bigFoot=bigFoot, ufo=ufo, pilot=pilot, iceBlock=iceBlock, iceCracks=iceCracks, iceCap=iceCap, shard1=shard(3), shard2=shard(11), shard3=shard(29), giftBox=giftBox, giftLid=giftLid)
+# ---- Герои плоских приколов. Глаза, руки и ноги добавляет движок ----
+T, RX, RY, RZ = (lambda x, y, z: Matrix.Translation((x, y, z))), *((lambda ax: lambda a: Matrix.Rotation(a, 4, ax))(q) for q in 'XYZ')
+STEEL, WHITE, INK, GOLD = (.55, .56, .58), (.76, .75, .72), lin(0x23222c), lin(0xf2b632)
+def mug(k):
+    k.lathe([(0, 0), (.56, 0), (.60, .05), (.60, .12), (.55, .16), (.55, 1.02), (.60, 1.06), (.60, 1.14), (.54, 1.16)], 40, GLOSS, lin(0xf5a81c), None, 40)
+    for i in range(10): a = i / 10 * TAU; k.box((0, .59, .553), (.17, .74, .05), GLOSS, lin(0xffc93e), .022, RY(a), 3)
+    for y in (.09, 1.10): k.ring(.585, .055, GLOSS, WHITE, T(0, y, 0))
+    k.tube([(.56, .95, 0), (.82, .98, 0), (.98, .80, 0), (.99, .52, 0), (.86, .30, 0), (.56, .28, 0)], .085, GLOSS, WHITE, 14)
+    for i in range(24): a, q = i * 2.4, .50 * math.sqrt((i + .5) / 24); k.ball((cos(a) * q, 1.20 + .16 * (1 - q * 1.6) + k.r.uniform(-.03, .05), sin(a) * q), k.r.uniform(.15, .23), CLOTH, (.92, .90, .84), 14)
+    for x, y, q in ((.18, 1.02, .13), (.20, .86, .09), (-.40, 1.05, .11)): k.ball((x, y, math.sqrt(.36 - x * x) + .02), q, CLOTH, (.92, .90, .84), 14)
+def tv(k):
+    O, D = lin(0xe8792a), lin(0x9c4313)
+    k.box((0, .82, -.10), (2.0, 1.44, .95), GLOSS, O, .14, None, 3); k.box((-.24, .84, .39), (1.36, 1.14, .07), GLOSS, D, .05, None, 3); k.box((-.24, .84, .425), (1.24, 1.02, .05), GLOSS, (.01, .012, .016), .06, None, 2)
+    for y in (1.18, .82):
+        k.lathe([(0, .10), (.10, .10), (.125, .07), (.13, 0)], 24, GLOSS, WHITE, T(.72, y, .37) @ RX(math.pi / 2)); k.box((.72, y + .05, .475), (.02, .08, .02), GLOSS, INK, .004)
+    for i in range(6): k.box((.72, .58 - i * .055, .378), (.28, .026, .03), GLOSS, D, .006)
+    for q in (1, -1):
+        k.tube([(q * .10, 1.52, -.15), (q * .55, 2.12, -.15)], .022, METAL, STEEL, 8); k.ball((q * .56, 2.14, -.15), .07, GLOSS, lin(0xe8322a), 14); k.tube([(q * .62, .16, -.1), (q * .74, 0, -.02)], lambda u: .07 - u * .02, GLOSS, INK, 10)
+    k.lathe([(0, .10), (.12, .08), (.18, 0)], 24, GLOSS, INK, T(0, 1.52, -.15)); k.box((-.55, 1.42, .39), (.34, .09, .02), CLOTH, (.70, .66, .52), .005, RZ(.12))
+def brain(k):
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=6, radius=1); P, G = Vector(lin(0xf594ac)), Vector(lin(0xb83e68)); D = {}
+    for v in bm.verts:
+        q = v.co.copy(); n = q.normalized(); w = noise.noise_vector(q * 1.7) * 1.5; f = abs(noise.noise(q * 2.5 + w)); fold = min(1, f * 5.5); split = math.exp(-(q.x / .055) ** 2) * (q.y > -.35); c = Vector((q.x * .80, q.y * (.60 if q.y > 0 else .50), q.z * .72)); c += n * (.075 * fold ** .6 - split * .13); v.co = c; D[tuple(round(x, 3) for x in c)] = min(fold, 1 - split)
+    k.add(bm, GLOSS, lambda p, n: tuple(G.lerp(P, max(0, min(1, D.get(tuple(round(x, 3) for x in p), 1))) ** .7)), T(0, 0, 0), 180)
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1)
+    for v in bm.verts: q = v.co; v.co = Vector((q.x * .36, q.y * .22, q.z * .26)) * (1 + .06 * sin(q.y * 34))
+    k.add(bm, GLOSS, lin(0xd9668a), T(0, -.44, -.36), 180); k.tube([(0, -.42, -.18), (0, -.66, -.12)], .11, GLOSS, lin(0xe88aa2), 12)
+def duck(k):
+    Y, O = lin(0xffc414), lin(0xf26a12); bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1)
+    for v in bm.verts:
+        q = v.co; t = max(0, -q.z); v.co = Vector((q.x * .50 * (1 - .35 * t), q.y * .36 + .42 * t ** 2.2, q.z * .68)); v.co.y = max(v.co.y, -.27)
+    k.add(bm, GLOSS, Y, T(0, .30, 0), 180); k.ball((0, .84, .34), (.34, .33, .33), GLOSS, Y, 24); k.lathe([(.26, 0), (.32, .10), (.24, .22)], 28, GLOSS, Y, T(0, .48, .28) @ RX(.15), 180)
+    for q in (1, -1):
+        k.ball((q * .47, .38, -.06), (.09, .20, .34), GLOSS, lin(0xf0a80c), 18, None); k.ball((q * .145, .93, .605), (.062, .075, .04), GLOSS, (.01, .01, .014), 14); k.ball((q * .145 - .016, .955, .64), (.018, .022, .012), GLOW, (1.5, 1.5, 1.5), 8)
+    k.ball((0, .81, .70), (.155, .045, .16), GLOSS, O, 20); k.ball((0, .755, .67), (.12, .035, .12), GLOSS, lin(0xc94c0a), 18)
+    for i in range(3): k.ball(((i - 1) * .05, 1.17 - abs(i - 1) * .02, .30), (.035, .09, .035), GLOSS, Y, 10, None)
+def torch(k):                                              # светит вдоль +y
+    k.lathe([(0, -1.05), (.20, -1.05), (.235, -1.0), (.235, -.80), (.215, -.78), (.215, .10), (.25, .16), (.40, .50), (.43, .54), (.43, .70), (.38, .72), (.36, .62)], 40, GLOSS, lin(0xe03a2a), None, 40)
+    for i in range(7): k.ring(.222, .018, GLOSS, INK, T(0, -.68 + i * .085, 0), 32, 8)
+    k.ring(.42, .035, METAL, STEEL, T(0, .70, 0)); k.lathe([(0, .60), (.37, .66)], 32, GLOW, (3.4, 3.0, 1.7)); k.box((0, -.02, .225), (.10, .20, .06), GLOSS, WHITE, .02); k.ring(.09, .018, METAL, STEEL, T(0, -1.12, 0) @ RX(math.pi / 2), 24, 8)
+def horn(k):                                               # раструб вдоль +y
+    k.lathe([(.0, -.92), (.20, -.92), (.22, -.88), (.22, -.62), (.18, -.58)], 32, GLOSS, WHITE); k.lathe([(.18, -.60), (.21, -.30), (.34, .10), (.60, .50), (.80, .68)], 48, GLOSS, lin(0xe02f2a), None, 180)
+    k.lathe([(.78, .66), (.56, .46), (.30, .08), (.0, -.05)], 48, MATTE, lin(0x7a1512), None, 180); k.ring(.80, .055, GLOSS, WHITE, T(0, .68, 0)); k.ring(.36, .025, GLOSS, WHITE, T(0, .13, 0))
+    k.tube([(0, -.42, .16), (0, -.50, .42), (0, -.44, .66)], .08, GLOSS, INK, 14); k.box((0, -.26, .30), (.06, .10, .06), GLOSS, lin(0xf7b924), .015); k.ball((0, -.02, 0), .13, METAL, STEEL, 16)
+def lens(k):                                               # кольцо в плоскости xy, стекло рисует движок
+    M = RX(math.pi / 2); k.ring(1, .085, METAL, GOLD, M, 64, 14); k.ring(.94, .03, GLOSS, INK, T(0, 0, .06) @ M, 64, 8)
+    k.lathe([(.0, 0), (.09, 0), (.09, .16), (.13, .20), (.15, .30), (.13, .60), (.16, .92), (.13, 1.12), (0, 1.16)], 28, GLOSS, lin(0x8a3b1e), RZ(math.pi) @ T(0, 1.06, 0), 50); k.ring(.135, .03, METAL, GOLD, T(0, -1.27, 0), 28)
+def mirror(k):
+    M = RX(math.pi / 2) @ Matrix.Diagonal((1, 1, 1.18, 1)); k.ring(1, .10, METAL, GOLD, M, 64, 14); k.lathe([(0, .02), (.96, .02), (.96, -.05), (0, -.05)], 64, METAL, (.62, .80, .92), M)
+    for i in range(28): a = i / 28 * TAU; k.ball((sin(a) * 1.10, cos(a) * 1.29, 0), .055, METAL, GOLD, 10)
+    for q in (1, -1): k.tube([(0, 1.30, 0), (q * .16, 1.48, 0), (q * .36, 1.42, 0), (q * .34, 1.28, 0), (q * .22, 1.32, 0)], lambda u: .055 - u * .025, METAL, GOLD, 10)
+    k.ball((0, 1.42, .04), (.11, .13, .08), GLOSS, lin(0xd81f4a), 18); k.lathe([(.10, 0), (.16, .10), (.09, .22), (.12, .60), (.17, .95), (.10, 1.10), (0, 1.16)], 28, METAL, GOLD, RZ(math.pi) @ T(0, 1.22, 0), 180)
+def rock(seed):
+    def f(k):
+        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=3, radius=.5); o = Vector((seed * 3.1, seed, 0))
+        for v in bm.verts: c = noise.voronoi(v.co * 1.7 + o)[0]; v.co *= .74 + .45 * min(1, c[1] - c[0]) + .22 * noise.noise(v.co * 3 + o); v.co.y *= .8
+        k.add(bm, MATTE, lambda p, n: tuple(Vector((.17, .145, .13)).lerp(Vector((.36, .33, .30)), max(0, n.y) * .7 + .25 * noise.noise(p * 5))), None, 28)
+    return f
+def extinguisher(k):
+    R = lin(0xdb1f22); k.lathe([(0, 0), (.34, 0), (.38, .05), (.38, 1.10), (.34, 1.24), (.20, 1.36), (.12, 1.40), (.12, 1.50)], 40, GLOSS, R, None, 40); k.ring(.385, .03, GLOSS, INK, T(0, .07, 0)); k.lathe([(.0, 1.62), (.13, 1.60), (.13, 1.46), (0, 1.46)], 24, METAL, GOLD)
+    k.box((0, 1.66, .10), (.10, .05, .50), GLOSS, INK, .015, RX(-.12)); k.box((0, 1.78, .12), (.10, .05, .52), GLOSS, INK, .015, RX(-.18)); k.tube([(.10, 1.54, 0), (.42, 1.56, .05), (.60, 1.25, .12), (.58, .80, .20)], .045, GLOSS, INK, 12)
+    k.lathe([(.05, 0), (.07, .10), (.15, .38), (.12, .38), (.0, .15)], 24, GLOSS, INK, T(.58, .82, .20) @ RX(math.pi), 50); k.box((0, .62, .372), (.42, .46, .04), GLOSS, WHITE, .015, None, 3); k.box((0, .72, .392), (.32, .10, .02), GLOSS, lin(0xf7a81e), .004); k.ball((-.09, 1.52, .12), (.07, .07, .03), GLOSS, WHITE, 14)
+def roadCone(k):
+    O = lin(0xff6a14); k.box((0, .04, 0), (.86, .08, .86), GLOSS, O, .03); L = [(.33, .08), (.26, .32), (.205, .50), (.155, .67), (.10, .86), (.07, .94), (0, .94)]
+    for i, c in enumerate((O, WHITE, O, WHITE, O, O)): k.lathe(L[i:i + 2], 36, GLOSS, c, None, 180)
+def speaker(k):
+    k.box((0, .95, 0), (1.0, 1.9, .72), GLOSS, (.035, .032, .05), .05, None, 3)
+    for y, q in ((.62, .38), (1.44, .22)): M = T(0, y, .36) @ RX(math.pi / 2); k.ring(q, .045, METAL, STEEL, M); k.lathe([(q * .98, .03), (q * .82, .05), (q * .70, .01), (q * .34, -.10), (0, -.11)], 40, GLOSS, INK, M, 180); k.ball((0, y, .30), (q * .34, q * .34, .07), GLOSS, lin(0xf0409a), 20)
+    for x in (.42, -.42):
+        for y in (.10, 1.80): k.ball((x, y, .365), .035, METAL, STEEL, 10)
+def floppy(k):
+    B = lin(0x2f6fe0); k.box((0, 0, 0), (1.8, 1.8, .20), GLOSS, B, .06, None, 5); k.box((0, .60, .10), (1.05, .56, .07), METAL, STEEL, .02, None, 2); k.box((.26, .60, .135), (.22, .40, .03), GLOSS, lin(0x173a80), .005); k.box((0, -.34, .10), (1.40, .94, .05), GLOSS, (.80, .77, .68), .02, None, 4)
+    for i in range(3): k.box((0, -.60 - i * .075, .128), (1.12, .014, .012), GLOSS, lin(0x9aa7c8), 0)
+    k.box((-.80, -.78, .09), (.10, .10, .05), GLOSS, INK, .01)
+def suitcase(k):
+    B = lin(0x9a5526); k.box((0, .46, 0), (1.25, .86, .42), LEATHER, B, .07, None, 4)
+    for x in (-.40, .40): k.box((x, .46, 0), (.10, .88, .45), LEATHER, lin(0x5a2c12), .015, None, 4); k.box((x, .74, .23), (.13, .12, .03), METAL, GOLD, .01)
+    k.tube([(-.17, .88, 0), (-.15, 1.04, 0), (.15, 1.04, 0), (.17, .88, 0)], .04, LEATHER, lin(0x5a2c12), 12); k.lathe([(0, .02), (.16, .02), (.16, -.02), (0, -.02)], 24, GLOSS, lin(0x23a39a), T(-.06, .42, .22) @ RX(math.pi / 2)); k.box((.17, .30, .22), (.24, .15, .02), GLOSS, lin(0xf0679a), .004, RZ(.1))
+
+# ---- Детали поверх прежних героев: сетка движка служит поверхностью ----
+def surface(name):
+    import json, numpy as np
+    D = os.path.join(OUT, '..', '..', 'bake', 'cards_w'); F = json.load(open(os.path.join(D, 'film.json'), encoding='utf-8'))['meshes'][name]; raw = open(os.path.join(D, 'data.bin'), 'rb').read()
+    v = np.frombuffer(raw, np.float32, F['v'][1], F['v'][0] * 4).reshape(-1, 13); i = np.frombuffer(raw, np.uint32, F['i'][1], F['i'][0] * 4).reshape(-1, 3); return v, i
+def fur(name, count, L, w, flow, skip=None):
+    """Пучки шерсти: тонкие лепестки, нормаль берут у шкуры, поэтому свет ложится мягко"""
+    def f(k):
+        import numpy as np
+        v, tri = surface(name); a, b, c = (v[tri[:, j]] for j in range(3)); area = np.linalg.norm(np.cross(b[:, :3] - a[:, :3], c[:, :3] - a[:, :3]), axis=1); cum = np.cumsum(area) / area.sum(); P, N, C, seen = [], [], [], {}
+        for _ in range(count):
+            t = min(int(np.searchsorted(cum, k.r.random())), len(tri) - 1); u, q = k.r.random(), k.r.random(); u, q = (1 - u, 1 - q) if u + q > 1 else (u, q); m = a[t] * (1 - u - q) + b[t] * u + c[t] * q; p, n, col = Vector(m[:3].tolist()), Vector(m[3:6].tolist()).normalized(), Vector(m[6:9].tolist())
+            if skip and skip(p, n, col): continue
+            d = Vector(flow(p)); d = (d - n * d.dot(n)); d = (d.normalized() if d.length > .05 else n.orthogonal()) + n * k.r.uniform(.35, .75) + Vector([k.r.uniform(-.25, .25) for _ in range(3)]); side = n.cross(d).normalized() * w * k.r.uniform(.7, 1.3); l = L * k.r.uniform(.6, 1.35); tip = p + d.normalized() * l
+            P += [p - side - n * .004, p + side - n * .004, tip]; N += [n, n, (n + d.normalized() * .25).normalized()]; g = k.r.uniform(.86, 1.22); C.append(tuple(min(4, x * g) for x in col))
+        groups = {}
+        for i, col in enumerate(C): groups.setdefault(tuple(round(x, 2) for x in col), []).append(i)
+        for col, ids in groups.items():
+            me = bpy.data.meshes.new('fur'); me.from_pydata([P[i * 3 + j] for i in ids for j in range(3)], [], [(j * 3, j * 3 + 1, j * 3 + 2) for j in range(len(ids))]); me.polygons.foreach_set('use_smooth', [True] * len(ids)); me.normals_split_custom_set_from_vertices([N[i * 3 + j] for i in ids for j in range(3)]); k.parts.append((me, CLOTH, col))
+    return f
+def crabExtra(k):
+    v, _ = surface('crabBody'); D, r = lin(0x8f1a10), k.r
+    from mathutils.kdtree import KDTree
+    kd = KDTree(len(v)); [kd.insert(q[:3].tolist(), i) for i, q in enumerate(v)]; kd.balance()
+    for i in range(26):                                       # бугорки и ракушки на панцире
+        a = r.uniform(0, TAU); p, j, _ = kd.find((cos(a) * r.uniform(.12, .44), .3, sin(a) * r.uniform(.05, .24) - .05)); n = Vector(v[j][3:6].tolist())
+        if i % 6 == 0: k.lathe([(.055, 0), (.045, .05), (.026, .07), (.018, .05), (0, .03)], 12, GLOSS, (.70, .66, .56), T(*p) @ n.to_track_quat('Y', 'Z').to_matrix().to_4x4(), 40)
+        else: k.ball(p, r.uniform(.014, .030), GLOSS, D, 10)
+    M = T(0, .36, -.10) @ RX(-.06) @ Matrix.Scale(1.45, 4); H = (.035, .06, .30)     # пиратская шляпа: синяя, чёрную на тёмной доске не видно
+    k.lathe([(0, .26), (.10, .25), (.17, .16), (.19, .02), (.20, 0)], 32, CLOTH, H, M, 180); bm = bmesh.new(); n = 48; R = [[bm.verts.new((sin(i / n * TAU) * q * 1.25, .01 + h * (1.05 if abs(sin(i / n * TAU)) < .75 else .55), cos(i / n * TAU) * q)) for i in range(n)] for q, h in ((.17, 0), (.23, .03), (.26, .15), (.245, .155), (.21, .04), (.165, .02))]
+    [bm.faces.new((A[i], A[(i + 1) % n], B[(i + 1) % n], B[i])) for A, B in zip(R, R[1:]) for i in range(n)]; k.add(bm, CLOTH, H, M, 60)
+    k.tube([(sin(i / 48 * TAU) * .2525 * 1.25, .012 + (.1575 if abs(sin(i / 48 * TAU)) < .75 else .0825), cos(i / 48 * TAU) * .2525) for i in range(49)], .011, METAL, GOLD, 6, M)
+    k.ball((0, .135, .262), (.045, .042, .016), GLOSS, WHITE, 14, M); k.box((0, .095, .262), (.045, .03, .02), GLOSS, WHITE, .006, M)
+    for q in (1, -1): k.ball((q * .017, .135, .278), (.011, .012, .006), GLOSS, (.01, .01, .01), 8, M); k.tube([(q * -.075, .055, .262), (q * .075, .105, .262)], .010, GLOSS, WHITE, 6, M)
+def bombExtra(k):
+    k.box((0, .37, .385), (.52, .44, .03), CLOTH, (.78, .70, .50), .006, None, 3)
+    for x in (-.22, .22):                                     # будильник: два колокольчика и молоток
+        k.lathe([(0, .13), (.09, .115), (.15, .05), (.16, 0), (.14, .0)], 28, METAL, GOLD, T(x, 1.02, .0) @ RZ(-x * 1.2), 60); k.tube([(x * .8, .93, 0), (x, 1.04, 0)], .02, METAL, STEEL, 8)
+    k.tube([(0, .93, 0), (0, 1.14, 0)], .016, METAL, STEEL, 8); k.ball((0, 1.16, 0), .045, METAL, STEEL, 12)
+    for x in (-.34, .34):
+        for y in (.77, .91): k.ball((x, y, .262), .018, METAL, STEEL, 8)
+
+MODELS = dict(mug=mug, tv=tv, brain=brain, duck=duck, torch=torch, horn=horn, lens=lens, mirror=mirror, rock1=rock(1), rock2=rock(4), extinguisher=extinguisher, roadCone=roadCone, speaker=speaker, floppy=floppy, suitcase=suitcase, crabExtra=crabExtra, bombExtra=bombExtra,
+    catFur=fur('catBody', 3400, .055, .009, lambda p: (0, -.45, -1)), catHeadFur=fur('catHead', 2300, .036, .0065, lambda p: (p.x * 3, p.y * 1.5 - .3, -.55), lambda p, n, c: p.z > .27 or (abs(abs(p.x) - .112) < .10 and abs(p.y - .178) < .10 and p.z > .12) or c.z > c.x * .4 and c.y < c.x * .6),
+    bigFoot=bigFoot, ufo=ufo, pilot=pilot, iceBlock=iceBlock, iceCracks=iceCracks, iceCap=iceCap, shard1=shard(3), shard2=shard(11), shard3=shard(29), giftBox=giftBox, giftLid=giftLid)
 
 def bake(name, k):
     """Тень по вершинам: лучи по полусфере, чем больше их упёрлось рядом, тем темнее"""
@@ -232,7 +356,7 @@ def bake(name, k):
                 p, n = me.vertices[vi].co, nr[l].vector.normalized(); c = tuple(col(p, n)) if callable(col) else col; key = (round(p.x, 4), round(p.y, 4), round(p.z, 4), round(n.x, 2), round(n.y, 2), round(n.z, 2), mat, col if not callable(col) else 0)
                 if key not in seen:
                     ao = 1
-                    if mat != GLOW and not name.startswith(('ice', 'shard')) or name == 'iceCap':
+                    if mat != GLOW and not name.startswith(('ice', 'shard', 'cat')) or name == 'iceCap':
                         q = n.to_track_quat('Z', 'Y'); s = 0
                         for d in dirs:
                             h = tree.ray_cast(p + n * size * .0025, q @ d, reach)

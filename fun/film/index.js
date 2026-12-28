@@ -11,6 +11,7 @@ import * as moves from "./moves.js";
 import * as kit from "./kit.js";
 import { FILMS } from "./films.js";
 import { CLIPS } from "./clips.js";
+import { decor as guests } from "./decor.js";
 import { Ink } from "./ink.js";
 import { begin } from "./life.js";
 import { tricks, bang, screen, LAMP, EYE } from "./over.js";
@@ -230,4 +231,9 @@ export async function open(canvas) {
     await Promise.all([stage.compile(), sculptAll(stage, kit.WIDE)]);
     return new Movie(stage);
 }
-export { scene, actors, moves, kit, tricks, bang };
+// Гости плоских приколов: приходят, когда загрузились модели из Blender
+const decor = G => {
+    const list = guests(G);
+    return name => baked.ready && list[name] ? list[name]() : null;
+};
+export { scene, actors, moves, kit, tricks, decor, bang };

@@ -38,7 +38,7 @@
         const body = document.body, app = document.getElementById("app"), board = document.getElementById("board"), keyboard = document.getElementById("keyboard");
         const shaken = [board, ...document.querySelectorAll(".game-header, #message, .opponent-boards, .side")];
         let active = false, power = 0, rage = 0, lastHit = 0, lastFlash = -9, nextTrouble = 0, timers = [];
-        let kicks = [], cur = null, bag = [], boxes = new Map(), extra = null;
+        let kicks = [], cur = null, bag = [], boxes = new Map(), guests = null, extra = null;
 
         /* ---- Сдвиги за кадр: складываются, а в конце кадра пишутся в стили ---- */
         let pose = new Map(), was = new Map();
@@ -340,7 +340,8 @@
                         if (!cell) return;
                         const c = box(board), row = cell.getBoundingClientRect(), k = .5 - .5 * cos(q * 2.4);
                         const x = lerp(row.left + row.width / 2 || c.x, keys.x + keys.w * .4 * sin(q * 1.7), k), y = lerp(row.top + row.height / 2, keys.y, k);
-                        const r = min(190, W * .36), a = .96 * min(1, q * 5) * (1 - seg(q, 6, 6.4)), hole = g.createRadialGradient(x, y, r * .45, x, y, r);
+                        this.spot = [x, y, min(190, W * .36)];
+                        const r = this.spot[2], a = .96 * min(1, q * 5) * (1 - seg(q, 6, 6.4)), hole = g.createRadialGradient(x, y, r * .45, x, y, r);
                         hole.addColorStop(0, "rgba(0,0,0,0)");
                         hole.addColorStop(1, `rgba(0,0,0,${a})`);
                         g.fillStyle = hole;
@@ -448,7 +449,8 @@
                     },
                     draw(g, q) {
                         const b = key.getBoundingClientRect(), x = b.left + b.width / 2, run = seg(q, t0, t0 + .55) < 1 ? 1 : 0, s = b.height;
-                        [-1, 1].forEach(k => {
+                        this.running = !!run && t0 > 0;
+                        if (!this.scene) [-1, 1].forEach(k => { // без объёмного движка ножки рисуем сами
                             const a = run ? sin(q * 26) * k : 0;
                             g.lineCap = "round";
                             g.beginPath();
@@ -582,12 +584,25 @@
             if (make && !extra) extra = make(G);
             return make ? { ...TROUBLES, ...extra } : TROUBLES;
         }
+        // К плоскому приколу приходит трёхмерный гость: его сцена, реплики и звуки добавляются к своим
+        function invite(it) {
+            const make = !it.scene && film.decor();
+            if (make && !guests) guests = make(G);
+            const guest = make && guests(it.name);
+            if (!guest) return it;
+            const draws = [it.draw, guest.draw].filter(Boolean);
+            it.scene = guest.scene;
+            it.T = guest.T || it.T;
+            it.cues = [...(it.cues || []), ...(guest.cues || [])].sort((a, b) => a[0] - b[0]);
+            if (draws.length) it.draw = (...a) => draws.forEach(f => f.apply(it, a));
+            return it;
+        }
         function run(name) {
             const list = all();
             if (!list[name]) name = some(Object.keys(TROUBLES), 1)[0];
             finish();
             measure();
-            cur = { name, start: now(), q: 0, cue: 0, ...list[name]() };
+            cur = invite({ name, start: now(), q: 0, cue: 0, ...list[name]() });
             nextTrouble = now() + cur.T + rand(4, 8);
             if (cur.signs) film.signs(cur.signs);
             if (cur.title) title(cur.title);
@@ -699,7 +714,7 @@
             },
             scene(S) {
                 if (cur.live) S.live(g => cur.live(g, cur.q));
-                cur.scene(cur.q, S);
+                cur.scene(cur.q, S, cur);
             },
             // Нажатие, которое сценка не пропускает в игру
             press(e) {

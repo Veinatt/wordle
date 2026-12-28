@@ -1,7 +1,8 @@
 /* Модели из Blender (tools/film/models.py): геометрия с запечённой мягкой тенью. Нужны только приколам поверх игры,
    мультики от них не зависят. Файл: число вершин, число индексов, размах; вершина — 4 × int16 место и материал,
    4 × int8 нормаль, 4 × uint8 цвет (корень из четверти) и тень; дальше индексы */
-export const BAKED = ["bigFoot", "ufo", "pilot", "iceBlock", "iceCracks", "iceCap", "shard1", "shard2", "shard3", "giftBox", "giftLid"];
+export const BAKED = ["mug", "tv", "brain", "duck", "torch", "horn", "lens", "mirror", "rock1", "rock2", "extinguisher", "roadCone", "speaker", "floppy", "suitcase", "crabExtra", "bombExtra", "catFur", "catHeadFur",
+    "bigFoot", "ufo", "pilot", "iceBlock", "iceCracks", "iceCap", "shard1", "shard2", "shard3", "giftBox", "giftLid"];
 
 // Не загрузились — приколы рисуют прежние модели движка
 export const baked = { ready: false };

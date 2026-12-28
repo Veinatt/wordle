@@ -169,7 +169,7 @@ export const tricks = G => {
                         if (d <= 0 || d > 1.3) return;
                         for (let j = 0; j < 8; j++) {
                             const h = j * 2.4 + i, f = toss(p, [cos(h) * 1.6, 1.6 + hash(h) * 2, .4 + hash(h * 3) * 1.4], d, { g: 9, floor: -9 }), s = w * (.12 + hash(h * 5) * .16);
-                            put("box", box(...f, s, s * .8, s * .6, d * 9 + j, d * 7, j), KEY, MAT.gloss);
+                            baked.ready ? put("shard" + (1 + j % 3), trs(...f, d * 9 + j, d * 7, j, s * 2.8), KEY.map(v => v * 3.2), MAT.gloss) : put("box", box(...f, s, s * .8, s * .6, d * 9 + j, d * 7, j), KEY, MAT.gloss);
                         }
                         put("@" + k.ch, trs(...toss(p, [-1.1, 2.6, 1.2], d, { g: 9, floor: -9 }), d * 5, d * 4, d * 6, w * .6), C.white, MAT.gloss);
                     });
@@ -224,6 +224,10 @@ export const tricks = G => {
                         const x = G.W * (.08 + hash(i * 3 + 1) * .84), y = G.H * (.12 + hash(i * 5 + 2) * .6) + d * d * 26 * (.4 + hash(i));
                         puff(S.at(x, y, 2.2), (.12 + hash(i * 9) * .10) * min(1, d * 9), [.75, .88, 1], .75 * (1 - seg(q, 4.0, 4.6)), PUFF.drop, 0, 0, .75 + min(.4, d * .2));
                     }
+                    if (baked.ready) for (let i = 0; i < 5; i++) {   // из пасти вылетает всё, что он съел
+                        const d = q - a - .15 - i * .30;
+                        if (d > 0 && d < 1.1) put(["duck", "roadCone", "brain", "mug", "duck"][i], trs(m[0] + (hash(i * 3) - .5) * d * 5, m[1] + d * (1.6 - i * .5) - d * d * 1.2, m[2] + d * 3.4, d * 7 + i, d * 5, d * 6, .26));
+                    }
                     light(add3(m, [0, .5, 2]), [2.4, 1.6, 1.2], 6);
                 }
             };
@@ -257,7 +261,7 @@ export const tricks = G => {
                         }
                         if (d >= 0) {
                             blast(d * 1.15, to, (.75 + h.s * 1.1) * fit(S), { seed: h.seed, n: 26, sparks: 34 });
-                            for (let i = 0; i < 7; i++) if (d < 1.6) put("box", box(...toss(to, [cos(i * 2.2 + h.seed) * 2.4, 2 + hash(i + h.seed) * 2.6, 1 + hash(i) * 2], d, { g: 9, floor: -9 }), .16 * h.s + .04, .13 * h.s + .04, .12 * h.s + .03, d * 9 + i, d * 6, i), [.16, .13, .12], MAT.rock);
+                            for (let i = 0; i < 7; i++) if (d < 1.6) baked.ready ? put("rock" + (1 + i % 2), trs(...toss(to, [cos(i * 2.2 + h.seed) * 2.4, 2 + hash(i + h.seed) * 2.6, 1 + hash(i) * 2], d, { g: 9, floor: -9 }), d * 9 + i, d * 6, i, .30 * h.s + .06)) : put("box", box(...toss(to, [cos(i * 2.2 + h.seed) * 2.4, 2 + hash(i + h.seed) * 2.6, 1 + hash(i) * 2], d, { g: 9, floor: -9 }), .16 * h.s + .04, .13 * h.s + .04, .12 * h.s + .03, d * 9 + i, d * 6, i), [.16, .13, .12], MAT.rock);
                         }
                     }
                 }
@@ -369,6 +373,10 @@ export const tricks = G => {
                     if (d < 0) {
                         const fall = seg(q, 0, .55), y = fall < 1 ? lerp(5.5, 0, fall * fall) : abs(sin((q - .55) * 9)) * .55 * Math.exp(-(q - .55) * 5), hot = seg(q, 3.2, BANG), p = [base[0], base[1] - .45 * size + y, base[2]], m = trs(...p, .16, -.22 + (fall < 1 ? (1 - fall) * 5 : 0), sin(q * 50) * .03 * hot, size * (1 + hot * .16 * abs(sin(q * 14))));
                         put("bomb", m);
+                        if (baked.ready) {
+                            put("bombExtra", mul(m, trs(0, 0, 0, 0, 0, hot * sin(q * 60) * .02)));
+                            [..."ТНТ"].forEach((ch, i) => put("@" + ch, mul(m, box((i - 1) * .155, .37, .405, .17, .24, .12)), C.red, MAT.gloss, [.12, 0, 0, 0]));
+                        }
                         put("card", mul(m, box(0, .86, .258, .62, .145, 1)), C.white, MAT.led, [130, 30, 4.2, 0]);
                         puff([p[0], p[1] + .3, p[2] - .6], 2.6 * size, [0, 0, 0], .45 * fall, PUFF.smoke, 0, 3);
                         light(add3(p, [0, 1, 1.4]), [3 * hot, .3, .2], 3);
@@ -427,6 +435,7 @@ export const tricks = G => {
                         }
                         const p = S.at(x, y, .5);
                         tile(trs(p[0], p[1] - lift * size, p[2], 0, yaw), k.ch, pose, { k: size, seed: i, col: cols[k.mark] || C.ok, back: 1 });
+                        if (baked.ready && i % 2 === 0 && q > a + .55 && q < e - .5) put("suitcase", trs(p[0] - .62 * size, p[1] + abs(sin(q * 13 + i)) * .10 * size, p[2] + .25, 0, .5, sin(q * 13 + i) * .22, .50 * size));
                     });
                 }
             };
@@ -458,6 +467,10 @@ export const tricks = G => {
                         rex(trs(x, y, .5, 0, -1.25, 0, size), { ...pose, t: q, jaw: .9, tongue: 1, head: [.3, -.1, 0], angry: -1, open: 1, blink: 0 }, { shades: 0, chain: 1 });
                         tile(trs(x + 2.6 * size, y, .3, 0, -.7), boss.ch, { ...tileMoves.run(q * 9), t: q, angry: 1, hl: [.2, .5, .3], hr: [.2, .5, .3] }, { k: 1.9 * size, back: 1, col: C.red });
                     }
+                    if (baked.ready) for (let i = 0; i < 3; i++) {   // конусы, которые Рекс сносит на бегу
+                        const cx = (i - 1) * half * .62, t = (cx + half + 2.6 * size) / (2 * half + 9 * size) * 2.8, d = q - t, f = d > 0 ? toss([cx, y, .9], [2.4, 4 + i, 1.4], d, { g: 9, floor: -9 }) : [cx, y - (1 - back(seg(q, 0, .3))) * 2, .9];
+                        if (d < 1.6) put("roadCone", trs(...f, max(0, d) * 8, i, max(0, d) * -7, size * .8));
+                    }
                     const f = (q * 11 / PI) % 1, side = q < 2.9 ? 1 : -1, x = q < 2.9 ? lerp(-half - 3.6 * size, half + 5.4 * size, q / 2.8) : lerp(half + 2.4 * size, -half - 5.2 * size, seg(q, 3.0, 5.9));
                     for (let i = 0; i < 12; i++) puff([x - side * (.3 + f * .5 + hash(i) * .5) * size, y + (.08 + hash(i * 3) * .2 + f * .2) * size, .5 + hash(i * 5) * .4], (.14 + f * .25) * size, DUST, .5 * (1 - f), PUFF.smoke, i, i);
                 }
@@ -469,7 +482,7 @@ export const tricks = G => {
             const keys = G.keys();
             return {
                 title: "ГОРИМ!", T: 5.6,
-                cues: [[0, () => A.siren(3)], [.1, () => A.fire(5)]],
+                cues: [[0, () => A.siren(3)], [.1, () => A.fire(5)], [3.35, () => A.flush(1.8)]],
                 frame(q) {
                     const k = ease(q, .3, 1) * (1 - ease(q, 4.8, 5.4));
                     keys.forEach((n, i) => G.put(n.el, { y: -abs(sin(q * 13 + i * 1.7)) * 7 * k, r: sin(q * 17 + i) * 3 * k }));
@@ -479,6 +492,15 @@ export const tricks = G => {
                     for (let i = 0; i < n; i++) {
                         const x = (i + .5) / n * S.w - S.w / 2, h = 1 + hash(i * 3) * .9;
                         plume(q + i * .37, [x, y, .2 + (i % 3) * .5], { n: 10, life: .9, v: [0, 2.7 * h * k, 0], size: .62 * k, spread: .7, grow: .5, heat: .74, cool: .8, a: .62 * k, c: [.10, .08, .08], seed: i * 11 });
+                    }
+                    const ex = seg(q, 3.3, 5.5);              // прилетает огнетушитель и заливает всё пеной
+                    if (baked.ready && ex > 0 && ex < 1) {
+                        const es = min(1.0, S.w * .28), ep = S.at(lerp(-.3, 1.3, ex) * G.W, G.H * (.50 + sin(q * 5) * .05), 1.3), em = mul(trs(...ep, 0, 0, sin(q * 11) * .35 - .3, es), trs(0, -.8, 0, 0, -.5 + sin(q * 3) * .4, 0)), nz = at(em, [.58, .45, .20]);
+                        put("extinguisher", em);
+                        for (let i = 0; i < 34; i++) {
+                            const g = i / 34, h = hash(i * 3 + down(q * 20));
+                            puff([nz[0] - g * 1.3 * S.w * .3 + (h - .5) * g * 1.2, nz[1] - g * 2.6 + (hash(i * 7) - .5) * .4 * g, nz[2] - g * .4], .16 + g * .75, [.86, .90, .95], .62 * (1 - g * .75), PUFF.smoke, h * TAU, i);
+                        }
                     }
                     for (let i = 0; i < 50; i++) {
                         const f = (hash(i) + q * (.35 + hash(i * 3) * .4)) % 1;
@@ -529,6 +551,11 @@ export const tricks = G => {
                         }
                         put("ball", trs(...c, 0, 0, 0, R0), [0, 0, 0], MAT.matte);
                     }
+                    const fall = seg(q, .9, out - .5);        // Рекса тоже затянуло
+                    if (fall > 0 && fall < 1) {
+                        const a = 2.2 - fall * 7.5, d = (1 - fall ** 1.6) * min(3.4, S.w * .55) + .05, rs = min(.55, S.w * .16) * (1 - fall ** 3 * .92);
+                        rex(mul(trs(c[0] + cos(a) * d, c[1] + sin(a) * d * .8, c[2] + .8 * (1 - fall), 0, 0, a * 1.4), trs(0, -1.0 * rs, 0, 0, .9, 0, rs)), { ...R.tumble(q * 2), t: q, jaw: 1, tongue: 1, open: 1, blink: 0 }, { shades: 0, chain: 1 });
+                    }
                     if (q > out) {
                         blast((q - out) * 1.1, c, 1.9 * fit(S), { seed: 71, n: 34, sparks: 60, smoke: [.12, .12, .20] });
                     }
@@ -554,6 +581,10 @@ export const tricks = G => {
                         beam(top, [cos(a) * S.w * .62, -3.2, sin(a) * 1.4 - .5], .04, .85, c.map(v => v * .30 * k), .5);
                     }
                     put("tube", box(top[0], top[1], top[2], .012, 2, .012), C.steel, MAT.metal);
+                    if (baked.ready) for (const s of [1, -1]) {      // колонки качают в такт
+                        const th = max(0, 1 - (f % 1) * 3.2) * k, ss = min(.85, S.w * .24), sp = S.at(G.W * (.5 + s * .5), G.H * .60, .2);
+                        put("speaker", mul(trs(sp[0] - s * .42 * ss + s * (1 - k) * 2, sp[1], sp[2], 0, -s * .45, s * th * .05, ss), box(0, 0, 0, 1 + th * .10, 1 - th * .07, 1 + th * .10)));
+                    }
                     for (let r = 0; r < 9; r++) for (let i = 0; i < 18; i++) {   // зеркальный шар
                         const v = (r + .5) / 9 * PI, a = i / 18 * TAU + q * 1.2, n = [sin(v) * cos(a), cos(v), sin(v) * sin(a)], lit = hash(r * 18 + i + down(q * 7)) > .82;
                         if (n[2] < -.1) continue;
@@ -585,6 +616,10 @@ export const tricks = G => {
                 scene(q, S) {
                     const [px, yaw0] = path(q), turn = q < spin[0] ? 0 : (min(q, spin[1]) - spin[0]) * 4.6, size = min(.62, S.w * .17), cx = b.x + px * G.W * .62, cy = b.y + b.h * .28, p = S.at(cx, cy, .4), root = mul(trs(p[0], p[1] - .3, p[2], .42), trs(0, 0, 0, 0, yaw0 + turn, q > spin[0] && q < spin[1] ? -.07 : 0, size));
                     racer(root, q, { chars: word.map(k => k.ch) }, { steer: q > 1.3 && q < 4.3 ? -.5 : 0, jaw: .9, tongue: 1 });
+                    if (baked.ready) for (let i = 0; i < 5; i++) {   // сбивает дорожные конусы
+                        const t = .75 + i * .34, d = q - t, o = S.at(b.x + (i - 2) * G.W * .17, cy + 26, .7), f = d > 0 ? toss(o, [(i - 2) * 1.1 + .6, 4.4 + hash(i) * 1.6, 1.2], d, { g: 9, floor: -9 }) : o;
+                        if (d < 1.6) put("roadCone", trs(f[0], f[1] + (1 - back(seg(q, .05 + i * .06, .4 + i * .06))) * -4, f[2], max(0, d) * 7, i, max(0, d) * (5 + i), size * 1.0));
+                    }
                     for (let i = 0; i < 80; i++) {
                         const born = 1.0 + i * .045, d = q - born;
                         if (d < 0 || d > 2.2 || born > 4.6) continue;
@@ -619,6 +654,10 @@ export const tricks = G => {
                     rex(root, { ...R.run(q * 8, .7), t: q, lean: .04, neck: [0, -.06], head: [-.45 + sin(q * 1.4) * .25, -.10, sin(q * 2) * .10], jaw: .18 + abs(sin(q * 5)) * .16, hl: [.20, .02 + sin(paddle) * .12, .16], hr: [.20, .02 + cos(paddle) * .12, .16] }, { shades: 1, chain: 1 });
                     put("lifebuoy", mul(root, trs(0, .90, .04, .08, 0, 0, .56)));
                     gang.forEach((g, i) => tile(swim(x - (2.0 + i * .95) * size / S.u, .30 * size), g.ch, { ...tileMoves.panic(q * .7, i * 2), side: 0 }, { k: .72 * size, seed: i, back: 1, col: [C.ok, C.near, C.blue][i] }));
+                    if (baked.ready) for (let i = 0; i < 4; i++) {   // резиновые утки плывут навстречу
+                        const f = seg(q, 1.0 + i * .5, 6.6 + i * .3), dx = lerp(1.2, -.25, f) * G.W, dp = S.at(dx, top(dx, q), i % 2 ? .9 : -.2);
+                        if (f > 0 && f < 1) put("duck", trs(dp[0], dp[1] - .10 * size, dp[2], sin(q * 3 + i) * .10, -1.15 + sin(q + i) * .15, sin(q * 2.6 + i * 2) * .16, (.42 + (i % 3) * .12) * size));
+                    }
                     for (let i = 0; i < 26; i++) {         // брызги от круга
                         const f = (hash(i) + q * 1.6) % 1, s = i % 2 ? 1 : -1, p = at(root, [s * .5, .92, 0]);
                         puff([p[0] + s * f * .6 * size, p[1] + (sin(f * PI) * .5 * hash(i * 3)) * size, p[2] + .2], .05 + hash(i * 7) * .05, [.75, .92, 1], .8 * (1 - f), PUFF.drop, 0, 0, 1);
@@ -804,10 +843,18 @@ export const tricks = G => {
                     const jump = q < IN ? sin(seg(q, .25, IN) * PI) * m * .55 + (1 - seg(q, .25, IN)) ** 2 * -G.H * .35 : q > o ? sin(min(1, (q - o) / .35) * PI) * m * .3 - max(0, q - o - .12) ** 2 * 2600 : 0;
                     const p = S.at(x(q), floor - jump, .5), lie = ease(q, LIE, LIE + .45) * (1 - ease(q, up, up + .35)), wake = max(1 - seg(q, said + .9, said + 1.3), 0) * (q > said ? 1 : 0), push = seg(q, shove() - .28, shove()) * (1 - seg(q, shove() + .25, shove() + .4)), air = q < IN || q > o ? 1 : 0, k = going(q);
                     const sleepy = lie > .9 && !wake, face = -.95 * max(lie, push * .5, 1 - ease(q, .3, 1.3));
-                    cat(trs(p[0], p[1], p[2], .06, 1.30, air ? (q < IN ? .35 * cos(seg(q, .25, IN) * PI) : -.5 * seg(q, o, o + .3)) : 0, size), {
+                    const D = cat(trs(p[0], p[1], p[2], .06, 1.30, air ? (q < IN ? .35 * cos(seg(q, .25, IN) * PI) : -.5 * seg(q, o, o + .3)) : 0, size), {
                         t: q, walk: walk(q), step: air ? 1.3 : k, lie, head: [face + sin(q * 1.7) * .06, sleepy ? .16 + sin(q * 2) * .02 : -.04, sin(q * 1.1) * .05], blink: sleepy ? 1 : undefined, open: wake ? 1 : .62, angry: wake || push ? .8 : 0,
                         mouth: seg(q, said, said + .08) * (1 - seg(q, said + .5, said + .7)) || seg(q, .25, .35) * (1 - seg(q, .75, .95)), tail: [lie * .5, push * .4], wag: lie ? .10 : .20, pawR: push * .16, reach: push * .22
                     });
+                    if (baked.ready) {
+                        put("catFur", D.body);
+                        put("catHeadFur", D.head);
+                    }
+                    if (sleepy) for (const s of [1, -1]) for (let i = 0; i < 6; i++) {      // закрытые глаза — дужки
+                        const e = j => { const a = (j / 6 - .5) * 1.9; return at(D.head, [s * .112 + sin(a) * .066, .178 - cos(a) * .040, .222 + .084 * cos(a * .8)]); };
+                        put("limb", limb(e(i), e(i + 1), .0075 * size), C.ink, MAT.gloss);
+                    }
                     if (q > IN && q < IN + .8) dust(S, q - IN, x(IN), floor, m * .5, 10);
                 },
                 draw(g, q, W) {
@@ -848,7 +895,8 @@ export const tricks = G => {
                 scene(q, S) {
                     const run = 1 - ease(q, 1.95, 2.1) + ease(q, 2.52, 2.65) * (1 - ease(q, 3.25, 3.4)), hide = seg(q, END - .32, END), t = seat().getBoundingClientRect(), up = ease(q, 2.0, 2.14) * (1 - ease(q, 2.5, 2.65)) + ease(q, 3.38, 3.5), snap = snaps.reduce((s, n) => max(s, 1 - abs(q - n) * 11), 0);
                     const p = S.at(lerp(x(q), t.left + t.width / 2, hide), lerp(y, t.top + t.height * .7, hide) - sin(hide * PI) * tile * .5, .4);
-                    crab(trs(p[0], p[1], p[2], .18, sin(q * 2) * .10, 0, size * (1 - hide * .72)), { t: q, walk: x(q) / pace * PI, step: clamp(run), up, open: [.9 - snap * .9, .9 - snap * .9], look: [x(q) > b.x ? -.25 : .25, -.1], y: up * .05 });
+                    const D = crab(trs(p[0], p[1], p[2], .18, sin(q * 2) * .10, 0, size * (1 - hide * .72)), { t: q, walk: x(q) / pace * PI, step: clamp(run), up, open: [.9 - snap * .9, .9 - snap * .9], look: [x(q) > b.x ? -.25 : .25, -.1], y: up * .05 });
+                    if (baked.ready) put("crabExtra", D.body);
                     if (q < 3.4 && run > .4) dust(S, q % .32 * 2.4, x(q), y, tile * .7, 8);
                 }
             };
@@ -906,7 +954,13 @@ export const tricks = G => {
                     const inn = back(seg(q, .1, .8)) * (1 - inQ(seg(q, 4.5, 5.1))), size = min(1.5, S.w * .42), knock = [1.0, 1.25, 2.9].reduce((s, t) => s + max(0, 1 - abs(q - t + .04) * 9), 0);
                     const pose = { ...R.stand(q), lean: .1, neck: [-.1, -.05], head: [-.35 + sin(q * 1.3) * .18, .04 + sin(q * 2) * .04, sin(q * 1.1) * .16], jaw: q > 1.9 && q < 3.2 ? abs(sin(q * 12)) * .4 : .06, open: .9, angry: -.4, look: [-.12, 0], hr: [.08, .06, .22 + knock * .14], hl: [.02, -.2, .2] }, yaw = -.55;
                     const B = probe(() => rex(trs(0, 0, 0, 0, yaw, 0, size), pose, { shades: 0, chain: 1 })), x = G.W + (1 - inn) * size * 1.8 / S.u - size * .42 / S.u * inn;
-                    rex(trs(...place(S, x, y, .4, at(B.head, [0, .15, .3])), 0, yaw, 0, size), pose, { shades: 0, chain: 1 });
+                    const D = rex(trs(...place(S, x, y, .4, at(B.head, [0, .15, .3])), 0, yaw, 0, size), pose, { shades: 0, chain: 1 }), look = ease(q, 3.0, 3.3) * (1 - ease(q, 4.3, 4.5));
+                    if (baked.ready && look > .01) {
+                        const e = at(D.head, [-.17, .28, .75]), l = trs(e[0], e[1] - (1 - look) * 2, e[2] + .25, 0, -.25, .15, .30 * size);
+                        put("lens", l);
+                        put("ball", mul(l, trs(0, 0, -.35, 0, 0, 0, .80)), [.95, .55, .05], MAT.eye, [-.10, -.05, .40, 1]);
+                        pane("ball", mul(l, box(0, 0, .02, .93, .93, .16)), [.7, .9, 1], [0, 0, 0, .06], MAT.gloss);
+                    }
                 },
                 draw(g, q, W, H) {
                     if (q > 1.7 && q < 4.4) G.bubble(g, line, W - min(150, W * .3), y - min(H * .26, W * .55), seg(q, 1.7, 1.95));
