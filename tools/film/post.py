@@ -113,3 +113,19 @@ def save(v, dst):
     out.set_pixels(oiio.ROI(0, W, 0, H, 0, 1, 0, 3), v.astype(np.float32).copy())
     out.specmod().attribute('CompressionQuality', 95)
     if not out.write(dst): raise RuntimeError(out.geterror())
+
+
+def icon(src, dst, fr, film):
+    """Картинка карты: прозрачный фон, без виньетки и свечения"""
+    im = np.nan_to_num(oiio.ImageBuf(src).get_pixels(oiio.FLOAT)); a = np.clip(im[..., 3:4], 0, 1)
+    v = np.maximum(im[..., :3] / np.maximum(a, 1e-4), 0) * (fr['world'].get('expo') or .95)
+    v = np.clip(v * (2.51 * v + .03) / (v * (2.43 * v + .59) + .14), 0, 1)
+    lum = (v @ np.array([.3, .59, .11], np.float32))[..., None]
+    v = np.clip(lum + (v - lum) * 1.12, 0, 1) ** (1 / 2.2)
+    H, W = v.shape[:2]
+    spec = oiio.ImageSpec(W, H, 4, oiio.UINT8)
+    spec.channelnames, spec.alpha_channel = ('R', 'G', 'B', 'A'), 3
+    spec.attribute('oiio:UnassociatedAlpha', 1)
+    out = oiio.ImageBuf(spec)
+    out.set_pixels(oiio.ROI(0, W, 0, H, 0, 1, 0, 4), np.concatenate([v, a], -1).astype(np.float32).copy())
+    if not out.write(dst): raise RuntimeError(out.geterror())

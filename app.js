@@ -2191,10 +2191,11 @@
         const groups = ["Обычные", "Редкие", "Легендарные"].flatMap((title, tier) => {
             const grid = el("div", "codex");
             all.filter(info => info.tier === tier).forEach(info => {
-                const b = el("button", info.look, info.icon);
+                const b = el("button", info.look);
                 b.type = "button";
                 b.dataset.tipTap = "";
                 b.setAttribute("aria-label", info.name);
+                b.append(window.WordleCards.pic(info));
                 grid.append(describe(b, info));
             });
             return [el("h3", "codex-title", title), grid];
@@ -2401,14 +2402,16 @@
         // Готовые щит и бумеранг видит только их хозяин
         if (!state.my || state.serverState !== "playing" || !window.WordleCards) return;
         ["shield", "bounce", "mask"].filter(kind => state.my[kind]).forEach(kind => {
-            const info = window.WordleCards.about(kind), mark = el("button", "guard", info.icon);
+            const info = window.WordleCards.about(kind), mark = el("button", "guard");
             const title = kind === "mask" ? `Вы под именем «${seatName(state.my.mask)}»` : `${info.name} наготове`;
             mark.type = "button";
+            mark.append(window.WordleCards.pic(info));
             mark.setAttribute("aria-label", title);
             roundBadgeEl.append(" ", tip(mark, {
                 title,
                 text: info.text,
                 icon: info.icon,
+                pic: info.pic,
                 tone: "good",
                 foot: "Соперники этого не видят",
                 tap: true
@@ -2548,7 +2551,7 @@
             const what = e.what && window.WordleCards.about(e.what).name;
             text.append(el("b", "", who), el("span", "", e.outcome === "mask" ? `под ${e.as === state.role ? "вашим именем" : `именем «${seatName(e.as)}»`}: ${what}` :
                 `${info.name} · ${e.outcome === "unlucky" ? `${e.alone ? "себе" : "всем"} ${what}` : OUTCOMES[e.outcome] || ""}`));
-            row.append(el("i", info.bad ? "bad" : "good", info.icon), text);
+            row.append(window.WordleCards.pic(info, info.bad ? "bad" : "good"), text);
             rows.push(window.WordleCards.describe(row, info));
         });
         return rows.length ? rows : [el("p", "side-note", "Пока никто ничего не кинул")];

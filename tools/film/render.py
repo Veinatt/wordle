@@ -8,7 +8,7 @@ import mats, post
 ap = argparse.ArgumentParser()
 ap.add_argument('src'); ap.add_argument('out')
 ap.add_argument('--frames'); ap.add_argument('--a', type=int, default=0); ap.add_argument('--b', type=int, default=10**6)
-ap.add_argument('--w', type=int, default=1280); ap.add_argument('--spp', type=int, default=96); ap.add_argument('--ext', default='png'); ap.add_argument('--still', action='store_true')
+ap.add_argument('--w', type=int, default=1280); ap.add_argument('--spp', type=int, default=96); ap.add_argument('--ext', default='png'); ap.add_argument('--still', action='store_true'); ap.add_argument('--alpha', action='store_true')
 o = ap.parse_args(sys.argv[sys.argv.index('--') + 1:])
 film = json.load(open(f'{o.src}/film.json', encoding='utf8'))
 F32 = np.fromfile(f'{o.src}/data.bin', np.float32)
@@ -32,7 +32,8 @@ c.sample_clamp_indirect, c.caustics_reflective, c.caustics_refractive = 4, False
 r = sc.render
 r.use_persistent_data = True
 r.resolution_x, r.resolution_y, r.resolution_percentage = o.w, int(round(o.w / film['aspect'] / 2)) * 2, 100
-r.image_settings.file_format, r.image_settings.color_mode, r.image_settings.color_depth = 'OPEN_EXR', 'RGB', '16'
+r.image_settings.file_format, r.image_settings.color_mode, r.image_settings.color_depth = 'OPEN_EXR', 'RGBA' if o.alpha else 'RGB', '16'
+r.film_transparent = o.alpha
 sc.view_settings.view_transform = 'Standard'
 r.use_motion_blur, r.motion_blur_shutter, r.motion_blur_position = not o.still, .5, 'START'
 sc.frame_set(0)
@@ -437,7 +438,7 @@ for fr in film['frames']:
     c.seed = f
     r.filepath = f'{o.out}/{f:04d}.exr'
     bpy.ops.render.render(write_still=True)
-    post.develop(r.filepath, name, fr, film)
+    (post.icon if o.alpha else post.develop)(r.filepath, name, fr, film)
     os.remove(r.filepath)
     done += 1
     print(f'КАДР {f} готов, всего {time.time() - t0:.1f} с', flush=True)

@@ -2,6 +2,7 @@
 import * as scene from "/fun/film/scene.js";
 import * as kit from "/fun/film/kit.js";
 import { FILMS } from "/fun/film/films.js";
+import { film as cards, MODELS } from "/tools/film/cards.js";
 import { CAST } from "/fun/film/cast.js";
 import { PROPS } from "/fun/film/props.js";
 import { GLYPH, puffy } from "/fun/film/sculpt.js";
@@ -42,7 +43,7 @@ window.dump = async (id, word, aspect, fps, tag, only, bake) => {
     await document.fonts.load(`900 ${GLYPH.em}px "Rubik"`, "Ж");
     const G = {};
     for (const ch of ABC) kit.WIDE[ch] = (G[ch] = glyph(ch)).wide;
-    const film = FILMS[id], k = { word: word.toUpperCase(), chars: [...word.toUpperCase()], tries: 3, rival: "Соперник", won: true, aspect };
+    const film = id === "cards" ? cards : FILMS[id], k = { word: word.toUpperCase(), chars: [...word.toUpperCase()], tries: 3, rival: "Соперник", won: true, aspect };
     const g = kit.sheet.getContext("2d");
     g.clearRect(0, 0, 1024, 1024);
     if (film.signs) film.signs(g, k);
@@ -70,7 +71,7 @@ window.dump = async (id, word, aspect, fps, tag, only, bake) => {
     }
     const meshes = {};
     for (const n of used) {
-        const m = n[0] === "@" ? puffy(G[n[1]].px, G[n[1]].cap, MAT.gloss) : (CAST[n] || PROPS[n])();
+        const m = n[0] === "@" ? puffy(G[n[1]].px, G[n[1]].cap, MAT.gloss) : (CAST[n] || PROPS[n] || MODELS[n])();
         meshes[n] = { v: bin.add(m.v), i: bin.add(new Uint32Array(m.i)) };
     }
     await save(`${tag}/data.bin`, new Blob(bin.parts));

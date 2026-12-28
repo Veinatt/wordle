@@ -1,6 +1,7 @@
 /* =========================================================================
    Подсказки при наведении, одни на всю игру. Элемент описывает подсказку сам:
    data-tip — текст, data-tip-title — заголовок, data-tip-icon — значок,
+   data-tip-pic — картинка вместо значка,
    data-tip-tone — цвет плашки под значком (good или bad), data-tip-foot — строка внизу.
    Мышь — наведение, клавиатура — фокус, палец — долгое нажатие. Элемент без своего
    действия ставит data-tip-tap: тогда хватает обычного касания.
@@ -38,6 +39,14 @@
         for (const [name, node] of Object.entries(parts)) {
             node.textContent = data[name] || "";
             node.hidden = !data[name];
+        }
+        if (data.tipPic) {
+            const img = make("img"), icon = data.tipIcon || "";
+            img.alt = "";
+            img.onerror = () => { if (img.isConnected) parts.tipIcon.textContent = icon; };
+            img.src = data.tipPic;
+            parts.tipIcon.replaceChildren(img);
+            parts.tipIcon.hidden = false;
         }
         box.dataset.tone = data.tipTone || "";
         box.classList.toggle("plain", !data.tipTitle);
@@ -161,9 +170,9 @@
     window.addEventListener("scroll", hide, true);
     window.addEventListener("blur", hide);
 
-    // Подписывает элемент: { title, text, icon, tone, foot, tap }
-    window.WordleTip = (node, { title, text, icon, tone, foot, tap }) => {
-        const data = { tip: text, tipTitle: title, tipIcon: icon, tipTone: tone, tipFoot: foot };
+    // Подписывает элемент: { title, text, icon, pic, tone, foot, tap }
+    window.WordleTip = (node, { title, text, icon, pic, tone, foot, tap }) => {
+        const data = { tip: text, tipTitle: title, tipIcon: icon, tipPic: pic, tipTone: tone, tipFoot: foot };
         for (const [name, value] of Object.entries(data)) {
             if (value) node.dataset[name] = value;
             else delete node.dataset[name];
