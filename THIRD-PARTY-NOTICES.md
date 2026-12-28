@@ -38,6 +38,17 @@ Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of
 - `fun/film/shaders.js`: “Hash without Sine”, Copyright (c) 2014 David Hoskins (MIT); tone curve by Krzysztof Narkowicz (CC0 or MIT).
 - `fun/film/sculpt.js`: distance functions by [Inigo Quilez](https://iquilezles.org/articles/) (MIT); distance transform after tiny-sdf, Copyright (c) 2016-2024 Mapbox, Inc. (BSD-2-Clause).
 
+## Voices and sound recordings
+
+Voices in `fun/voice/` were generated with Qwen3-TTS (Apache-2.0, https://github.com/QwenLM/Qwen3-TTS); the model itself is not distributed. A few recordings come from Wikimedia Commons:
+
+- [Burp](https://commons.wikimedia.org/wiki/File:Burp.ogg), public domain
+- [Applause ii](https://commons.wikimedia.org/wiki/File:Applause_ii.ogg), public domain
+- [Clapping hurray (cropped)](https://commons.wikimedia.org/wiki/File:Clapping_hurray_(cropped).oga), public domain
+- [applause-2](https://commons.wikimedia.org/wiki/File:277021_sandermotions_applause-2.wav) by sandermotions, CC0
+- [Cri Wilhelm](https://commons.wikimedia.org/wiki/File:Cri_Wilhelm_(Joseph_SARDIN).wav) by Joseph Sardin, CC0
+- [ahhh](https://commons.wikimedia.org/wiki/File:UncleSigmund_-_ahhh_(cc0)_(freesound).mp3) by UncleSigmund, CC0
+
 ## Licence texts
 
 ### MIT

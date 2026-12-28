@@ -228,6 +228,7 @@
         hold = null;
         held = 0;
         scene = { id: solid ? id : "", S: solid ? Film.start(id, info) : finale(info.won, info.word), start: null, cue: 0, shown: false, card: solid ? card : "" };
+        A.prepare(scene.S.cues || []);
         canvas.classList.add("on");
         if (scene.card) A.shutter();
         loop();
@@ -572,7 +573,7 @@
         // Карта соперника действует всегда: выключателем от неё не спрятаться.
         // Кому движение вредно, тому вместо тряски забываются цвета.
         // Пока грузится трёхмерный движок, карта ждёт его: иначе вместо неё выпала бы случайная неприятность
-        debuff(kind, patience = 30) {
+        debuff(kind, patience = 45) {
             stop();
             clearTimeout(waiting);
             // Краб, чёрная дыра и подарок работают и без движения: их показывает сама игра

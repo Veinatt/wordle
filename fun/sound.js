@@ -1,5 +1,5 @@
 /* =========================================================================
-   Звуки угара. Всё синтезируется в браузере, файлов нет.
+   Звуки угара. Удары, музыка и шумы синтезируются в браузере, а голоса — записи (fun/voice/, tools/voice/).
    Мелодии свои или давно общие: «Коробейники» и похоронный марш Шопена.
    ========================================================================= */
 (function () {
@@ -27,6 +27,7 @@
             wire(new AC());
         }
         if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        loadVoices();
         return ctx.state === "running";
     }
 
@@ -75,6 +76,7 @@
     }));
 
     const rnd = (a, b) => a + Math.random() * (b - a);
+    const down = Math.floor, clampRate = k => Math.max(.8, Math.min(1.3, k));
     const midi = n => 440 * Math.pow(2, (n - 69) / 12);
     const list = f => Array.isArray(f) ? f : [[0, f]];
 
@@ -162,64 +164,53 @@
         osc.stop(t + dur + .02);
     }
 
-    /* «Сикс севен» по звукам: шипение, «и», щелчок «к», шипение, «се», «в», долгое «е», «н». f — высота, len — длина «е» */
-    function six(at, f, len, o = {}) {
-        const vol = (o.vol || .5) * .85, wet = .25;
-        const hiss = (a, d) => noise(d, { at: at + a, type: "bandpass", from: 6400, to: 5400, q: .9, vol: vol * .6, attack: .03, hold: .6, wet: .08 });
-        const say = (a, d, pts, from, to, x) => voice(pts, d, { at: at + a, from, to, vol, hold: .75, attack: .02, wet, rough: o.rough, dirty: o.dirty, ...x });
-        hiss(0, .15);
-        say(.12, .18, [[0, f * .95], [.18, f * 1.15]], I, I);
-        noise(.03, { at: at + .34, type: "bandpass", from: 2500, q: 1.5, vol: vol * 1.1 });
-        hiss(.36, .15);
-        hiss(.56, .13);
-        say(.66, .13, [[0, f * 1.05], [.13, f * 1.12]], E, E);
-        say(.78, .07, [[0, f], [.07, f * 1.1]], [300, 900], [320, 1200], { vol: vol * .5 });
-        say(.84, len, [[0, f * 1.15], [Math.min(.3, len * .4), f * 1.55], [len * .8, f * 1.7], [len, f * 1.35]], E, E, { vib: [7, f * .045], hold: .92 });
-        say(.84 + len * .94, .34, [[0, f * 1.36], [.34, f * 1.05]], [270, 1500], [250, 1300], { vol: vol * .6 });
+    /* ---- Записанные голоса. Все записи лежат в одном файле, list.json говорит, где какая: [начало, длина].
+       Имя — «rex:ой», «man:привет», «laugh». Записей под одним именем несколько, звучит случайная.
+       Не загрузились — вместо голоса тишина ---- */
+    let pack = null, list_ = null, asked = false;
+    const takes = new Map(), last = {};
+    function loadVoices() {
+        if (asked) return;
+        asked = true;
+        Promise.all([fetch("fun/voice/list.json").then(r => r.ok ? r.json() : Promise.reject(r.status)), fetch("fun/voice/voices.bin").then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))]).then(([l, b]) => {
+            list_ = l;
+            pack = b;
+            COMMON.forEach(open);
+        }).catch(err => console.warn("Голоса не загрузились:", err));
     }
-
-    /* ---- Речь: русский текст по слогам, как говорят герои мультиков. «аааа» — тянуть, «-» — пауза, «!» — выше к концу ----
-       f — высота голоса, o: speed, vol, rough, bend — куда уходит тон к концу, sing — ноты по слогам */
-    const VOWEL = { "а": A, "о": O, "у": U, "и": I, "э": E, "ы": [320, 1500], "е": E, "ё": O, "ю": U, "я": A };
-    const BURST = { "п": 700, "т": 3400, "к": 1900, "б": 500, "д": 2600, "г": 1500, "ц": 4200, "ч": 3200 }, HISS = { "с": 6200, "ш": 3000, "х": 1500, "ф": 4200, "щ": 3800, "з": 5200, "ж": 2600 };
-    function talk(text, f, o = {}) {
-        const vol = o.vol || .5, sp = o.speed || 1, words = text.toLowerCase(), sung = o.sing, n = (words.match(/([аоуиэыеёюя])\1*/g) || []).length;
-        let at = o.at || 0, k = 0, last = null;
-        for (let i = 0; i < words.length; i++) {
-            const c = words[i];
-            if (VOWEL[c]) {
-                let len = 1;
-                while (words[i + 1] === c) {
-                    len++;
-                    i++;
-                }
-                const to = VOWEL[c], from = "еёюя".includes(c) ? I : last || to, d = (.10 + .09 * (len - 1)) / sp, u = n > 1 ? k / (n - 1) : 1;
-                const pitch = sung ? f * Math.pow(2, sung[k % sung.length] / 12) : f * (1 + (o.bend || 0) * u) * rnd(.94, 1.07), up = words[i + 1] === "!" ? 1.3 : .9;
-                voice([[0, pitch * .92], [d * .3, pitch * 1.08], [d + .05, pitch * (sung ? 1 : up)]], d + .06, { at, from, to, vol, hold: .75, attack: .012, rough: o.rough, dirty: o.dirty, wet: o.wet ?? .12, vib: len > 2 ? [6.5, pitch * .035] : null });
-                at += d;
-                last = to;
-                k++;
-            } else if (BURST[c]) {
-                at += .025 / sp;
-                noise(.03, { at, type: "bandpass", from: BURST[c] * (f > 250 ? 1.25 : 1), q: 1.6, vol: vol * 1.3, wet: .05 });
-                at += .022 / sp;
-                last = null;
-            } else if (HISS[c]) {
-                noise(.10 / sp, { at, type: "bandpass", from: HISS[c], q: 1.1, vol: vol * .7, attack: .02, hold: .5, wet: .05 });
-                at += .08 / sp;
-                last = null;
-            } else if ("мнлрвй".includes(c)) {
-                const m = c === "й" ? I : c === "л" ? [380, 1100] : [260, 1000];
-                voice([[0, f * .96], [.07, f]], .085, { at, from: m, to: m, vol: vol * .6, hold: .7, attack: .01, rough: c === "р" ? [28, .9] : null, wet: .08 });
-                at += .06 / sp;
-                last = c === "й" ? I : null;
-            } else if (c === "-" || c === " ") {
-                at += .09 / sp;
-                last = null;
-            }
+    // Эти звучат в самой игре в любой момент, остальные распаковываются перед своим мультиком
+    const COMMON = ["laugh", "scream", "gasp", "wow", "hm", "grunt", "burp", "mumble", "roar", "snore"];
+    // Распаковывает записи под этим именем; обещание — массив готовых звуков
+    function open(name) {
+        if (!takes.has(name)) {
+            const spots = pack && ctx && list_[name];
+            if (!spots) return null;
+            const all = Promise.all(spots.map(([at, len]) => ctx.decodeAudioData(pack.slice(at, at + len)).catch(() => null))).then(a => all.ready = a.filter(Boolean));
+            takes.set(name, all);
         }
-        return at;
+        return takes.get(name);
     }
+    // o: at, vol, rate — скорость и высота, wet — эхо, from — с какой записи начать хор
+    function speak(name, o = {}) {
+        const all = open(name), asap = ctx.currentTime + (o.at || 0);
+        if (!all) return;
+        const go = bufs => {
+            if (!bufs.length || ctx.currentTime > asap + .4) return; // распаковалась слишком поздно
+            let k = o.from === undefined ? Math.floor(Math.random() * bufs.length) : o.from % bufs.length;
+            if (o.from === undefined && bufs.length > 1 && k === last[name]) k = (k + 1) % bufs.length;
+            last[name] = k;
+            const src = ctx.createBufferSource(), g = gain(o.vol ?? 1);
+            src.buffer = bufs[k];
+            src.playbackRate.value = o.rate || 1;
+            src.connect(g).connect(bus);
+            if (o.wet) g.connect(gain(o.wet)).connect(echo);
+            src.start(Math.max(ctx.currentTime, asap));
+        };
+        if (all.ready) go(all.ready);
+        else all.then(go);
+    }
+    const line = (who, text, o = {}, base) => ready() && speak(who + ":" + text, { wet: .1, ...o, vol: base * (o.vol === undefined ? 1 : Math.min(1, o.vol * 1.3)), rate: o.rate || 1 });
+    const act = (name, o) => ready() && speak(name, o);
 
     /* ---- Маленький оркестр. Шаг дорожки — шестнадцатая ---- */
     function track(len, bpm, pattern, fn, at = 0) {
@@ -383,67 +374,31 @@
         },
 
         /* ---- Голоса ---- */
-        roar: (k = 1) => { // рёв Рекса
+        roar: (k = 1) => { // рёв Рекса: голос, под ним гул
             const d = 1.5 * k;
-            voice([[0, 82], [.22, 168], [d * .6, 128], [d, 52]], d, { from: U, to: A, rough: [34, .85], vol: .62, hold: .6, attack: .09, dirty: true, wet: .5 });
-            voice([[0, 121], [.22, 246], [d * .6, 190], [d, 78]], d, { from: O, to: E, rough: [51, .8], vol: .6, hold: .55, attack: .12, wet: .5 });
-            noise(d, { type: "bandpass", path: [[0, 300], [.3, 1500], [d, 260]], q: .9, vol: .7, hold: .5, attack: .1, trem: [31, .7], wet: .5 });
+            act("roar", { vol: 1, rate: .78 / Math.sqrt(k), wet: .4 });
+            noise(d, { type: "bandpass", path: [[0, 300], [.3, 1500], [d, 260]], q: .9, vol: .4, hold: .5, attack: .1, trem: [31, .7], wet: .5 });
             tone([[0, 48], [d, 34]], d, { vol: .6, hold: .5, attack: .1 });
         },
-        grunt: () => {
-            const f = rnd(92, 118);
-            voice([[0, f], [.08, f * 1.35], [.34, f * .8]], .38, { from: O, to: U, rough: [40, .6], vol: 1.4, hold: .4 });
-            noise(.26, { type: "bandpass", from: 700, to: 300, q: 1.2, vol: .4 });
-        },
-        wow: () => voice([[0, 170], [.25, 430], [.75, 190]], .8, { from: U, to: A, vol: .55, wet: .2 }),
-        hm: () => voice([[0, 128], [.12, 172], [.36, 140]], .4, { from: U, vol: .4, hold: .4 }),
-        gasp: () => {
-            noise(.45, { type: "bandpass", from: 700, to: 2600, q: 2, vol: .4, attack: .3 });
-            voice([[0, 260], [.4, 420]], .42, { from: O, to: A, vol: .28, attack: .3 });
-        },
-        scream: () => {
-            const k = rnd(.9, 1.15);
-            voice([[0, 420 * k], [.16, 860 * k], [.7, 760 * k], [1.05, 480 * k]], 1.05, { from: O, to: A, vib: [11, 38], vol: .42, hold: .7, wet: .25 });
-        },
-        laugh: (n = 7, pitch = 1) => {
-            for (let i = 0; i < n; i++) {
-                const at = i * .15, f = (250 - i * 9) * pitch;
-                noise(.05, { at, type: "bandpass", from: 1400, q: 1, vol: .12 });
-                voice([[0, f * 1.2], [.11, f]], .13, { at: at + .03, vol: .55, attack: .015 });
-            }
-        },
-        yeehaw: () => {
-            voice([[0, 330], [.3, 760]], .36, { from: I, vol: .26, hold: .7, wet: .3 });
-            voice([[0, 760], [.12, 620], [.6, 300]], .62, { at: .36, from: A, to: O, vol: .42, vib: [7, 16], hold: .5, wet: .3 });
-        },
-        // Учитель бубнит: слов не разобрать
-        mumble: (dur = 1.4) => {
-            for (let at = 0; at < dur; at += rnd(.17, .27)) {
-                const f = rnd(100, 135);
-                voice([[0, f], [.09, f * rnd(1.05, 1.3)], [.2, f * .9]], rnd(.15, .22), { at, from: Math.random() < .5 ? U : O, to: Math.random() < .5 ? A : O, vol: .8, hold: .5 });
-            }
-        },
-        // Крик «СИКС СЕВЕЕЕН»: низкий хрип и звонкий голос вместе. len — сколько тянется «е»
-        sixseven: (len = 2) => {
-            six(0, 168, len, { vol: .95, rough: [33, .7], dirty: true });
-            six(0, 336, len, { vol: .8 });
-            six(.012, 341, len, { vol: .45 });
+        grunt: () => act("grunt", { vol: .9, rate: rnd(.94, 1.06) }),
+        wow: () => act("wow", { vol: .9, wet: .15 }),
+        hm: () => act("hm", { vol: .9 }),
+        gasp: () => act("gasp", { vol: .8, wet: .1 }),
+        scream: () => act("scream", { vol: .8, rate: rnd(.95, 1.1), wet: .2 }),
+        laugh: (n = 7, pitch = 1) => act(n < 5 ? "giggle" : "laugh", { vol: .85, rate: clampRate(pitch) }),
+        yeehaw: () => act("yeehaw", { vol: .85, wet: .2 }),
+        mumble: () => act("mumble", { vol: .8 }), // слов не разобрать
+        // Крик «СИКС СЕВЕЕЕН»
+        sixseven: () => {
+            act("six", { vol: 1, wet: .15 });
+            act("crowdsix", { at: .02, vol: .4 });
         },
         sixCrowd: (n = 5) => {
-            for (let i = 0; i < n; i++) six(rnd(0, .07), rnd(190, 470), rnd(.55, .8), { vol: 1.7 / (n + 2) });
+            for (let i = 0; i < n; i++) act("crowdsix", { from: i, at: rnd(0, .09), vol: 1.6 / (n + 1), rate: rnd(.94, 1.08) });
         },
-        cry: (dur = 1.8) => {
-            for (let t = 0, i = 0; t < dur; t += .42, i++) {
-                const f = 470 - i * 22;
-                voice([[0, f * .8], [.09, f], [.36, f * .66]], .4, { at: t, from: U, to: A, vib: [13, 26], vol: .5, wet: .25 });
-                noise(.12, { at: t + .33, type: "bandpass", from: 900, to: 2000, q: 3, vol: .12 });
-            }
-        },
-        cough: () => [0, .3].forEach(at => {
-            noise(.13, { at, type: "bandpass", from: 1100, to: 500, q: 1.5, vol: .7 });
-            voice([[0, 170], [.12, 90]], .14, { at, from: A, to: O, rough: [45, .7], vol: .5 });
-        }),
-        burp: () => voice([[0, 104], [.25, 82], [.5, 92], [.85, 58]], .9, { from: O, to: A, rough: [27, .9], vol: .95, hold: .6, attack: .04, wet: .3 }),
+        cry: () => act("cry", { vol: .8, wet: .15 }),
+        cough: () => act("cough", { vol: .85 }),
+        burp: () => act("burp", { vol: 1, wet: .15 }),
         fart: () => {
             let at = 0;
             const base = rnd(75, 115);
@@ -473,27 +428,19 @@
             noise(1, { type: "bandpass", path: [[0, 900], [.3, 3200], [.85, 4200], [1, 700]], q: 1.4, vol: .3, hold: .8, trem: [26, .8, "square"] });
             tone([[0, 180], [.06, 90]], .09, { at: .98, type: "square", vol: .16 });
         },
-        meow: (k = 1) => voice([[0, 430 * k], [.13, 760 * k], [.4, 690 * k], [.72, 390 * k]], .74, { from: [480, 2300], to: [640, 1150], vol: .5, wet: .15, vib: [6, 14] }),
+        meow: (k = 1) => act("meow", { vol: .8, rate: clampRate(k), wet: .1 }),
         purr: (dur = 2) => noise(dur, { type: "bandpass", from: 210, q: 1.1, vol: .9, attack: .3, hold: .8, trem: [23, .95] }),
-        snore: () => {
-            noise(.9, { type: "bandpass", from: 160, to: 420, q: 3, vol: .3, attack: .6 });
-            tone([[0, 1300], [.6, 500]], .6, { at: 1.1, vol: .05, attack: .1 });
-        },
+        snore: () => act("snore", { vol: .7 }),
+        // Толпа: настоящие хлопки и восемь разных голосов вразнобой
         cheer: (dur = 2) => {
-            noise(dur, { type: "bandpass", from: 900, to: 1500, q: .6, vol: .35, attack: .25, hold: .4 });
-            for (let i = 0; i < dur * 22; i++) noise(.03, { at: Math.random() * dur, type: "highpass", from: 1600, vol: .12 }); // хлопки
-            for (let i = 0; i < 4; i++) tone([[0, rnd(1300, 1700)], [.3, rnd(2000, 2600)]], .4, { at: rnd(.1, dur * .6), vol: .04, wet: .3 });
+            act("applause", { vol: Math.min(.5, .25 + dur * .08) });
+            for (let i = 0; i < 5; i++) act("crowdhooray", { from: i + down(rnd(0, 8)), at: rnd(0, .35), vol: .26, rate: rnd(.94, 1.08), wet: .25 });
         },
-        crowd: (dur = 2.5) => {
-            noise(dur, { type: "bandpass", from: 620, to: 900, q: .7, vol: .45, attack: .3, hold: .6, trem: [3, .3], wet: .3 });
-            for (let i = 0; i < 7; i++) voice([[0, rnd(150, 260)], [.7, rnd(170, 300)]], rnd(.7, 1.2), { at: rnd(0, dur * .5), from: O, to: A, vol: .09, attack: .2, wet: .3 });
+        crowd: () => {
+            for (let i = 0; i < 7; i++) act("crowdooh", { from: i, at: rnd(0, .3), vol: .28, rate: rnd(.94, 1.06), wet: .3 });
         },
         screamCrowd: (dur = 2) => {
-            noise(dur, { type: "bandpass", from: 900, to: 1700, q: .7, vol: .28, attack: .15, hold: .5 });
-            for (let i = 0; i < dur * 5; i++) {
-                const f = rnd(420, 900);
-                voice([[0, f], [.2, f * 1.35], [.7, f * .9]], .75, { at: Math.random() * dur * .8, from: A, to: E, vib: [rnd(8, 14), 30], vol: .16, wet: .25 });
-            }
+            for (let i = 0; i < 7; i++) act("crowdaah", { from: i, at: rnd(0, dur * .3), vol: .26, rate: rnd(.95, 1.12), wet: .25 });
         },
 
         /* ---- Предметы ---- */
@@ -610,10 +557,11 @@
 
         /* ---- Музыка ---- */
         /* ---- Реплики и комические звуки мультиков ---- */
-        rex: (text, o) => talk(text, 98, { rough: [36, .45], vol: .95, wet: .2, ...o }),
-        man: (text, o) => talk(text, 205, { vol: .6, ...o }),
+        rex: (text, o) => line("rex", text, o, 1),
+        man: (text, o = {}) => line("man", text, { ...o, rate: o.sing ? 1.45 : 1 }, .95), // sing — инопланетяне пищат
         // Плитки говорят хором, каждая своим голоском
-        tiles: (text, o = {}) => [0, 4, 7, 11, 14].slice(0, o.n || 5).forEach((k, i) => talk(text, 390 * Math.pow(2, k / 12), { vol: .30, at: i * (o.spread ?? .045) + rnd(0, .02), ...o })),
+        tiles: (text, o = {}) => [1, 1.13, .92, 1.22].slice(0, o.n || 4).forEach((rate, i, all) => line("tiles", text, { ...o, rate, at: i * (o.spread ?? .05) }, .95 / Math.sqrt(all.length))),
+        police: () => act("police", { vol: 1, wet: .25 }),
         // Одна плитка подпрыгнула: нота от её места в слове
         hop: (i = 0, k = 1) => {
             const f = midi(72 + [0, 2, 4, 7, 9, 12, 14][i % 7]);
@@ -672,9 +620,8 @@
         },
         horn: () => [0, .13, .26].forEach((at, i) => [466, 587, 698].forEach(f => tone([[0, f * 1.02], [.5, f * .97]], i === 2 ? .7 : .1, { at, type: "sawtooth", dirty: true, vol: .13, hold: .85 }))),
         sneeze: () => {
-            talk("а-а-ааа", 125, { bend: .9, vol: .8, speed: .8 });
-            noise(.3, { at: .95, type: "bandpass", from: 4200, to: 700, q: .8, vol: 1.6, wet: .4 });
-            talk("пчхииии!", 190, { at: .92, vol: 1, rough: [40, .5], wet: .4 });
+            act("sneeze", { vol: 1, wet: .3 });
+            noise(.3, { at: .55, type: "bandpass", from: 4200, to: 700, q: .8, vol: .7, wet: .3 });
         },
         womp: () => [[0, 58, .3], [.32, 57, .3], [.64, 56, .3], [.96, 55, 1.2]].forEach(([at, n, d], i) =>
             [0, -12].forEach(k => tone([[0, midi(n + k)], [d, midi(n + k) * (i === 3 ? .88 : .98)]], d, {
@@ -786,24 +733,19 @@
         ], 196, { bass: [45, 52, 45, 52, 40, 47, 45, 52] })
     };
 
-    // Голос диктора. Берём только голоса самого устройства: сетевые отправляют текст наружу
-    function say(text, pitch = 0.6, rate = 1.05) {
-        if (!on || !window.speechSynthesis) return;
-        const voice = speechSynthesis.getVoices().find(v => v.localService && /^ru/i.test(v.lang));
-        if (!voice) return;
-        const u = new SpeechSynthesisUtterance(text);
-        u.voice = voice;
-        u.lang = voice.lang;
-        u.pitch = pitch;
-        u.rate = rate;
-        speechSynthesis.cancel();
-        speechSynthesis.speak(u);
-    }
-    if (window.speechSynthesis) speechSynthesis.getVoices(); // список загружается не сразу
-
     window.FunSound = {
         ...S,
-        say,
+        // Перед мультиком распаковывает его реплики, чтобы первая не опоздала
+        prepare(cues) {
+            if (!ready()) return;
+            const deaf = new Proxy({}, { get: (_, who) => text => ["rex", "man", "tiles"].includes(who) ? open(who + ":" + text) : open(who === "sixseven" ? "six" : who) });
+            cues.forEach(([, fn]) => {
+                try {
+                    fn(deaf);
+                } catch (e) {}
+            });
+            ["applause", "crowdhooray", "crowdooh", "crowdaah", "crowdsix"].forEach(open);
+        },
         get on() {
             return on;
         },
@@ -816,7 +758,6 @@
         },
         // Обрывает всё, что звучит
         stop() {
-            if (window.speechSynthesis) speechSynthesis.cancel();
             if (!ctx) return;
             const old = [bus, echo];
             old.forEach(b => b.gain.setTargetAtTime(0, ctx.currentTime, 0.04));
@@ -828,7 +769,7 @@
             const keep = [ctx, master, bus, drive, hall, echo, noiseBuf], off = new OfflineAudioContext(1, 32000 * seconds, 32000);
             test = true;
             wire(off);
-            fn({ ...S, say: text => S.man(text) });
+            fn(S);
             test = false;
             [ctx, master, bus, drive, hall, echo, noiseBuf] = keep;
             return (await off.startRendering()).getChannelData(0);
