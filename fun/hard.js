@@ -650,7 +650,7 @@
             // Кадр: сдвигает доску и клавиши. Возвращает true, пока есть что двигать
             frame(dt, gap) {
                 const t = now();
-                if (cur && gap > .25) cur.start += gap - .05; // вкладку прятали: сценка ждала
+                if (cur && gap > .25) cur.start = min(t, cur.start + gap - .05); // вкладку прятали: сценка ждала
                 if (cur) {
                     const q = cur.q = t - cur.start;
                     while (cur && cur.cues && cur.cue < cur.cues.length && cur.cues[cur.cue][0] <= q) cur.cues[cur.cue++][1]();

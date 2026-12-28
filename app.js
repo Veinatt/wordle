@@ -1508,14 +1508,22 @@
             state.busy = false;
             refreshKeyboardDisabled();
         };
-        const timer = setTimeout(finish, 6000);
+        // Слово не принято. Пока ждали ответа, доску могли перерисовать без набранных букв: возвращаем их
+        const back = () => {
+            finish();
+            if (state.mode !== "network") return;
+            renderBoard();
+            renderTools();
+        };
+        const timer = setTimeout(back, 6000);
 
         socket.emit("guess", {
             word: state.current
         }, res => {
-            finish();
             // При успехе ряд заполнит state с сервера — он же очистит ввод
-            if (res && res.error) flash(res.error, "warn");
+            if (!res || !res.error) return finish();
+            back();
+            flash(res.error, "warn");
         });
     }
 
@@ -3293,8 +3301,8 @@
             return;
         }
         if (e.key === "Enter") {
-            // Дошли клавишей Tab до кнопки: нажимаем её, а слово не отправляем
-            if (tabbing && e.target instanceof Element && e.target.closest("button")) return;
+            // Дошли клавишей Tab до кнопки: нажимаем её, а слово не отправляем. В окошке карты фокус ставит сама игра
+            if (e.target instanceof Element && e.target.closest(tabbing ? "button" : ".card-pop button")) return;
             e.preventDefault();
             handleKey("enter");
             return;

@@ -1626,6 +1626,6 @@ kbd {
   .card-aim:not(:disabled):hover { filter: brightness(1.1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tool.fresh, .tool.charge.flying, .card-pop, .tray, .bird::after { animation: none; }
+  .tool.fresh, .tool.charge.flying, .card-pop, .tray, .bird:is(.rare, .legendary)::after { animation: none; }
   .tip, .tip[data-side="bottom"] { transform: none; }
 }

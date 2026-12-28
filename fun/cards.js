@@ -293,7 +293,7 @@
             };
             const rivals = info.ask ? targets(card.kind) : [], present = card.kind === "gift" && word();
             const ask = card.kind !== "gift" ? info.ask : present ? `${info.ask} «${present.toUpperCase()}»` : "Сначала наберите слово в своей строке";
-            if (info.all && rivals.length > 1) add("Во всех сразу", rivals.every(t => t.off));
+            if (info.all && rivals.length > 1) add(card.kind === "cat" ? "Ко всем сразу" : "Во всех сразу", rivals.every(t => t.off));
             else if (card.kind === "ask" && helps()) {
                 list.className = "card-letters";
                 [...LETTERS].forEach(ch => add(ch.toUpperCase(), seen(ch), ch));
