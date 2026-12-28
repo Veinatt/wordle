@@ -44,7 +44,7 @@
 
     <section class="screen s-menu-local">
     <div class="menu-head">
-      <button class="icon-btn" id="localBackBtn" type="button" aria-label="Назад" title="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="icon-btn" id="localBackBtn" type="button" aria-label="Назад" data-tip="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
       <h2>Локально</h2>
     </div>
     <div class="length-row">
@@ -70,7 +70,7 @@
 
     <section class="screen s-menu-network">
     <div class="menu-head">
-      <button class="icon-btn" id="networkBackBtn" type="button" aria-label="Назад" title="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="icon-btn" id="networkBackBtn" type="button" aria-label="Назад" data-tip="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
       <h2>По сети</h2>
     </div>
     <p id="inviteHint" class="invite-hint" role="status" hidden></p>
@@ -96,6 +96,13 @@
       <div class="goal-picker" role="group" aria-label="Режим соревнования">
         <button type="button" data-goal="accuracy">На точность</button>
         <button type="button" data-goal="speed">На скорость</button>
+      </div>
+    </div>
+    <div class="length-row">
+      <span id="cardsHint" role="status"></span>
+      <div class="goal-picker" role="group" aria-label="Бафы и дебафы">
+        <button type="button" data-cards="on">С бафами</button>
+        <button type="button" data-cards="off">Без них</button>
       </div>
     </div>
     <div class="cards-grid">
@@ -126,6 +133,7 @@
     <p id="lobbyStatus">Ожидание второго игрока…</p>
     <button class="primary" id="startRaceBtn" type="button" hidden>Начать игру</button>
     <button class="ghost" id="cancelLobbyBtn" type="button">Отменить</button>
+    <div id="lobbyCards" class="lobby-cards" hidden></div>
   </section>
 
   <section class="screen s-setup">
@@ -152,7 +160,7 @@
 
   <section class="screen s-game">
     <div class="game-header">
-      <button class="icon-btn" id="gameExitBtn" type="button" aria-label="Выйти в меню" title="Выйти в меню">
+      <button class="icon-btn" id="gameExitBtn" type="button" aria-label="Выйти в меню" data-tip="Выйти в меню">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M15 5l-7 7 7 7"/>
         </svg>
@@ -161,17 +169,25 @@
         <div id="roundBadge" class="round-badge"></div>
         <div id="disconnectedBanner" class="disconnected-banner" hidden></div>
       </div>
-      <div id="raceTimer" class="race-timer" role="timer" hidden></div>
+      <div id="raceTimer" class="race-timer" role="timer" data-tip-title="Последняя минута" data-tip="Кто-то уже закончил. Когда время выйдет, раунд завершится для всех" data-tip-tap hidden></div>
     </div>
     <div id="matchSummary" class="match-summary" hidden></div>
     <div id="board"></div>
-    <div id="message" role="status"></div>
+    <div class="message-line">
+      <div id="message" role="status"></div>
+      <button class="tray-btn" id="trayBtn" type="button" aria-haspopup="dialog" aria-expanded="false" data-tip="Кто кому что кинул" hidden>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg>
+        <b hidden></b>
+      </button>
+      <div id="tray" class="tray" role="dialog" aria-label="Кто кому что кинул" hidden></div>
+    </div>
     <div id="opponentBoards" class="opponent-boards" hidden></div>
     <div id="gameBottom" class="game-bottom">
       <div id="standings" class="standings" hidden></div>
       <div id="soloResult" class="solo-result" hidden></div>
       <div id="secretReminder" class="secret-reminder" hidden></div>
       <button class="primary" id="nextRoundBtn" type="button" hidden>Следующий раунд</button>
+      <div id="tools" class="tools" hidden></div>
       <div id="keyboard"></div>
     </div>
   </section>
@@ -191,12 +207,14 @@
 <script src="words.js" defer></script>
 <script src="evaluate.js" defer></script>
 <script src="socket.io.min.js" defer></script>
+<script src="tips.js" defer></script>
 <script src="fun/sound.js" defer></script>
 <script src="fun/draw.js" defer></script>
 <script src="fun/projector.js" defer></script>
 <script src="fun/head.js" defer></script>
 <script src="fun/hard.js" defer></script>
 <script src="fun/fun.js" defer></script>
+<script src="fun/cards.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

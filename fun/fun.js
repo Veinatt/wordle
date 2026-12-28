@@ -8,33 +8,32 @@
 
     const D = window.FunDraw, A = window.FunSound, Film = window.FunFilm, Head = window.FunHead;
     const { seg, lerp, outC } = D;
-    const SHOW_KEY = "wordle-fun-show-v1", SEEN_KEY = "wordle-fun-seen-v2";
+    const SHOW_KEY = "wordle-fun-show-v1", FILMS_KEY = "wordle-fun-films-v1", SEEN_KEY = "wordle-fun-seen-v2";
     const reduced = () => !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    let show = !reduced();
-    let room = null; // сетевая комната: { on, hard, host, prank, setHard }
+    let show = !reduced(); // голова и мелкие приколы
+    let films = !reduced(); // мультики после раунда: ни от «Жести», ни от режима комнаты не зависят
+    let room = null; // сетевая комната: { on, cards, host, prank }
     const HARD_KEY = "wordle-fun-hard-v1";
-    let hardOwn = false; // «Жесть» вне комнаты, в комнате её включает хост
+    let hardOwn = false; // «Жесть» бывает только вне комнаты, в комнате вместо неё карты
     // В комнате без хохотушек тихо у всех; свой выключатель сильнее режима комнаты
     const roomQuiet = () => !!room && !room.on;
     const live = () => show && !roomQuiet();
     let applied = null;
     function applyLive() {
         // В меню и после раунда «Жесть» отдыхает — включает её checkHard
-        if (!live() || !(room ? room.hard : hardOwn)) hard.set(false);
+        if (room || !hardOwn) hard.set(false);
         if (live() === applied) return;
         applied = live();
         Head.set(applied);
-        if (!applied) {
-            stop();
-            hard.stop();
-        }
         loop();
     }
     let seen = [];
     try {
         const saved = localStorage.getItem(SHOW_KEY);
-        if (saved !== null) show = saved === "1";
+        if (saved !== null) show = films = saved === "1"; // раньше выключатель был общий
+        const savedFilms = localStorage.getItem(FILMS_KEY);
+        if (savedFilms !== null) films = savedFilms === "1";
         hardOwn = localStorage.getItem(HARD_KEY) === "1";
         seen = JSON.parse(localStorage.getItem(SEEN_KEY)) || [];
     } catch (e) {}
@@ -82,9 +81,34 @@
         };
     }
 
+    // Титр перед мультиком, как в немом кино
+    const CARD = 1.5;
+    function drawCard(text, t, W, H, u) {
+        const w = Math.min(W - 32, 92 * u), h = Math.min(H * .5, 58 * u), k = seg(t, 0, .15) * (1 - seg(t, CARD - .12, CARD)), x = Math.sin(t * 61) * .12 * u, y = Math.sin(t * 47) * .16 * u;
+        g.fillStyle = "#0c0b0a";
+        g.fillRect(0, 0, W, H);
+        g.save();
+        g.globalAlpha = k;
+        g.translate(W / 2 + x, H / 2 + y);
+        g.strokeStyle = "#cbbf9d";
+        [[0, .55], [2.2, .22]].forEach(([inset, line]) => {
+            g.lineWidth = line * u;
+            D.box(g, -w / 2 + inset * u, -h / 2 + inset * u, w - inset * 2 * u, h - inset * 2 * u, 2.4 * u);
+            g.stroke();
+        });
+        const size = 7.4 * u;
+        g.font = `700 ${size}px ${D.FONT}`;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillStyle = "#efe6c9";
+        g.fillText(text, 0, size * .05, w - 14 * u);
+        g.restore();
+    }
+
     // Кадр мультика и подсказка, как его пропустить
     function drawScene(t, dt, W, H) {
         const T = scene.S.T, u = Math.min(W / 100, H / 130);
+        if (t < 0) return drawCard(scene.card, t + CARD, W, H, u);
         if (scene.id) Film.frame(t, dt, W, H, g);
         else {
             // Кадр открывается и закрывается кругом
@@ -132,9 +156,14 @@
             if (scene && scene.id && !Film.ready) endScene();
             if (scene) {
                 // Долгий кадр (первый, например) не должен съедать начало мультика
-                if (scene.start === null) scene.start = t;
+                if (scene.start === null) scene.start = t + (scene.card ? CARD : 0);
                 else if (gap > .25) scene.start += gap - .05;
                 const q = t - scene.start, S = scene.S;
+                // Засчитываем, когда мультик начался: пропущенный титр не в счёт
+                if (q >= 0 && scene.id && !scene.shown) {
+                    scene.shown = true;
+                    remember(scene.id);
+                }
                 while (scene.cue < S.cues.length && S.cues[scene.cue][0] <= q) S.cues[scene.cue++][1](A);
                 if (q >= S.T) endScene();
                 else drawScene(q, gap, W, H);
@@ -168,18 +197,23 @@
         if (busy) requestAnimationFrame(tick);
     }
 
-    function play(id, info) {
+    // card — что написать на титре перед мультиком
+    function play(id, info, card = "") {
         stop();
         hard.calm();
         Film.clear();
         const solid = Film.ready;
-        scene = { id: solid ? id : "", S: solid ? Film.start(id, info) : finale(info.won, info.word), start: null, cue: 0 };
+        scene = { id: solid ? id : "", S: solid ? Film.start(id, info) : finale(info.won, info.word), start: null, cue: 0, shown: false, card: solid ? card : "" };
         canvas.classList.add("on");
-        if (solid && !seen.includes(id)) {
-            seen.push(id);
-            save(SEEN_KEY, JSON.stringify(seen));
-        }
+        if (scene.card) A.shutter();
         loop();
+    }
+
+    function remember(id) {
+        recent = [id, ...recent].slice(0, 6);
+        if (seen.includes(id)) return;
+        seen.push(id);
+        save(SEEN_KEY, JSON.stringify(seen));
     }
 
     function endScene() {
@@ -221,25 +255,47 @@
         else loop();
     });
 
-    /* ---- Выбор мультика ---- */
-    let last = "";
-    function choose(list) {
-        const fresh = list.filter(id => !seen.includes(id) && id !== last);
-        const pool = fresh.length ? fresh : list.filter(id => id !== last);
-        return last = pool[Math.floor(Math.random() * pool.length)];
+    /* ---- Выбор мультика ----
+       Пока есть непоказанные, показываем их: увидеть все должен каждый, даже кто всегда проигрывает */
+    const WINS = ["strike", "dance", "heist", "rocket", "neon", "kaiju", "sword", "football", "hero", "sixseven", "knockout", "bomb", "champion", "arrest"];
+    const FAILS = ["gutter", "funeral", "wasted", "meteor", "ufo", "toilet", "titanic", "tower", "duel", "shades"];
+    // Свой случай мультика, в нём он идёт первым: [наступил ли, как его добиться]
+    const CASES = {
+        arrest: [end => end.tries === 1, "Угадайте слово с первой попытки"],
+        bomb: [end => end.tries === end.maxTries, "Угадайте слово с последней попытки"],
+        champion: [end => end.match, "Выиграйте матч"],
+        knockout: [end => end.race, "Выиграйте раунд соревнования"],
+        sixseven: [end => (end.word || "").length > 5, "Угадайте слово из шести или семи букв"],
+        shades: [end => end.beaten, "Уступите раунд сопернику"],
+        duel: [end => end.beaten, "Уступите раунд сопернику"]
+    };
+    const RARE = ["arrest", "bomb", "champion"]; // вне своего случая ждут, пока кончатся остальные новые
+    const SETTER = ["dance", "heist", "rocket", "kaiju", "hero", "gutter", "ufo", "toilet", "tower"]; // годятся тому, кто загадывал
+    const FOREIGN = .4; // как часто после проигрыша крутим новый победный, если есть и новые проигрышные
+    let recent = []; // последние показанные, чтобы не повторяться
+
+    // Возвращает [мультик, титр перед ним]
+    function sceneFor(end) {
+        const own = end.won ? WINS : FAILS, fresh = list => list.filter(id => !seen.includes(id));
+        const any = list => list[Math.floor(Math.random() * list.length)];
+        const apt = own.filter(id => end.setter ? SETTER.includes(id) : CASES[id] && CASES[id][0](end));
+        const mine = any([apt, own.filter(id => !RARE.includes(id)), own].map(fresh).find(list => list.length) || []);
+        const alien = any(fresh(end.won ? FAILS : WINS));
+        // После победы чужой мультик ждёт, пока кончатся победные, и то выходит не каждый раз
+        const chance = end.won ? (mine ? 0 : .6) : (mine ? FOREIGN : 1);
+        if (alien && Math.random() < chance) return [alien, end.won ? "А могло быть иначе…" : "А могло быть так…"];
+        if (mine) return [mine];
+        const again = apt.filter(id => id !== recent[0]);
+        return [any(again.length && Math.random() < .5 ? again : own.filter(id => !recent.includes(id)))];
     }
 
-    const WINS = ["strike", "dance", "heist", "rocket", "neon", "kaiju"];
-    const FAILS = ["gutter", "funeral", "wasted", "meteor", "ufo", "toilet"];
-    function sceneFor(end) {
-        if (end.setter) return end.won ? choose(["dance", "heist", "rocket", "kaiju"]) : choose(["gutter", "ufo", "toilet"]);
-        if (end.match) return end.won ? "champion" : choose(["shades", "funeral", "wasted", "meteor"]);
-        if (end.won) {
-            if (end.tries === 1) return "arrest";
-            if (end.tries === end.maxTries) return "bomb";
-            return choose(end.race ? ["knockout", ...WINS] : WINS);
+    // Движок ещё грузится — немного ждём: плоский финал хуже
+    function premiere(end, info, patience = 12) {
+        if (!Film.ready && !Film.failed && patience) pending = setTimeout(premiere, 300, end, info, patience - 1);
+        else {
+            const [id, card] = sceneFor(end);
+            play(id, info, card);
         }
-        return choose(end.beaten ? ["shades", ...FAILS] : FAILS);
     }
 
     /* ---- Мелкие приколы ---- */
@@ -359,13 +415,16 @@
         view: () => view && view()
     });
 
+    // Кому нужен трёхмерный движок
+    const needFilm = () => films || live() || (room ? room.cards : hardOwn);
+
     function checkHard() {
-        const v = view && view(), wanted = live() && (room ? room.hard : hardOwn) && !!v && v.on;
+        const v = view && view(), wanted = !room && hardOwn && !!v && v.on;
         // Идущие взрывы в конце раунда не обрываем: выключаем только при выходе или отмене
         if (wanted !== hard.on && (!wanted || !v.over)) hard.set(wanted);
         hard.check(!!v && v.typing && !v.over && !scene);
         // Движок грузим, когда игра уже началась: первый экран не ждёт
-        if (live() && v && v.on) Film.load();
+        if (needFilm() && v && v.on) Film.load();
     }
 
     /* ---- «Подсказка» для тех, кто застрял. Честно ведёт на рикролл ---- */
@@ -464,15 +523,32 @@
         prank(kind) {
             if (live() && Object.prototype.hasOwnProperty.call(PRANKS, kind)) PRANKS[kind][1]();
         },
+        // Карта соперника действует всегда: выключателем от неё не спрятаться.
+        // Кому движение вредно, тому вместо тряски забываются цвета
+        debuff(kind) {
+            stop();
+            hard.run(reduced() ? "amnesia" : kind);
+        },
+        blocked() {
+            A.clunk();
+        },
+        // Летящие карты: fly — вылетели, caught — поймана (node — её кнопка), missed — упали обе
+        cards({ what, node }) {
+            if (what === "fly") return A.whoosh();
+            if (what === "missed") return A.whistleDown(.5);
+            A.pop();
+            A.ding(4);
+            if (!reduced()) sparks(node, 16, node.classList.contains("bad") ? ["#e2726b", "#ffb3ad", "#fff"] : ["#69b265", "#93cf8e", "#fff"]);
+        },
         // Игра перерисовала экран — просыпаемся, если спали
         wake: loop,
         key(k) {
             lastInput = now();
-            if (roomQuiet()) return;
-            if (show) {
+            if (hard.on || hard.busy || live()) {
                 hard.key(k);
                 loop();
             }
+            if (roomQuiet()) return;
             if (hard.on) return;
             if (k === "back") A.back();
             else A.key();
@@ -499,10 +575,9 @@
             warns = 0;
             bestGreens = Math.max(bestGreens, greens);
             lastInput = now();
-            if (!live()) return;
-            if (EGGS[guess]) EGGS[guess]();
+            if (live() && EGGS[guess]) EGGS[guess]();
             if (!over) hard.row(greens + near === 0);
-            if (over) return;
+            if (over || !live()) return;
             if (done || greens === n) { // своё в гонке отыграно, остальные ещё думают
                 Head.react(greens === n ? "win" : "lose");
                 return;
@@ -514,15 +589,15 @@
         end(end) {
             stop();
             hard.end();
-            if (roomQuiet()) return;
-            if (!show) {
+            if (live()) Head.react(end.won ? "win" : "lose");
+            if (!films) {
+                if (roomQuiet()) return;
                 if (end.won) A.fanfare();
                 else A.womp();
                 return;
             }
-            Head.react(end.won ? "win" : "lose");
             const info = { word: end.word || "слово", tries: end.tries, rival: end.rival, won: end.won };
-            pending = setTimeout(() => play(sceneFor(end), info), 1300);
+            pending = setTimeout(premiere, 1300, end, info);
         },
         stop() {
             stop();
@@ -534,10 +609,13 @@
     let root, panel, list, roomBox;
     const icon = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.8 11.3 2 22l10.7-3.8M4 3h.01M22 8h.01M15 2h.01M22 20h.01M22 2l-2.2.8a2.9 2.9 0 0 0-2 3.1c.1.9-.6 1.6-1.4 1.6h-.4c-.9 0-1.6.6-1.8 1.4L14 10M22 13l-.8-.3c-.9-.3-1.8.2-2 1.1-.1.7-.7 1.2-1.4 1.2H17M11 2l.3.8c.3.9-.2 1.8-1.1 2-.7.1-1.2.7-1.2 1.4V7M11 13c1.9 1.9 2.8 4.2 2 5s-3.1-.1-5-2-2.8-4.2-2-5 3.1.1 5 2Z"/></svg>';
 
-    function toggle(label, get, set) {
+    const tip = window.WordleTip || (node => node);
+
+    function toggle(label, hint, get, set) {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "fun-switch";
+        tip(b, { text: hint });
         b.setAttribute("role", "switch");
         b.innerHTML = `<span>${label}</span><i aria-hidden="true"></i>`;
         const sync = () => b.setAttribute("aria-checked", String(get()));
@@ -556,7 +634,7 @@
         btn.type = "button";
         btn.className = "icon-btn fun-btn";
         btn.setAttribute("aria-label", "Приколы и звук");
-        btn.title = "Приколы и звук";
+        tip(btn, { text: "Приколы и звук" });
         btn.setAttribute("aria-expanded", "false");
         btn.innerHTML = icon;
         panel = document.createElement("div");
@@ -567,15 +645,21 @@
         roomBox = document.createElement("div");
         panel.append(
             roomBox,
-            toggle("Звук", () => A.on, value => {
+            toggle("Звук", "Все звуки игры, мультиков и приколов", () => A.on, value => {
                 A.set(value);
                 if (value) A.wow();
             }),
-            toggle("Мультики и голова", () => show, value => {
+            toggle("Мультики", "Трёхмерный мультик после каждого раунда", () => films, value => {
+                films = value;
+                save(FILMS_KEY, value ? "1" : "0");
+                if (!value) stop();
+            }),
+            toggle("Голова и приколы", "Летающая голова, искры и ответы на особые слова", () => show, value => {
                 show = value;
+                // Мультики раньше выключались вместе с головой: запоминаем их отдельно
+                save(FILMS_KEY, films ? "1" : "0");
                 save(SHOW_KEY, value ? "1" : "0");
                 applyLive();
-                renderRoom();
             }),
             list
         );
@@ -602,7 +686,7 @@
     }
 
     const hostArmed = () => !!room && room.host && room.on;
-    const roomKey = () => `${!!room} ${hostArmed()} ${!!room && room.hard}`;
+    const roomKey = () => `${!!room} ${hostArmed()}`;
 
     function setHardOwn(on) {
         hardOwn = on;
@@ -618,13 +702,8 @@
         roomBox.replaceChildren();
         roomBox.className = hostArmed() ? "fun-room" : "";
         root.classList.toggle("armed", hostArmed());
-        if (!room) {
-            const own = toggle("Жесть", () => hardOwn && show, setHardOwn);
-            own.disabled = !show; // без мультиков жести не бывает
-            roomBox.append(own);
-        }
+        if (!room) roomBox.append(toggle("Жесть", "Темнота, потоп, землетрясение и прочие беды сыплются сами по себе", () => hardOwn, setHardOwn));
         if (!hostArmed()) return;
-        const everyone = toggle("Жесть для всех", () => room.hard, on => room.setHard(on));
         const title = document.createElement("div");
         title.className = "fun-count";
         title.textContent = "Устроить всем прямо сейчас:";
@@ -643,25 +722,36 @@
             return b;
         });
         pranks.append(...buttons);
-        roomBox.append(everyone, title, pranks);
-        if (focused) everyone.focus();
+        roomBox.append(title, pranks);
+        if (focused) buttons[0].focus();
     }
 
     function renderMenu() {
         if (!list || panel.hidden) return;
-        const head = document.createElement("div"), names = Film.names, ids = Object.keys(names), known = id => unlocked || seen.includes(id);
-        head.className = "fun-count";
-        head.textContent = Film.ready ? `Мультики: ${ids.filter(known).length} из ${ids.length}` : Film.failed ? "Мультики на этом устройстве не запускаются" : "Мультики загружаются…";
-        if (!Film.ready && live()) Film.load();
-        list.replaceChildren(head, ...ids.map(id => {
+        if (!Film.ready && needFilm()) Film.load();
+        const names = Film.names, known = id => unlocked || seen.includes(id);
+        const head = text => {
+            const line = document.createElement("div");
+            line.className = "fun-count";
+            line.textContent = text;
+            return line;
+        };
+        const item = id => {
             const b = document.createElement("button");
             b.type = "button";
             b.textContent = known(id) ? names[id] : "? ? ?";
-            b.disabled = !known(id);
-            if (!known(id)) b.title = "Откроется в игре";
-            b.addEventListener("click", () => play(id, { word: "вордли", tries: 3, rival: "Лопоухий" }));
-            return b;
-        }));
+            b.setAttribute("aria-disabled", String(!known(id)));
+            b.addEventListener("click", () => known(id) && play(id, { word: "вордли", tries: 3, rival: "Лопоухий" }));
+            return known(id) ? b : tip(b, {
+                title: "Ещё не открыт",
+                text: CASES[id] ? CASES[id][1] : WINS.includes(id) ? "Мультик про победу" : "Мультик про проигрыш",
+                foot: "Новые мультики попадаются чаще остальных",
+                tap: true
+            });
+        };
+        const group = (title, ids) => [head(`${title}: ${ids.filter(known).length} из ${ids.length}`), ...ids.map(item)];
+        list.replaceChildren(...(Film.ready ? [...group("О победе", WINS), ...group("О проигрыше", FAILS)] :
+            [head(Film.failed ? "Мультики на этом устройстве не запускаются" : "Мультики загружаются…")]));
     }
     Film.wait(renderMenu);
 

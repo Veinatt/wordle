@@ -18,7 +18,7 @@
 
     // Чаще двух вспышек в секунду не бывает: частое мигание опасно для людей с эпилепсией
     const FLASH_GAP = 0.6;
-    const FAKE = [..."🦖🍌💩👽🧦🥒🤡🛸🧻🔥🍄🦴🥔🐌🎩🧀🌭🦑🎃🦷🧱🍕🤖👻🐸🦀🍩🎺🧨🥨🗿🧅🪱"];
+    const FAKE = [..."🦖🍌💩👽🧦🥒🤡🛸🧻🔥🍄🦴🥔🐌🎩🧀🌭🦑🎃🦷🧱🍕🤖👻🐸🦀🍩🎺🧨🥨🗿🧅🐛"];
 
     // Реклама: заголовок, текст, кнопка
     const ADS = [
@@ -112,23 +112,18 @@
             });
         }
 
-        // Разбитый экран: трещины копятся весь раунд
-        let glass = null, cracks = 0;
+        // Разбитый экран: каждая трещина живёт несколько секунд и затягивается от краёв к середине
+        const CRACK_LIFE = 5.5, CRACK_HEAL = 1.8;
+        let glass = null, cracks = [];
         function crack(x, y, r) {
-            if (!active || cracks > 6) return;
-            const dpr = min(2, window.devicePixelRatio || 1);
+            if (!(active || cur) || cracks.length > 6) return;
             if (!glass) {
                 glass = document.createElement("canvas");
                 glass.className = "hard-glass";
                 glass.setAttribute("aria-hidden", "true");
                 body.append(glass);
             }
-            if (!cracks++) {
-                glass.width = innerWidth * dpr;
-                glass.height = innerHeight * dpr;
-            }
-            const g = glass.getContext("2d"), n = 9 + (Math.random() * 5 | 0), rays = [];
-            g.setTransform(dpr, 0, 0, dpr, x * dpr, y * dpr);
+            const n = 9 + (Math.random() * 5 | 0), rays = [];
             for (let i = 0; i < n; i++) {
                 let a = (i + rand(-.3, .3)) / n * TAU, d = 0;
                 const far = r * rand(.45, 1), ray = [[0, 0]];
@@ -139,7 +134,44 @@
                 }
                 rays.push(ray);
             }
-            const lines = () => {
+            cracks.push({ x, y, r, rays, t: now() });
+            paintGlass();
+            wake();
+        }
+        // Стекло прозрачное: холст стираем и рисуем заново, только когда что-то меняется
+        function paintGlass() {
+            const dpr = min(2, window.devicePixelRatio || 1), t = now();
+            glass.width = innerWidth * dpr;
+            glass.height = innerHeight * dpr;
+            const g = glass.getContext("2d");
+            cracks.forEach(c => {
+                const k = 1 - smooth((t - c.t - CRACK_LIFE + CRACK_HEAL) / CRACK_HEAL);
+                if (k <= 0) return;
+                g.setTransform(dpr, 0, 0, dpr, c.x * dpr, c.y * dpr);
+                g.save();
+                D.circle(g, 0, 0, c.r * 1.3 * k);
+                g.clip();
+                g.globalAlpha = min(1, k * 1.6);
+                paintCrack(g, c);
+                g.restore();
+            });
+        }
+        // Возвращает true, пока на экране есть трещины
+        function heal() {
+            if (!cracks.length) return false;
+            const t = now(), left = cracks.filter(c => t - c.t < CRACK_LIFE);
+            if (left.some(c => t - c.t > CRACK_LIFE - CRACK_HEAL) || left.length !== cracks.length) {
+                cracks = left;
+                paintGlass();
+            }
+            return cracks.length > 0;
+        }
+        function clearGlass() {
+            cracks = [];
+            if (glass) glass.width = 0;
+        }
+        function paintCrack(g, { r, rays }) {
+            const n = rays.length, lines = () => {
                 g.beginPath();
                 rays.forEach((ray, i) => {
                     ray.forEach(([px, py], j) => j ? g.lineTo(px, py) : g.moveTo(px, py));
@@ -169,9 +201,8 @@
         }
         // Стекло осыпается
         function shatter() {
-            if (!cracks) return;
-            cracks = 0;
-            glass.width = 0;
+            if (!cracks.length) return;
+            clearGlass();
             A.crash();
             const bits = Array.from({ length: 34 }, () => ({ x: Math.random(), y: Math.random() * .9, s: rand(14, 52), a: rand(0, 6), v: rand(-1, 1), k: rand(.3, 1) }));
             toy(1.3, (q, W, H) => bits.forEach(b => D.at(D.stage, b.x * W + b.v * q * 90, b.y * H + q * q * 900 * b.k + q * 40, b.a + b.v * q * 6, 1, 1, () => {
@@ -497,6 +528,13 @@
                     frame: q => layer.style.opacity = 1 - seg(q, 9.5, 10)
                 };
             },
+            // Клавиатура и доска забыли, что какого цвета
+            amnesia: () => ({
+                title: "СКЛЕРОЗ", T: 10,
+                cues: [[0, A.hm], [.3, () => body.classList.add("amnesia")], [9.4, A.wow]],
+                end: () => body.classList.remove("amnesia"),
+                frame: q => q > 9.5 && body.classList.remove("amnesia")
+            }),
             // Обновление, которое никто не просил
             update() {
                 const el = document.createElement("div");
@@ -566,13 +604,12 @@
             kicks = [];
             power = 0;
             measure();
+            clearGlass();
             body.classList.remove("shaking");
             if (!active) return;
             active = false;
             timers.forEach(clearTimeout);
             timers = [];
-            cracks = 0;
-            if (glass) glass.width = 0;
             body.classList.remove("hard");
         }
 
@@ -580,7 +617,7 @@
             finish();
             measure();
             kicks = [];
-            if (glass) glass.width = cracks = 0;
+            clearGlass();
         });
 
         return {
@@ -624,7 +661,8 @@
                     allKeys().forEach(k => push(k.el, k));
                     [...board.children].forEach(row => push(row, box(row)));
                 }
-                return flush() || !!cur;
+                const cracked = heal();
+                return flush() || !!cur || cracked;
             },
             // Плоская часть сценки
             draw(g, W, H) {
@@ -687,8 +725,8 @@
             },
             end() {
                 finish();
-                if (!active) return;
                 shatter();
+                if (!active) return;
                 for (let i = 0; i < 4; i++) later(() => {
                     boomAt(rand(.15, .85) * innerWidth, rand(.2, .8) * innerHeight, min(150, innerWidth * .28));
                     A.boom(.6);

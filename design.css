@@ -179,7 +179,7 @@ input::placeholder { color: #858d82; }
 .mode-card-stats { margin-top: 6px; }
 #soloStatsLine { border: 0; background: var(--design-raised); color: var(--design-text); }
 
-#raceGoalHint { flex: 1 1 0; text-wrap: balance; }
+:is(#raceGoalHint, #cardsHint) { flex: 1 1 0; text-wrap: balance; }
 
 /* Маленькие доски вместо значков: показывают, как идёт этот режим */
 .mode-art {
@@ -387,9 +387,14 @@ input::placeholder { color: #858d82; }
 /* Подсказка: уже угаданная буква, поверх неё можно ввести свою */
 .tile[data-hint]::before { content: attr(data-hint); color: var(--design-accent-text); opacity: .45; }
 
+.message-line {
+  position: relative;
+  flex: none;
+  width: 100%;
+  margin: 12px 0 8px;
+}
 #message {
   min-height: 22px;
-  margin: 12px 0 8px;
   font-size: 15px;
   text-wrap: balance;
   color: var(--design-text);
@@ -411,7 +416,31 @@ input::placeholder { color: #858d82; }
   width: 100%;
   margin-top: auto;
 }
-#nextRoundBtn { width: 100%; }
+#nextRoundBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding-block: 6px;
+  line-height: 1.25;
+}
+#nextRoundBtn small { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 500; opacity: .8; }
+/* Готовность подтверждена: кнопка ждёт, но нажать её ещё можно */
+#nextRoundBtn.ready { background: #23361f; box-shadow: inset 0 0 0 2px var(--design-accent); color: var(--design-text); }
+kbd {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(16, 21, 15, .16);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.ready kbd { background: rgba(239, 242, 236, .14); }
+/* Без мыши обычно нет и клавиатуры */
+@media (hover: none) { kbd { display: none; } }
 
 /* Клавиатура */
 #keyboard { max-width: none; padding: 0; gap: 6px; border: 0; background: none; }
@@ -740,6 +769,10 @@ input::placeholder { color: #858d82; }
   .layout { --menu-top: 18px; --wordmark: 60px; }
   .app:not([data-screen="game"]) { gap: 16px; }
   .mode-art { margin: 0 0 12px; }
+  .app[data-screen="menu-network"] { gap: 10px; }
+  .s-menu-network { gap: 12px !important; }
+  .s-menu-network .mode-card { padding: 14px 20px; }
+  .s-menu-network .mode-art { height: 40px; width: auto; margin-bottom: 8px; }
 }
 
 @media (min-width: 1600px) and (min-height: 900px) {
@@ -810,6 +843,7 @@ input::placeholder { color: #858d82; }
 @media (hover: hover) {
   .icon-btn:hover { background: var(--design-raised); color: var(--design-text); }
   .primary:hover:not(:disabled) { background: #7ac276; }
+  #nextRoundBtn.ready:hover { background: #2c4427; }
   .ghost:hover:not(:disabled) { background: var(--design-line); border-color: transparent; }
   .mode-card:hover { background: #1c201c; transform: translateY(-2px); }
   :is(.length-picker, .goal-picker) button:hover:not([aria-pressed="true"]) { background: var(--design-raised); }
@@ -825,4 +859,335 @@ input::placeholder { color: #858d82; }
   .name-row label { flex-basis: 100%; }
   /* Меню «По сети» длинное: место логотипа отдаём полям */
   .app[data-screen="menu-network"] .wordmark { display: none; }
+}
+
+/* =========================================================================
+   КНОПКИ ПОМОЩИ И КАРТЫ
+   Высота вместе с отступом повторяется в app.js (TOOLS_HEIGHT)
+   ========================================================================= */
+.tools {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+.tool {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 150px;
+  height: 48px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--design-control);
+  background: var(--design-raised);
+  color: var(--design-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.1;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.tool i { flex: none; font-size: 19px; font-style: normal; line-height: 1; }
+.tool span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool b {
+  flex: none;
+  min-width: 20px;
+  padding: 2px 5px;
+  border-radius: 10px;
+  background: var(--design-text);
+  color: var(--design-ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.tool[aria-disabled="true"] { color: #8a9287; cursor: default; }
+.tool[aria-disabled="true"] i { opacity: .45; }
+.tool[aria-disabled="true"] b { background: #3d453d; color: var(--design-absent-text); }
+.tool:focus-visible, .card-aim:focus-visible { outline: 2px solid var(--design-accent-text); outline-offset: 2px; }
+/* Баф зелёный, дебаф красный; что есть что, видно и по значку, и в окошке карты */
+.tool.good { background: #23361f; }
+.tool.bad { background: #43211f; }
+.tool.card[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--design-text); }
+.tool.slot { background: none; box-shadow: inset 0 0 0 1.5px var(--design-line); cursor: default; }
+/* Гнездо заряда: сюда копятся деления, отсюда вылетают карты */
+.tool.charge i { opacity: .55; }
+.pips { display: flex; gap: 4px; overflow: visible; }
+.pips s { width: 13px; height: 8px; border-radius: 3px; background: #333a33; transition: background-color .2s, box-shadow .2s; }
+.pips .on { background: var(--design-present); box-shadow: 0 0 8px rgba(220, 182, 76, .45); }
+.tool.charge:has(.on) i { opacity: 1; }
+.tool.charge.flying { box-shadow: inset 0 0 0 1.5px var(--design-present); animation: nest 1s ease-in-out infinite alternate; }
+@keyframes nest { to { box-shadow: inset 0 0 0 1.5px var(--design-present), 0 0 18px rgba(220, 182, 76, .4); } }
+.tool.fresh { animation: card-in .5s var(--ease-out); }
+@keyframes card-in {
+  0% { transform: translateY(-26px) rotate(-8deg) scale(1.25); opacity: 0; }
+  60% { transform: translateY(3px) rotate(2deg) scale(.98); opacity: 1; }
+}
+
+.card-pop {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  z-index: 49;
+  width: min(330px, 100%);
+  padding: 16px;
+  border: 1px solid var(--design-line-strong);
+  border-radius: 16px;
+  background: #1a1e1a;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .55);
+  text-align: left;
+  animation: screen-in .16s var(--ease-out);
+}
+.card-pop > b { font-size: 17px; }
+.card-pop p { margin: 6px 0 12px; text-align: left; font-size: 14px; line-height: 1.4; color: var(--design-text); }
+.card-pop > span { display: block; margin-bottom: 8px; font-size: 13px; color: var(--design-muted); }
+.card-aims { display: flex; flex-direction: column; gap: 6px; }
+.card-aim {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--design-control);
+  background: var(--design-accent);
+  color: var(--design-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.card-pop.bad .card-aim { background: #e2726b; }
+.card-pop .card-aim:disabled { background: var(--design-raised); color: var(--design-muted); cursor: default; }
+#message.note { color: var(--design-warn); font-weight: 600; }
+
+/* Летящие карты: над игрой и окошками, под мультиками */
+.sky { position: fixed; inset: 0; z-index: 52; overflow: hidden; pointer-events: none; }
+.bird {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 98px;
+  height: 128px;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 16px;
+  background: #2c4a27;
+  box-shadow: inset 0 0 0 3px var(--design-accent), 0 16px 34px rgba(0, 0, 0, .55);
+  color: var(--design-text);
+  font: inherit;
+  line-height: 1.1;
+  text-align: center;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform;
+}
+/* Попасть можно и чуть мимо края */
+.bird::before { content: ""; position: absolute; inset: -12px; border-radius: 26px; }
+.bird.bad { background: #5a2825; box-shadow: inset 0 0 0 3px #e2726b, 0 16px 34px rgba(0, 0, 0, .55); }
+.bird i { font-size: 44px; font-style: normal; line-height: 1; }
+.bird b { max-width: 100%; margin-top: 3px; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.bird small { font-size: 12px; font-weight: 500; opacity: .85; }
+.bird:focus-visible { outline: 3px solid var(--design-text); outline-offset: 3px; }
+.sky.done .bird { pointer-events: none; }
+
+/* Трей: кто кому что кинул */
+.tray-btn {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--design-control);
+  background: none;
+  color: var(--design-muted);
+  transform: translateY(-50%);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.tray-btn[aria-expanded="true"] { background: var(--design-raised); color: var(--design-text); }
+.tray-btn:focus-visible, .guard:focus-visible, .codex button:focus-visible { outline: 2px solid var(--design-accent-text); outline-offset: 2px; }
+.tray-btn b {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 18px;
+  padding: 2px 5px;
+  border-radius: 9px;
+  background: var(--design-present);
+  color: var(--design-ink);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+.tray {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 49;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(340px, 100%);
+  max-height: min(56dvh, 440px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  border: 1px solid var(--design-line-strong);
+  border-radius: 16px;
+  background: #1a1e1a;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .55);
+  text-align: left;
+  animation: screen-in .16s var(--ease-out);
+}
+.tray .side-title { text-align: left; }
+.feed-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.feed-row i, .codex button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #23361f;
+  font-size: 18px;
+  font-style: normal;
+  line-height: 1;
+}
+.feed-row i.bad, .codex .bad { background: #43211f; }
+.feed-row div { min-width: 0; }
+.feed-row :is(b, span) { display: block; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+.feed-row b { font-weight: 600; }
+.feed-row span { font-size: 13px; color: var(--design-muted); }
+.feed-row.mine b { color: var(--design-warn); }
+.feed-round { font-size: 13px; color: var(--design-muted); }
+
+/* Щит и бумеранг наготове, карты соперника */
+.guard {
+  min-width: 28px;
+  min-height: 28px;
+  margin: -6px 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: #23361f;
+  font: inherit;
+  cursor: default;
+}
+/* Веер: каждая следующая карта наклонена сильнее */
+.opp-hand { display: inline-flex; flex: none; align-items: center; padding: 0 4px; }
+.opp-hand s { width: 8px; height: 12px; margin: 0 -1px; border-radius: 2px; background: #333a33; box-shadow: 0 0 0 1px var(--design-bg); transform: rotate(-12deg) translateY(1px); }
+.opp-hand s:nth-child(2) { transform: none; }
+.opp-hand s:nth-child(3) { transform: rotate(12deg) translateY(1px); }
+.opp-hand .on { background: var(--design-present); }
+
+/* Все карты комнаты, пока игра не началась */
+.lobby-cards { width: 100%; padding-top: 18px; border-top: 1px solid var(--design-line); }
+.codex { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; width: 100%; }
+.codex button { width: 100%; height: 44px; padding: 0; border: 0; font-size: 21px; cursor: default; }
+
+/* Подсказки (tips.js): светлая бумажка поверх тёмной игры, значок — как клетка с доски */
+.tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 56;
+  display: flex;
+  gap: 12px;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 12px 14px 12px 12px;
+  border-radius: 14px;
+  background: var(--design-text);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
+  color: #171b16;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(5px) scale(.96);
+  transform-origin: var(--tip-x) 100%;
+  transition: opacity .1s, transform .1s, visibility 0s .1s;
+}
+.tip[data-side="bottom"] { transform: translateY(-5px) scale(.96); transform-origin: var(--tip-x) 0; }
+.tip.on { opacity: 1; visibility: visible; transform: none; transition: opacity .13s, transform .18s var(--ease-out); }
+.tip.instant { transition: none; }
+.tip > i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 9px;
+  background: #cdd3c9;
+  font-size: 23px;
+  font-style: normal;
+  line-height: 1;
+}
+.tip[data-tone="good"] > i { background: var(--design-accent); }
+.tip[data-tone="bad"] > i { background: #e2726b; }
+.tip-body { min-width: 0; align-self: center; }
+.tip b { display: block; margin-bottom: 2px; font-size: 15px; font-weight: 700; line-height: 1.25; }
+.tip p { font-size: 14px; line-height: 1.35; text-align: left; text-wrap: pretty; color: #2c332a; }
+.tip small { display: block; margin-top: 6px; font-size: 12.5px; line-height: 1.35; color: #596355; }
+.tip.plain { padding: 8px 12px; border-radius: 10px; }
+.tip.plain p { font-weight: 500; color: inherit; }
+.tip-arrow {
+  position: absolute;
+  left: calc(var(--tip-x) - 6px);
+  bottom: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 0 0 3px 0;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.tip[data-side="bottom"] .tip-arrow { top: -5px; bottom: auto; border-radius: 3px 0 0; }
+
+@media (max-width: 520px) {
+  .tools { gap: 5px; }
+  .tool { flex-direction: column; gap: 3px; padding: 0 2px; font-size: 11px; }
+  .tool i { font-size: 18px; }
+  .tool span { max-width: 100%; }
+  .tool b { position: absolute; top: 3px; right: 3px; min-width: 17px; padding: 1px 4px; font-size: 11px; }
+  .pips { gap: 3px; padding: 3px 0; }
+  .pips s { height: 7px; }
+  .bird { width: 84px; height: 110px; border-radius: 14px; }
+  .bird i { font-size: 37px; }
+  .bird b { font-size: 13px; }
+  .bird small { font-size: 11px; }
+}
+/* Место под кнопку трея справа и лампочку слева; на широком экране трей в боковой панели */
+@media (max-width: 1119px) {
+  .message-line:has(> .tray-btn:not([hidden])) #message { padding: 0 48px; }
+}
+@media (min-width: 1120px) {
+  .tray-btn, .tray { display: none; }
+}
+@media (hover: hover) {
+  .tool:not([aria-disabled="true"], .slot):hover { filter: brightness(1.2); }
+  .tray-btn:hover { background: var(--design-raised); color: var(--design-text); }
+  .codex button:hover { filter: brightness(1.35); }
+  .card-aim:not(:disabled):hover { filter: brightness(1.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tool.fresh, .tool.charge.flying, .card-pop, .tray { animation: none; }
+  .tip, .tip[data-side="bottom"] { transform: none; }
 }

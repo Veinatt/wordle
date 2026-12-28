@@ -4,5 +4,8 @@ import { dance, heist, rocket, bomb } from "./wins.js";
 import { arrest, champion, neon80, kaiju, knockout } from "./triumph.js";
 import { funeral, wasted, shades } from "./fails.js";
 import { meteor, ufo, toilet } from "./doom.js";
+import { sword, football, hero } from "./legends.js";
+import { duel, titanic, tower } from "./flops.js";
+import { sixseven } from "./sixseven.js";
 
-export const FILMS = { strike, dance, heist, rocket, bomb, arrest, champion, neon: neon80, kaiju, knockout, gutter, funeral, wasted, shades, meteor, ufo, toilet };
+export const FILMS = { strike, dance, heist, rocket, bomb, arrest, champion, neon: neon80, kaiju, knockout, sword, football, hero, sixseven, gutter, funeral, wasted, shades, meteor, ufo, toilet, duel, titanic, tower };

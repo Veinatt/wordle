@@ -162,6 +162,22 @@
         osc.stop(t + dur + .02);
     }
 
+    /* «Сикс севен» по звукам: шипение, «и», щелчок «к», шипение, «се», «в», долгое «е», «н». f — высота, len — длина «е» */
+    function six(at, f, len, o = {}) {
+        const vol = o.vol || .5, wet = .25;
+        const hiss = (a, d) => noise(d, { at: at + a, type: "bandpass", from: 6400, to: 5400, q: .9, vol: vol * .6, attack: .03, hold: .6, wet: .08 });
+        const say = (a, d, pts, from, to, x) => voice(pts, d, { at: at + a, from, to, vol, hold: .75, attack: .02, wet, rough: o.rough, dirty: o.dirty, ...x });
+        hiss(0, .15);
+        say(.12, .18, [[0, f * .95], [.18, f * 1.15]], I, I);
+        noise(.03, { at: at + .34, type: "bandpass", from: 2500, q: 1.5, vol: vol * 1.1 });
+        hiss(.36, .15);
+        hiss(.56, .13);
+        say(.66, .13, [[0, f * 1.05], [.13, f * 1.12]], E, E);
+        say(.78, .07, [[0, f], [.07, f * 1.1]], [300, 900], [320, 1200], { vol: vol * .5 });
+        say(.84, len, [[0, f * 1.15], [Math.min(.3, len * .4), f * 1.55], [len * .8, f * 1.7], [len, f * 1.35]], E, E, { vib: [7, f * .045], hold: .92 });
+        say(.84 + len * .94, .34, [[0, f * 1.36], [.34, f * 1.05]], [270, 1500], [250, 1300], { vol: vol * .6 });
+    }
+
     /* ---- Маленький оркестр. Шаг дорожки — шестнадцатая ---- */
     function track(len, bpm, pattern, fn, at = 0) {
         const step = 15 / bpm;
@@ -349,6 +365,22 @@
         yeehaw: () => {
             voice([[0, 330], [.3, 760]], .36, { from: I, vol: .26, hold: .7, wet: .3 });
             voice([[0, 760], [.12, 620], [.6, 300]], .62, { at: .36, from: A, to: O, vol: .42, vib: [7, 16], hold: .5, wet: .3 });
+        },
+        // Учитель бубнит: слов не разобрать
+        mumble: (dur = 1.4) => {
+            for (let at = 0; at < dur; at += rnd(.17, .27)) {
+                const f = rnd(100, 135);
+                voice([[0, f], [.09, f * rnd(1.05, 1.3)], [.2, f * .9]], rnd(.15, .22), { at, from: Math.random() < .5 ? U : O, to: Math.random() < .5 ? A : O, vol: .8, hold: .5 });
+            }
+        },
+        // Крик «СИКС СЕВЕЕЕН»: низкий хрип и звонкий голос вместе. len — сколько тянется «е»
+        sixseven: (len = 2) => {
+            six(0, 168, len, { vol: .95, rough: [33, .7], dirty: true });
+            six(0, 336, len, { vol: .8 });
+            six(.012, 341, len, { vol: .45 });
+        },
+        sixCrowd: (n = 5) => {
+            for (let i = 0; i < n; i++) six(rnd(0, .07), rnd(190, 470), rnd(.55, .8), { vol: 1.7 / (n + 2) });
         },
         cry: (dur = 1.8) => {
             for (let t = 0, i = 0; t < dur; t += .42, i++) {
@@ -541,6 +573,18 @@
             for (let i = 0; i < n; i++) snare(i * dur / n, .07 + .4 * Math.pow(i / n, 2), .08);
             noise(dur, { type: "bandpass", from: 300, to: 4200, q: 1.2, vol: .3, attack: dur * .9 });
             tone([[0, 90], [dur, 320]], dur, { type: "sawtooth", vol: .1, filter: 900, attack: dur * .8 });
+        },
+        // Под «шесть — семь»: бас шагает по шестой и седьмой ступени, удар на каждый взмах руки (.42 с)
+        sixBeat: (dur = 5) => {
+            const bpm = 60 / .42;
+            track(dur, bpm, [32, _, _, 32, 34, _, _, 34], (at, n) => {
+                tone([[0, midi(n) * 1.6], [.05, midi(n)]], .36, { at, vol: .6, hold: .4 });
+                tone(midi(n + 12), .2, { at, type: "sawtooth", dirty: true, vol: .13, filter: 620 });
+            });
+            track(dur, bpm, "x...x.x.", at => kick(at, .6));
+            track(dur, bpm, "..x...x.", at => snare(at, .24, .12));
+            track(dur, bpm, "x", (at, v, i) => hat(at, i % 2 ? .04 : .09));
+            track(dur, bpm, [80, _, 84, _, 82, _, 86, _, 80, 84, 87, _, 82, 86, 89, _], (at, n) => pluck(at, n, .13, .24));
         },
         cool: (dur = 1.6) => { // чёрные очки надеты
             track(dur, 104, [28, _, _, 28, _, _, 31, _, 33, _, _, 33, _, 35, _, 38], (at, n) => bassline(at, n + 12, .24, .4));

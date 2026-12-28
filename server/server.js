@@ -36,6 +36,13 @@ import {
   MIN_WORD_LENGTH,
   MAX_WORD_LENGTH
 } from './game-rules.js';
+import {
+  dealCards,
+  launchCards,
+  catchCard,
+  rewardGuess,
+  playCard
+} from './cards.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -359,6 +366,7 @@ function emitRaceState(room) {
 
 function emitState(room) {
   room.lastActivity = Date.now();
+  launchCards(room);
   if (room.mode === 'race') emitRaceState(room);
   else emitTurnState(room);
   persistRooms();
@@ -381,6 +389,7 @@ io.on('connection', (socket) => {
     const room = {
       id: genRoomId(),
       mode: 'turn',
+      cards: payload.cards === true,
       seats: [{
         id: 'host',
         token,
@@ -446,6 +455,7 @@ io.on('connection', (socket) => {
     const room = {
       id: genRoomId(),
       mode: 'race',
+      cards: payload.cards === true,
       seats: [],
       hostId: null,
       secret: null,
@@ -607,6 +617,7 @@ io.on('connection', (socket) => {
     room.secret = validated;
     room.wordLength = validated.length;
     room.state = 'playing';
+    dealCards(room, room.seats);
     cb({
       ok: true
     });
@@ -678,6 +689,8 @@ io.on('connection', (socket) => {
     } else if (room.guesses.length >= MAX_TRIES) {
       room.state = 'lost';
       room.score[room.setterRole]++;
+    } else {
+      rewardGuess(room, seat, otherSeats(room, seat)[0]);
     }
 
     cb({
@@ -732,6 +745,8 @@ io.on('connection', (socket) => {
     } else if (seat.guesses.length >= room.maxTries) {
       seat.finishedAt = Date.now();
       seat.finished = true;
+    } else {
+      rewardGuess(room, seat);
     }
 
     if (isRaceDecided(room)) {
@@ -759,11 +774,64 @@ io.on('connection', (socket) => {
       error: 'Только хост'
     });
     room.funMode = payload.on;
-    room.funHard = payload.on && payload.hard === true; // режим «Жесть»
     cb({
       ok: true
     });
     emitState(room);
+  });
+
+  // Одну из летящих карт поймали (kind) или упустили обе (null)
+  socket.on('catch-card', (data, cb) => {
+    if (typeof cb !== 'function') return;
+    const payload = asPayload(data);
+    const room = rooms.get(socket.data.roomId);
+    const seat = room && seatBySocket(room, socket.id);
+    if (!payload) return cb({
+      error: 'Некорректный запрос'
+    });
+    if (!seat) return cb({
+      error: 'Вы не в этой комнате'
+    });
+    const {
+      error,
+      result
+    } = catchCard(room, seat, payload.drop, payload.kind);
+    if (error) return cb({
+      error
+    });
+    emitState(room);
+    cb({
+      ok: true,
+      ...result
+    });
+  });
+
+  // Карта: баф себе или дебаф сопернику
+  socket.on('use-card', (data, cb) => {
+    if (typeof cb !== 'function') return;
+    const payload = asPayload(data);
+    const room = rooms.get(socket.data.roomId);
+    const seat = room && seatBySocket(room, socket.id);
+    if (!payload) return cb({
+      error: 'Некорректный запрос'
+    });
+    if (!seat) return cb({
+      error: 'Вы не в этой комнате'
+    });
+    const {
+      error,
+      result,
+      event
+    } = playCard(room, seat, payload.card, payload.target);
+    if (error) return cb({
+      error
+    });
+    emitState(room);
+    cb({
+      ok: true,
+      ...result
+    });
+    if (event) emitToSeats(activeSeats(room), 'card', event);
   });
 
   // Разовый прикол от хоста. Кто его устроил, остальным не сообщаем
@@ -825,8 +893,15 @@ io.on('connection', (socket) => {
     emitState(room);
   });
 
-  socket.on('next-race-round', (cb) => {
+  // Готовность к следующему раунду: { ready: false } снимает её
+  socket.on('next-race-round', (data, cb) => {
+    // Подтверждение присылают без данных, как и старый клиент
+    if (typeof data === 'function') {
+      cb = data;
+      data = {};
+    }
     if (typeof cb !== 'function') return;
+    const payload = asPayload(data) || {};
     const room = rooms.get(socket.data.roomId);
     if (!room || room.mode !== 'race') return cb({
       error: 'Не та комната'
@@ -846,7 +921,7 @@ io.on('connection', (socket) => {
       error: 'Вы не в этой комнате'
     });
 
-    seat.ready = true;
+    seat.ready = payload.ready !== false;
     maybeStartNextRaceRound(room);
     cb({
       ok: true,

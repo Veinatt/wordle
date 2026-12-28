@@ -186,7 +186,7 @@ export const arrest = {
 };
 
 /* ================= Чемпион ================= */
-function stadium(t, o = {}) {
+export function stadium(t, o = {}) {
     put("plane", box(0, 0, 0, 70, 1, 70), [.13, .26, .075], MAT.grass, [1.1, 0, 0, 0]);
     // Чаша трибун
     for (let i = 0; i < 18; i++) {

@@ -94,11 +94,11 @@ export function rex(root, p = {}, o = {}) {
     const tg = p.tongue || 0;
     low("ball", box(0, .025 + tg * .02, .34 + tg * .16, .105, .030, .27 + tg * .20, -tg * .12, Math.sin(t * 9) * .10 * tg), mul3(C.tongue, col), MAT.jelly);
     if (tg > .4) low("ball", box(Math.sin(t * 9) * .06, .01, .74 + tg * .10, .085, .024, .15, .35 + Math.sin(t * 13) * .35, 0), mul3(C.tongue, col), MAT.jelly);
-    const blink = clamp(p.blink ?? wink(t, seed)), look = p.look || [0, 0], angry = p.angry ?? .35, open = p.open ?? .42;
+    const blink = clamp(p.blink ?? wink(t, seed)), look = p.look || [0, 0], angry = p.angry ?? -.35, open = p.open ?? .42;
     for (const s of [1, -1]) {
         const e = [s * .170, .295, .405];
         head("ball", trs(...e, 0, s * .22, 0, .088), o.eye || [.95, .55, .05], MAT.eye, [look[0] - s * .16, look[1], .50, 1]);
-        head("lid", trs(...e, lerp(-.95 + (1 - open) * .9, 1.15, blink), s * .22, -s * angry * .55, .094), mul3(C.rex2, col), mat < 0 ? MAT.scales : mat);
+        head("lid", trs(...e, lerp(-.95 + (1 - open) * .9, 1.15, blink), s * .22, s * angry * .55, .094), mul3(C.rex2, col), mat < 0 ? MAT.scales : mat);
     }
     const sh = o.shades;
     if (sh !== undefined && sh !== null) {
@@ -129,7 +129,7 @@ export function tile(root, ch, p = {}, o = {}) {
     for (const s of [1, -1]) {
         const e = [s * .185, .555, .20], r = .165 * big;
         add("ball", trs(...e, 0, s * .06, 0, r), [.06, .06, .08], MAT.eye, [look[0], look[1], .50 - (p.fear || 0) * .16, 0]);
-        add("lid", trs(...e, lerp(-.75, 1.25, blink), s * .06, -s * (p.angry || 0) * .5 + s * (p.sad || 0) * .45, r * 1.07), col, MAT.gloss);
+        add("lid", trs(...e, lerp(-.75, 1.25, blink), s * .06, s * ((p.angry || 0) * .5 - (p.sad || 0) * .45), r * 1.07), col, MAT.gloss);
     }
     if (!legs) return B;
     const R = (n, m, c, mat, x) => put(n, mul(root, m), c, mat, x), base = trs(p.x || 0, legs * k + k * .5 + (p.y || 0), p.z || 0, p.lean || 0, p.twist || 0, p.side || 0), skinC = o.arm || C.ink;
@@ -173,7 +173,7 @@ export function man(root, p = {}, o = {}) {
         head("manEar", mul(trs(s * .225, .27, -.02, 0, -s * flap * .7, s * flap * .25), box(0, 0, 0, s, 1, 1)));
         const e = [s * .094, .325, .205];
         head("ball", trs(...e, 0, s * .14, 0, .072), [.10, .28, .50], MAT.eye, [look[0], look[1], .50 - (p.fear || 0) * .2, 0]);
-        head("lid", trs(...e, lerp(-.8, 1.2, blink), s * .14, -s * (p.angry || 0) * .45 + s * sad * .4, .0765), C.skin2, MAT.skin);
+        head("lid", trs(...e, lerp(-.8, 1.2, blink), s * .14, s * ((p.angry || 0) * .45 - sad * .4), .0765), C.skin2, MAT.skin);
         head("limb", mul(trs(s * .04, .432 + (p.brow || 0) * .05, .245, 0, 0, -s * (1.45 + sad * .4 - (p.angry || 0) * .45)), box(0, 0, 0, .020, .12, .018)), C.hair, MAT.matte);
     }
     head("manNose", trs(0, .215, .255, 0, 0, 0, 1.15));
