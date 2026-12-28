@@ -52,6 +52,16 @@
         <span class="mode-card-desc">Соревнование до 4 игроков или загадывайте слова по очереди</span>
       </button>
     </div>
+    <button class="ghost awards-link" id="awardsBtn" type="button"><span>Достижения</span><small id="awardsCount"></small></button>
+  </section>
+
+    <section class="screen s-awards">
+    <div class="menu-head">
+      <button class="icon-btn" id="awardsBackBtn" type="button" aria-label="Назад" data-tip="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h2>Достижения</h2>
+    </div>
+    <div class="awards-total"><span id="awardsTotal"></span><div class="award-bar"><s id="awardsBar"></s></div></div>
+    <div id="awardsList" class="awards"></div>
   </section>
 
     <section class="screen s-menu-local">
@@ -226,6 +236,7 @@
 <script src="fun/hard.js" defer></script>
 <script src="fun/fun.js" defer></script>
 <script src="fun/cards.js" defer></script>
+<script src="achievements.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>

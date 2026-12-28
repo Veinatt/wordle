@@ -955,6 +955,31 @@
         };
     }
 
+    // Подробности раунда, которые нужны только достижениям
+    function forAwards(last) {
+        const race = state.gameMode === "race", local = state.mode === "local", solo_ = state.gameMode === "solo";
+        const first = state.guesses[0], me = state.players.find(p => p.id === state.role), wins = state.roundHistory.map(h => h.winner);
+        return {
+            online: !local,
+            hotseat: local && !solo_,
+            length: state.wordLength,
+            gifted: !!last && !!last.by,
+            ash: !!first && first.result.every(mark => mark === "absent"),
+            helped: solo_ ? !!solo.words || Object.keys(solo.opened).length > 0 : netWords > 0 || Object.keys(state.known.letters || {}).length > 0,
+            streak: solo_ && state.serverState === "won" ? soloStats.streak : 0,
+            time: race && me ? (lastRoundResult(me) || {}).time ?? null : null,
+            took: race && state.winner === state.role,
+            matchOver: race && state.matchOver,
+            players: activePlayers().length,
+            sweep: !!me && me.score === state.totalRounds,
+            comeback: wins.slice(0, 2).every(id => id !== state.role && id !== "draw")
+        };
+    }
+
+    function award(name, data) {
+        if (window.WordleAwards) window.WordleAwards.on(name, data);
+    }
+
     function describeRoundEnd() {
         const race = state.gameMode === "race";
         const last = state.guesses[state.guesses.length - 1];
@@ -966,6 +991,7 @@
         return {
             setter,
             solved, // последнее слово угадано самим игроком
+            ...forAwards(last),
             race,
             won: setter ? state.serverState === "lost" : match ? state.matchWinners.includes(state.role) : race ? state.winner === state.role : state.serverState === "won",
             draw, // слово не угадал никто: мультику нельзя показывать довольного соперника
@@ -981,7 +1007,9 @@
     function finishRound() {
         const end = roundEnd;
         roundEnd = null;
-        if (end) fun("end", end);
+        if (!end) return;
+        fun("end", end);
+        award("round", end);
     }
 
     // keepFun — раунд продолжается: доска поменялась картой, а идущий дебаф остаётся
@@ -1279,7 +1307,10 @@
         take: (drop, kind, done) => emitAck("catch-card", {
             drop,
             kind
-        }, res => done(!!res && !res.error)),
+        }, res => {
+            done(!!res && !res.error);
+            if (kind && res && !res.error) award("caught", { kind, tier: window.WordleCards.about(kind).tier });
+        }),
         say: (what, info, node) => {
             if (what === "fly") note(["Ловите одну из двух карт!", "Редкие карты! Ловите одну", "Легендарные! Ловите одну"][info.tier], 4500);
             else if (what === "caught") note(`Поймано: ${info.icon} ${info.name}`);
@@ -1390,6 +1421,10 @@
             const tally = hits.length > 1 && mine.to !== me && [["hit", "попал"], ["blocked", "щит"], ["returned", "вернули"]]
                 .map(([outcome, name]) => [name, hits.filter(h => h.outcome === outcome).length]).filter(([, n]) => n).map(([name, n]) => `${name} ${n}`).join(", ");
             tellCard(`${who} → ${mine.to === me ? "вам" : hits.length > 1 ? "всем" : cardName(mine.to)}: ${card}${tally ? ` · ${tally}` : end}`, 3200, mine.victim === me && e.kind);
+            if (e.own) {
+                const count = hits.filter(h => h.outcome === "hit" && h.victim !== me).length;
+                if (count) award("hit", count);
+            } else if (mine.to === me && mine.outcome !== "hit") award(mine.outcome);
             if (mine.victim === me) suffer(e.kind);
             else if (mine.outcome === "blocked" && mine.to === me) fun("blocked");
         }
@@ -1407,6 +1442,7 @@
     // Дебаф достался мне
     function suffer(kind) {
         if (state.serverState !== "playing") return;
+        award("suffered");
         if (kind === "hole" && !prefersReducedMotion()) darkenAt = Date.now() + 3700; // ряды пропадут, когда их засосёт
         darken();
         fun("debuff", kind);
@@ -1916,6 +1952,7 @@
             // После перезагрузки страницы раунд тот же, иначе начался новый
             if (prevState === "landing") loadNetWords();
             else setNetWords(0);
+            award("start");
         }
 
         if (state.mode === "local" && state.gameMode === "solo") {
@@ -3078,6 +3115,8 @@
        ===================================================================== */
     localBtn.addEventListener("click", () => openMenu("menu-local"));
     networkBtn.addEventListener("click", () => openMenu("menu-network"));
+    document.getElementById("awardsBtn").addEventListener("click", () => openMenu("awards"));
+    document.getElementById("awardsBackBtn").addEventListener("click", () => openMenu("landing"));
     localBackBtn.addEventListener("click", () => openMenu("landing"));
     networkBackBtn.addEventListener("click", () => {
         dropInvite();
@@ -3562,6 +3601,13 @@
 
     renderSoloStatsLine();
     fun("attach", funView);
+    if (window.WordleAwards) {
+        let films = 0;
+        try {
+            films = (JSON.parse(localStorage.getItem("wordle-fun-seen-v2")) || []).length;
+        } catch (e) {}
+        window.WordleAwards.init({ streak: soloStats.bestStreak, words: soloStats.totalWins, films });
+    }
     readUrag();
     window.addEventListener("hashchange", () => {
         readUrag();

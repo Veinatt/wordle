@@ -84,6 +84,7 @@ p {
 }
 
 .app[data-screen="landing"]       .s-landing       { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.app[data-screen="awards"]        .s-awards        { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
 .app[data-screen="menu-local"]    .s-menu-local    { display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .app[data-screen="menu-network"]  .s-menu-network  { display: flex; flex-direction: column; align-items: stretch; gap: var(--net-gap, 24px); }
 .app[data-screen="lobby"]         .s-lobby         { display: flex; flex-direction: column; align-items: stretch; gap: var(--room-gap, 20px); }

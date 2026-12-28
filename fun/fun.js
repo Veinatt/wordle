@@ -233,11 +233,14 @@
         loop();
     }
 
+    const award = (name, data) => window.WordleAwards && window.WordleAwards.on(name, data);
+
     function remember(id) {
         recent = [id, ...recent].slice(0, 6);
         if (seen.includes(id)) return;
         seen.push(id);
         save(SEEN_KEY, JSON.stringify(seen));
+        award("films", seen.length);
     }
 
     function endScene() {
@@ -487,6 +490,7 @@
         bait.innerHTML = '<span aria-hidden="true">💡</span><b>Подсказка</b>';
         bait.addEventListener("click", () => {
             baitUsed = true;
+            award("rick");
             bait.hidden = true;
             lastInput = now();
             // Настоящая ссылка: всегда новая вкладка. noreferrer — код комнаты наружу не уходит
@@ -635,7 +639,10 @@
             warns = 0;
             bestGreens = Math.max(bestGreens, greens);
             lastInput = now();
-            if (live() && EGGS[guess]) EGGS[guess]();
+            if (live() && EGGS[guess]) {
+                EGGS[guess]();
+                award("egg");
+            }
             if (!over) hard.row(greens + near === 0);
             if (over || !live()) return;
             if (done || greens === n) { // своё в гонке отыграно, остальные ещё думают
