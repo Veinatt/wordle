@@ -1,4 +1,4 @@
-/* Бафы и дебафы. Открытые буквы и попавшие дебафы копят заряд, победа в раунде даёт его целиком.
+/* Бафы и дебафы. Открытые буквы и попавшие дебафы копят заряд, победа в раунде даёт его целиком, проигрыш — одно деление.
    Полный заряд выпускает две карты, поймать можно только одну. Дебаф кидают в соперника,
    баф помогает самому игроку.
    Здесь только правила: сеть — в server.js, вид и полёт карт — в fun/cards.js. */
@@ -10,7 +10,7 @@ export const BROOM_LETTERS = 6;
 export const SIEVE_EXTRA = 4; // сколько букв сверх длины слова оставляет «Сито»
 export const REWIND_ROWS = 2;
 export const FEED_MAX = 20;
-const GREEN = 1, YELLOW = .5, HIT = .5, MISS = .5; // сколько делений за что
+const GREEN = 1, YELLOW = .5, HIT = .5, MISS = .5, LOSS = 1; // сколько делений за что
 const CHARGE_CAP = CHARGE_MAX * 2; // впрок, при полной руке, — не больше чем на два вылета
 
 // Уровни редкости: обычные, редкие, легендарные. Чем сильнее карта, тем реже она вылетает.
@@ -86,9 +86,15 @@ function addCharge(cards, amount) {
   cards.charge = Math.min(CHARGE_CAP, cards.charge + amount);
 }
 
-// Полный заряд: всем в начале матча, потом за победу в раунде
-export function fillCharge(room, seat) {
+// Полный заряд: всем в начале матча
+function fillCharge(room, seat) {
   if (room.cards && seat.cards) addCharge(seat.cards, CHARGE_MAX);
+}
+
+// Конец раунда соревнования: победителю полный заряд, остальным утешительное деление. Слово не угадал никто — по делению всем
+export function rewardRound(room, seats, winner) {
+  if (!room.cards) return;
+  for (const seat of seats) if (seat.cards) addCharge(seat.cards, seat === winner ? CHARGE_MAX : LOSS);
 }
 
 // Новый матч или новое загаданное слово: все начинают с полным зарядом

@@ -135,7 +135,7 @@ test('charge is limited, so a full hand does not hoard cards', () => {
   assert.equal(buildRaceState(room, 'p1').my.charge, CHARGE_MAX);
 });
 
-test('the winner of a round gets a full charge, the losers nothing; hints are cleared', () => {
+test('the winner of a round gets a full charge, the losers one division; hints are cleared', () => {
   const room = race(), [a, b] = room.seats;
   a.guesses = [{ guess: 'банан', result: evaluate('банан', 'банан') }];
   Object.assign(a, { solvedAt: 5, finishedAt: 5, finished: true });
@@ -143,7 +143,7 @@ test('the winner of a round gets a full charge, the losers nothing; hints are cl
   b.cards.letters = { 0: 'б' };
   b.cards.shield = true;
   closeRaceRound(room);
-  assert.deepEqual([a.cards.charge, b.cards.charge], [CHARGE_MAX, 0]);
+  assert.deepEqual([a.cards.charge, b.cards.charge], [CHARGE_MAX, 1]);
   startRaceRound(room, 'город', { newMatch: false });
   launchCards(room);
   assert.deepEqual(b.cards.letters, {});
@@ -152,7 +152,7 @@ test('the winner of a round gets a full charge, the losers nothing; hints are cl
   assert.equal(b.cards.drop, null);
 });
 
-test('a draw rewards nobody', () => {
+test('nobody solved it: everyone gets one division', () => {
   const room = race(), [a, b] = room.seats;
   for (const seat of room.seats) Object.assign(seat, { finishedAt: 9, finished: true });
   closeRaceRound(room);
