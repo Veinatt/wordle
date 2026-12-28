@@ -298,8 +298,8 @@
 
     /* ---- Выбор мультика ----
        Пока есть непоказанные, показываем их: увидеть все должен каждый, даже кто всегда проигрывает */
-    const WINS = ["strike", "dance", "heist", "rocket", "neon", "kaiju", "sword", "football", "hero", "sixseven", "knockout", "bomb", "champion", "arrest"];
-    const FAILS = ["gutter", "funeral", "wasted", "meteor", "ufo", "toilet", "titanic", "tower", "duel", "shades"];
+    const WINS = ["strike", "dance", "heist", "rocket", "neon", "kaiju", "sword", "football", "hero", "sixseven", "knockout", "bomb", "champion", "arrest", "chef", "magic", "rodeo"];
+    const FAILS = ["gutter", "funeral", "wasted", "meteor", "ufo", "toilet", "titanic", "tower", "duel", "shades", "dentist", "elevator", "domino"];
     // Свой случай мультика, в нём он идёт первым: [наступил ли, как его добиться]
     const CASES = {
         arrest: [end => end.solved && end.tries === 1, "Угадайте слово с первой попытки"],
@@ -311,7 +311,7 @@
         duel: [end => end.beaten, "Уступите раунд сопернику"]
     };
     const RARE = ["arrest", "bomb", "champion"]; // вне своего случая ждут, пока кончатся остальные новые
-    const SETTER = ["dance", "heist", "rocket", "kaiju", "hero", "gutter", "ufo", "toilet", "tower"]; // годятся тому, кто загадывал
+    const SETTER = ["dance", "heist", "rocket", "kaiju", "hero", "gutter", "ufo", "toilet", "tower", "magic", "rodeo", "elevator", "domino"]; // годятся тому, кто загадывал
     const RIVAL = ["shades", "duel"]; // соперник радуется победе: не годятся, когда слово не угадал никто
     const FOREIGN = .4; // как часто после проигрыша крутим новый победный, если есть и новые проигрышные
     let recent = []; // последние показанные, чтобы не повторяться

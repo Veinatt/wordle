@@ -37,7 +37,8 @@ class Bin {
     }
 }
 
-window.dump = async (id, word, aspect, fps, tag, only) => {
+// bake: без всего, что зависит от слова игрока, — для видео, поверх которого игра дорисует слово сама
+window.dump = async (id, word, aspect, fps, tag, only, bake) => {
     await document.fonts.load(`900 ${GLYPH.em}px "Rubik"`, "Ж");
     const G = {};
     for (const ch of ABC) kit.WIDE[ch] = (G[ch] = glyph(ch)).wide;
@@ -58,12 +59,13 @@ window.dump = async (id, word, aspect, fps, tag, only) => {
             film.live(kit.live.getContext("2d"), t, k);
             await save(`${tag}/live${String(f).padStart(4, "0")}.png`, await png(kit.live));
         }
-        const lists = m => [...m].filter(([, a]) => a.length).map(([n, a]) => (used.add(n), [n, ...bin.add(a)]));
-        const single = a => a.map(s => (used.add(s.name), [s.name, ...bin.add(s.data), ...(s.bones ? bin.add(s.bones) : [])]));
+        const keep = (n, a, tag) => bake ? a.filter((_, i) => !scene.marks.get(tag + n)[Math.floor(i / scene.SIZE)]) : a;
+        const lists = (m, tag) => [...m].map(([n, a]) => [n, keep(n, a, tag)]).filter(([, a]) => a.length).map(([n, a]) => (used.add(n), [n, ...bin.add(a)]));
+        const single = a => a.filter(s => !bake || !s.own).map(s => (used.add(s.name), [s.name, ...bin.add(s.data), ...(s.bones ? bin.add(s.bones) : [])]));
         frames.push({
             f, t, cam: { ...shot.cam, z: shot.cam.z * widen(aspect) }, world: shot.world, focus: shot.focus, post: shot.post || {},
-            crowd: lists(scene.crowd), floors: lists(scene.floors), skins: single(scene.skins), panes: single(scene.panes), beams: single(scene.beams),
-            puffs: bin.add(scene.puffs.flat()), lights: scene.lights.map(l => [...l])
+            crowd: lists(scene.crowd, ""), floors: lists(scene.floors, "_"), skins: single(scene.skins), panes: single(scene.panes), beams: single(scene.beams),
+            puffs: bin.add(scene.puffs.filter(q => !bake || !q.own).flat()), lights: scene.lights.map(l => [...l])
         });
     }
     const meshes = {};
@@ -72,7 +74,7 @@ window.dump = async (id, word, aspect, fps, tag, only) => {
         meshes[n] = { v: bin.add(m.v), i: bin.add(new Uint32Array(m.i)) };
     }
     await save(`${tag}/data.bin`, new Blob(bin.parts));
-    await save(`${tag}/film.json`, JSON.stringify({ id, name: film.name, T: film.T, fps, aspect, N, cuts: film.cuts || [], frames, meshes }));
+    await save(`${tag}/film.json`, JSON.stringify({ id, bake: !!bake, name: film.name, T: film.T, fps, aspect, N, cuts: film.cuts || [], frames, meshes }));
     return { frames: frames.length, meshes: [...used].join(" "), mb: bin.n * 4 / 1e6 };
 };
 window.ready = true;

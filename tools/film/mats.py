@@ -293,7 +293,7 @@ def material(m, sheet, live, skin=False, glass=False):
         idd = b.cell(i)
         an = idd * 6.28
         fx, fy = f.x * b.cos(an) - f.y * b.sin(an), f.x * b.sin(an) + f.y * b.cos(an)
-        ring = b.abs(b.length(f) - .24) - .045
+        ring = b.abs(b.length(b.vec(f.x, f.y, 0.)) - .24) - .045
         wave = b.abs(fy + b.sin(fx * 13.) * .07) - .035
         tri = b.abs(b.max(b.abs(fx) * .87 + fy * .5, fy * -1.) - .14) - .03
         s = b.mix(b.mix(ring, wave, b.step(.33, idd)), tri, b.step(.66, idd))
@@ -301,7 +301,7 @@ def material(m, sheet, live, skin=False, glass=False):
         c = b.vec(*[b.cos(6.28 * (idd * 3. + k)) * .5 + .5 for k in (0., .33, .67)])
         n, on = b.n3(b.vec(W.x * 60., W.z * 60., 2.)), b.smooth(.012, -.012, s)
         A = b.mix((.030, .016, .075), c * c * .95, on) * (.55 + n * .8)
-        E, bump, gloss = c * c * on * .10, [(n * .02, .8)], .02
+        E, bump, gloss = c * c * on * .22, [(n * .02, .8)], .02
     elif m == 9:                                 # мокрый асфальт; x: сдвиг, полуширина, вода, разметка
         z, X = W.z + x.x, W.x
         a, c = b.fbm(b.vec(X * .8, z * .8, 1.)), b.n3(b.vec(X * 26., z * 26., 2.))

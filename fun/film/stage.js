@@ -2,7 +2,7 @@
 import { V, M, clamp } from "./math.js";
 import { STRIDE } from "./sculpt.js";
 import { SHADERS } from "./shaders.js";
-import { SIZE, crowd, floors, skins, puffs, panes, beams, lights } from "./scene.js";
+import { SIZE, crowd, floors, skins, puffs, panes, beams, lights, marks } from "./scene.js";
 
 const LEVELS = [
     { px: .55e6, msaa: 0, shadow: 1024, ao: false, dof: false, refl: false },
@@ -64,6 +64,8 @@ export class Stage {
         for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, k, gl.LINEAR);
         this.sign = this.picture();
         this.live = this.picture();
+        this.clip = this.picture();
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         this.empty = gl.createVertexArray();
         this.puffBuf = gl.createBuffer();
         this.puffVao = gl.createVertexArray();
@@ -130,11 +132,25 @@ export class Stage {
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
         m.count = data.length / SIZE;
     }
+    // Кадр готового видео
+    film(video) {
+        const gl = this.gl;
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.clip);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+    }
+    // which: undefined — всё, 1 — только зависящее от слова, 0 — только то, что уже есть в видео
+    only(list, tag, which) {
+        if (which === undefined) return list;
+        const own = marks.get(tag);
+        return list.filter((_, i) => own[Math.floor(i / SIZE)] === which);
+    }
     // Далёким и мелким копиям хватает упрощённой сетки
-    upload(cam) {
-        for (const [name, list] of crowd) {
-            if (!list.length) continue;
-            const m = this.models[name];
+    upload(cam, which) {
+        this.which = which;
+        for (const [name, all] of crowd) {
+            if (!all.length) continue;
+            const m = this.models[name], list = this.only(all, name, which);
             if (!m) throw new Error("нет модели " + name);
             if (!m.lods) {
                 this.fill(m, list);
@@ -220,13 +236,19 @@ export class Stage {
         T.mips = [2, 4, 8, 16, 32].map(d => this.target(Math.max(1, w / d | 0), Math.max(1, h / d | 0)));
         T.shadow = this.depth(q.shadow, q.shadow, true);
     }
+    // Видео заполняет экран с обрезкой краёв, а не сжимается
+    fit(cover) {
+        this.canvas.style.objectFit = cover ? "cover" : "";
+    }
     // Если видеокарта не тянет, сначала падает разрешение, потом качество
-    adapt(dt) {
+    // С видео наоборот: мелкая картинка испортила бы его, поэтому сначала качество
+    adapt(dt, clip) {
         if (dt > .25 || document.hidden) return;
         this.slow = dt > .026 ? this.slow + 1 : Math.max(0, this.slow - 1);
         if (this.slow < 14) return;
         this.slow = -12;
-        if (this.scale > .62) this.scale *= .8;
+        if (clip && this.level > 0) this.level--;
+        else if (this.scale > .62) this.scale *= .8;
         else if (this.level > 0) {
             this.level--;
             this.scale = .9;
@@ -274,6 +296,7 @@ export class Stage {
         if (!skins.length) return;
         this.set({ uSkin: 1 });
         for (const s of skins) {
+            if (this.which !== undefined && s.own !== this.which) continue;
             const m = this.models[s.name];
             this.fill(m, s.data);
             this.set({ uB: s.bones });
@@ -285,14 +308,15 @@ export class Stage {
         for (const [name, list] of floors) if (list.length) {
             const m = this.models[name];
             if (!m) throw new Error("нет модели " + name);
-            this.fill(m, list);
+            this.fill(m, this.only(list, "_" + name, this.which));
             this.draw(m, m.count);
             const things = crowd.get(name); // та же модель бывает и предметом
-            if (things && things.length) this.fill(m, things);
+            if (things && things.length) this.fill(m, this.only(things, name, this.which));
         }
     }
     drawPuffs(U, cam, basis, mirror) {
         const gl = this.gl;
+        if (this.which === 1) puffs.splice(0, puffs.length, ...puffs.filter(p => p.own));
         if (!puffs.length) return;
         if (!mirror) puffs.sort((a, b) => V.dot(V.sub(b, cam.e), basis.f) - V.dot(V.sub(a, cam.e), basis.f));
         gl.bindBuffer(gl.ARRAY_BUFFER, this.puffBuf);
@@ -307,6 +331,7 @@ export class Stage {
         this.use("beam", { ...U, uShadow: 0, uSkin: 0, sDepth: 2, uSoft: soft });
         gl.blendFunc(gl.ONE, gl.ONE);
         for (const b of beams) {
+            if (this.which === 1 && !b.own) continue;
             this.fill(this.models[b.name], b.data);
             this.draw(this.models[b.name], 1);
         }
@@ -317,7 +342,8 @@ export class Stage {
         const gl = this.gl, T = this.T, q = LEVELS[this.level], { cam, world: w, over } = shot, time = shot.time || 0;
         const aspect = T.w / T.h, near = w.near || .08, far = w.far || 260, sun = V.norm(w.sun);
         const basis = M.basis(cam.e, cam.t, cam.r || 0), vp = M.mul(M.perspective(cam.z, aspect, near, far), M.view(cam.e, basis));
-        this.upload(cam);
+        const clip = !!shot.clip;
+        this.upload(cam, clip ? 1 : undefined);
         const [sc, sr] = w.sh || [cam.t, 6], se = [0, 1, 2].map(i => sc[i] + sun[i] * sr * 3), sm = M.mul(M.ortho(sr, sr * 3.2), M.view(se, M.basis(se, sc)));
         sm[14] -= 1;
         const pt = new Float32Array(24), pc = new Float32Array(24);
@@ -325,7 +351,7 @@ export class Stage {
             pt.set(l.slice(0, 3), i * 4);
             pc.set(l.slice(3, 7), i * 4);
         });
-        const sky = w.sky || {}, refl = !over && q.refl && w.mirror !== undefined && [...floors.values()].some(l => l.length);
+        const sky = w.sky || {}, refl = !over && !clip && q.refl && w.mirror !== undefined && [...floors.values()].some(l => l.length);
         const U = {
             uVP: vp, uSh: sm, uEye: cam.e, uSun: sun, uSunC: w.sunC, uUp: w.up, uDn: w.dn, uRimA: w.rimA || [0, 0, 0], uRimB: w.rimB || [0, 0, 0], uFog: w.fog || [0, 0, 0, 0],
             qPt: pt, qPc: pc, uT: time, uFloor: w.mirror || 0, uMirror: 0, sN3: 5, uShR: .0014 + .006 / sr, uShB: sr * .0034, uNF: [near, far, 0, 0],
@@ -339,15 +365,18 @@ export class Stage {
         gl.depthMask(true);
         gl.depthFunc(gl.LEQUAL);
         gl.disable(gl.BLEND);
-        this.bind(4, null);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, T.shadow.fbo);
-        gl.viewport(0, 0, T.shadow.w, T.shadow.h);
-        gl.clear(gl.DEPTH_BUFFER_BIT);
-        gl.enable(gl.POLYGON_OFFSET_FILL);
-        gl.polygonOffset(1.5, 3);
-        this.use("shadow", { ...U, uShadow: 1, uSkin: 0 });
-        this.drawAll(true);
-        gl.disable(gl.POLYGON_OFFSET_FILL);
+        const shadows = () => {
+            this.bind(4, null);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, T.shadow.fbo);
+            gl.viewport(0, 0, T.shadow.w, T.shadow.h);
+            gl.clear(gl.DEPTH_BUFFER_BIT);
+            gl.enable(gl.POLYGON_OFFSET_FILL);
+            gl.polygonOffset(1.5, 3);
+            this.use("shadow", { ...U, uShadow: 1, uSkin: 0 });
+            this.drawAll(true);
+            gl.disable(gl.POLYGON_OFFSET_FILL);
+        };
+        shadows();
 
         // Сцена
         gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
@@ -357,14 +386,73 @@ export class Stage {
         this.bind(4, T.shadow.tex);
         this.bind(0, this.sign);
         this.bind(1, this.live);
-        const solid = { ...U, uShadow: 0, uSkin: 0, sSign: 0, sLive: 1, sSh: 4, uGlass: 0, uRefl: 0 };
+        const solid = { ...U, uShadow: 0, uSkin: 0, sSign: 0, sLive: 1, sSh: 4, uGlass: 0, uRefl: 0, uCatch: 0 };
         const drawSky = abs => {
             if (over) return;
             this.use("sky", { ...U, uR: basis.r, uU: basis.u, uF: basis.f, uTan: [cam.z * aspect, cam.z], uAbs: abs });
             gl.bindVertexArray(this.empty);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
         };
-        if (refl) {
+        if (clip) {
+            // Отражение плиток в полу — отдельной картинкой: всё остальное в нём только заслоняет
+            const mirror = q.refl && w.mirror !== undefined && [...floors.values()].some(l => l.length);
+            if (mirror) {
+                const R = { uMirror: 1, uEye: [cam.e[0], 2 * w.mirror - cam.e[1], cam.e[2]] };
+                this.use("solid", { ...solid, ...R });
+                this.drawAll(false);
+                this.upload(cam, 0);
+                gl.enable(gl.BLEND);
+                gl.blendFunc(gl.ZERO, gl.ZERO);
+                this.use("solid", { ...solid, ...R, uCatch: 1 });
+                this.drawAll(false);
+                gl.disable(gl.BLEND);
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.fbo);
+                gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.scene.fbo);
+                gl.blitFramebuffer(0, 0, T.w, T.h, 0, 0, T.w, T.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+                gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
+                this.bind(3, T.scene.tex);
+            }
+            // Видео — задник. Потом невидимо ставим всё, что в нём есть: оно закрывает плитки и ловит их тень
+            gl.disable(gl.DEPTH_TEST);
+            this.bind(0, this.clip);
+            this.use("video", { sTex: 0 });
+            gl.bindVertexArray(this.empty);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            this.bind(0, this.sign);
+            gl.enable(gl.DEPTH_TEST);
+            // Глубину отражения чистим только здесь: сразу после копирования драйвер теряет картинку
+            gl.clear(gl.DEPTH_BUFFER_BIT);
+            // Сначала вся глубина, потом тень: иначе она просвечивала бы сквозь ближние предметы
+            this.upload(cam, 0);
+            this.use("solid", { ...solid, uCatch: 1 });
+            gl.colorMask(false, false, false, false);
+            this.drawFloors();
+            this.drawAll(false);
+            gl.colorMask(true, true, true, true);
+            gl.depthMask(false);
+            gl.enable(gl.BLEND);
+            gl.blendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+            this.drawFloors();
+            this.drawAll(false);
+            if (mirror) {
+                gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+                this.use("solid", { ...solid, uCatch: 2, sMir: 3 });
+                this.drawFloors();
+                this.bind(3, null);
+            }
+            gl.disable(gl.BLEND);
+            gl.depthMask(true);
+            // Тень на самих плитках — от всех
+            this.upload(cam);
+            shadows();
+            this.upload(cam, 1);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
+            gl.viewport(0, 0, T.w, T.h);
+            this.bind(4, T.shadow.tex);
+            this.use("solid", solid);
+            this.drawFloors();
+            this.drawAll(false);
+        } else if (refl) {
             const eye = [cam.e[0], 2 * w.mirror - cam.e[1], cam.e[2]], R = { uMirror: 1, uEye: eye };
             this.use("solid", { ...solid, ...R });
             this.drawAll(false);
@@ -399,6 +487,7 @@ export class Stage {
             gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
             this.use("solid", { ...solid, uGlass: 1 });
             for (const p of panes) {
+                if (this.which === 1 && !p.own) continue;
                 this.fill(this.models[p.name], p.data);
                 this.draw(this.models[p.name], 1);
             }
@@ -443,7 +532,7 @@ export class Stage {
             pass(null, "over", { sTex: 0, sBloom: 1, uExpo: w.expo || 1, uBloom: p.bloom ?? .22, uFade: 1, uFlashC: p.flash || [0, 0, 0, 0] });
             return;
         }
-        if (q.ao) {
+        if (q.ao && !clip) {
             pass(T.ao, "ssao", { sDepth: 2, uTan: [cam.z * aspect, cam.z], uPx: [1 / T.ao.w, 1 / T.ao.h], uNF: [near, far, 0, 0], uRad: w.ao || .45 });
             this.bind(0, T.ao.tex);
             pass(T.ao2, "blur", { sTex: 0, uPx: [1 / T.ao.w, 1 / T.ao.h] });
@@ -451,17 +540,18 @@ export class Stage {
         }
         this.bind(0, T.scene.tex);
         const f = shot.focus || [6, 0];
-        pass(T.lit, "lit", { sTex: 0, sAo: 1, sDepth: 2, uNF: [near, far, 0, 0], uFocus: f, uAo: q.ao ? .62 : 0 });
-        if (q.dof) {
+        pass(T.lit, "lit", { sTex: 0, sAo: 1, sDepth: 2, uNF: [near, far, 0, 0], uFocus: clip ? [6, 0] : f, uAo: q.ao && !clip ? .62 : 0 });
+        const dof = q.dof && !clip;
+        if (dof) {
             this.bind(0, T.lit.tex);
             pass(T.dof, "dof", { sTex: 0, uRes: [T.dof.w, T.dof.h], uMax: .020 });
         }
         glow(T.lit);
         this.bind(0, T.lit.tex);
         this.bind(1, T.mips[0].tex);
-        this.bind(2, q.dof ? T.dof.tex : T.lit.tex);
+        this.bind(2, dof ? T.dof.tex : T.lit.tex);
         pass(null, "final", {
-            sTex: 0, sBloom: 1, sDof: 2, uUseDof: q.dof ? 1 : 0, uRes: [T.w, T.h], uT: time, uWhip: p.whip || [0, 0], uTint: [...(p.tint || [1, 1, 1]), p.vignette ?? .60], uRing: p.ring || [0, 0, 0, 0],
+            sTex: 0, sBloom: 1, sDof: 2, uUseDof: dof ? 1 : 0, uRes: [T.w, T.h], uT: time, uWhip: p.whip || [0, 0], uTint: [...(p.tint || [1, 1, 1]), p.vignette ?? .60], uRing: p.ring || [0, 0, 0, 0],
             uIris: p.iris || [.5, .5, 9, 0], uCA: p.ca ?? 1, uZoom: p.zoom || 0, uFade: p.fade ?? 1, uFlash: clamp(p.flash || 0), uGrain: p.grain ?? .032, uSat: p.sat ?? 1.1, uExpo: w.expo || .95,
             uBloom: p.bloom ?? .16, uBars: p.bars || 0, uGlitch: p.glitch || 0
         });

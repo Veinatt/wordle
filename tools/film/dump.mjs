@@ -16,7 +16,7 @@ const srv = http.createServer((q, r) => {
     await p.goto(`http://127.0.0.1:${srv.address().port}/tools/film/dump.html`);
     await p.addScriptTag({ type: "module", url: "/tools/film/dump.js" });
     await p.waitForFunction(() => window.ready);
-    console.log(tag, JSON.stringify(await p.evaluate(a => window.dump(...a), [id, word, aspect, 30, tag, only ? only.split(",").map(Number) : null])));
+    console.log(tag, JSON.stringify(await p.evaluate(a => window.dump(...a), [id, word, aspect, 30, tag, only ? only.split(",").map(Number) : null, !!process.env.BAKE])));
     if (process.env.EXTRAS) {
         await p.addScriptTag({ url: "/fun/sound.js" });
         const W = aspect < 1 ? 720 : 1280;

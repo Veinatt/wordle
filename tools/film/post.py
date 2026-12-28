@@ -56,6 +56,10 @@ def whip(t, cuts):
 def develop(src, dst, fr, film):
     im = oiio.ImageBuf(src).get_pixels(oiio.FLOAT)[..., :3]
     im = np.nan_to_num(im)[::1]
+    if film.get('bake'):
+        # Для игры: только свет сцены, сжатый x / (1 + x). Свечение, цвет и рывки камеры добавит движок поверх слова
+        v = np.maximum(im, 0)
+        return save((v / (1 + v)) ** (1 / 2.2), dst)
     H, W = im.shape[:2]; asp = W / H; p, t = fr['post'], fr['t']
     y, x = np.mgrid[0:H, 0:W].astype(np.float32)
     ux, uy = (x + .5) / W, (y + .5) / H                       # uy сверху вниз
@@ -100,7 +104,11 @@ def develop(src, dst, fr, film):
         v *= np.clip((ir[2] - d) / .008, 0, 1)[..., None]
     bars = p.get('bars') or 0
     if bars: v *= ((uy > bars) & (uy < 1 - bars))[..., None]
-    v = np.clip(v, 0, 1) ** (1 / 2.2)
+    save(np.clip(v, 0, 1) ** (1 / 2.2), dst)
+
+
+def save(v, dst):
+    H, W = v.shape[:2]
     out = oiio.ImageBuf(oiio.ImageSpec(W, H, 3, oiio.UINT8))
     out.set_pixels(oiio.ROI(0, W, 0, H, 0, 1, 0, 3), v.astype(np.float32).copy())
     out.specmod().attribute('CompressionQuality', 95)

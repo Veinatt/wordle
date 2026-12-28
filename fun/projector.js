@@ -67,11 +67,14 @@
         start: (id, info) => movie.start(id, info),
         frame(t, dt, W, H, g) {
             show(true);
-            movie.stage.adapt(dt);
+            movie.stage.adapt(dt, !!movie.clip);
             movie.frame(t, W, H);
             movie.ink(g, t, W, H);
         },
-        hide: () => show(false),
+        hide() {
+            show(false);
+            if (movie) movie.stop();
+        },
         /* ---- Поверх игры ---- */
         tricks: () => alive() ? api.tricks : null,
         bang: () => api.bang,

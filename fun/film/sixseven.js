@@ -3,7 +3,7 @@ import { rex, man } from "./actors.js";
 import { rexMoves as R, mix } from "./moves.js";
 import { sparks } from "./scene.js";
 import * as K from "./kit.js";
-const { TAU, clamp, lerp, smooth, seg, ease, outC, hash, V, M, MAT, C, add3, lin, put, floor, light, puff, PUFF, fly, quake, fade, toss, tileMoves, tile, rod, confetti, sign, text, HALL, DAY } = K;
+const { plain, TAU, clamp, lerp, smooth, seg, ease, outC, hash, V, M, MAT, C, add3, lin, put, floor, light, puff, PUFF, fly, quake, fade, toss, tileMoves, tile, rod, confetti, sign, text, HALL, DAY } = K;
 const { box, trs, mul, at } = M;
 const { sin, abs, max, min, PI, sign: dirOf } = Math;
 const ONE = [1, 1, 1];
@@ -58,6 +58,17 @@ function chalkboard(g, y, sum, done) {
     g.fillStyle = "#234a3d";                 // мел крошится
     for (let i = 0; i < 2600; i++) g.fillRect(hash(i * 3.3) * 1024, y + hash(i * 5.7) * 440, 2, 2);
     g.restore();
+}
+// Длинная общая парта: их число не зависит от слова
+function bench(x, z, len, a = 0) {
+    const D = trs(x, 0, z, 0, a), add = (n, m, c, mat, ex) => put(n, mul(D, m), c, mat, ex), count = Math.max(1, Math.round(len / 1.3));
+    add("box", box(0, .62, 0, len, .055, .58), lin(0xd8a468), MAT.wood);
+    for (const s of [1, -1]) for (const z2 of [-.20, .20]) add("limb", box(s * (len / 2 - .10), 0, z2, .024, .62, .024), C.steel, MAT.metal);
+    for (let i = 0; i < count; i++) {
+        const q = (i - (count - 1) / 2) * 1.3;
+        add("box", box(q, .655, .04, .46, .014, .32, 0, .08 - hash(i + x) * .3), [.86, .86, .82], MAT.matte);
+        add("limb", mul(trs(q + .35, .665, -.05, 0, .5), box(0, 0, 0, .014, .26, .014, PI / 2)), C.yellow, MAT.gloss);
+    }
 }
 function desk(x, z, a = 0, y = 0) {
     const D = trs(x, y, z, 0, a), add = (n, m, c, mat, ex) => put(n, mul(D, m), c, mat, ex);
@@ -123,7 +134,7 @@ function teacher(root, p, o = {}) {
 
 /* ---- Живая цифра ---- */
 function digit(ch, m, col, t, o = {}) {
-    put("@" + ch, mul(m, box(0, 0, 0, 1, 1, 1.5)), col, MAT.gloss, [.12, 0, 0, 0]);
+    plain(() => put("@" + ch, mul(m, box(0, 0, 0, 1, 1, 1.5)), col, MAT.gloss, [.12, 0, 0, 0]));
     const x0 = ch === "6" ? .02 : 0, wink = (t * .7 + (ch === "6" ? 0 : .5)) % 1 < .06 ? 1 : 0;
     for (const s of [1, -1]) {
         put("ball", mul(m, trs(x0 + s * .15, .57, .06, 0, s * .06, 0, .14)), [.06, .06, .08], MAT.eye, [o.look || 0, .06, .5, 0]);
@@ -135,12 +146,12 @@ function cipher(B, t, k = 1, k7 = 1) {
     const v = .135 * (1 + .10 * sin(t * 20));
     for (const [ch, s, on, col] of [["6", -1, k, RED], ["7", 1, k7, BLUE]]) if (on > 0) {
         put("ball", mul(B.head, trs(s * .172, .298, .412, 0, 0, 0, .092)), [.92, .91, .86], MAT.gloss);
-        put("@" + ch, mul(B.head, mul(trs(s * .182, .302, .494, -.06, s * .20), box(0, 0, 0, v * on, v * on, .09))), col, MAT.glow, [1.1, 0, 0, 0]);
+        plain(() => put("@" + ch, mul(B.head, mul(trs(s * .182, .302, .494, -.06, s * .20), box(0, 0, 0, v * on, v * on, .09))), col, MAT.glow, [1.1, 0, 0, 0]));
     }
 }
 
 export const sixseven = {
-    name: "Сикс севен", T: 10.9, cuts: [2.35, YELL, ALL],
+    name: "Сикс севен", T: 11, cuts: [2.35, YELL, ALL],
     signs(g) {
         chalkboard(g, 0, "42 + 25 = ?");
         chalkboard(g, 440, "42 + 25 = 67", 1);
@@ -149,7 +160,7 @@ export const sixseven = {
         text(g, "6", 64, 956, 110, "#d42a22");
     },
     cues: [
-        [.1, s => s.mumble(1.7)], [.3, s => s.tick()], [.9, s => s.tick()], [1.5, s => s.tick()], [2.1, s => s.tick()], [2.4, s => s.hm()], [2.95, s => s.gasp()], [3.05, s => s.hype(1.7)], [3.2, s => s.creak(1.3)], [4.12, s => s.ding(3)], [4.36, s => s.ding(5)],
+        [.1, s => s.mumble(1.7)], [.3, s => s.tick()], [.9, s => s.tick()], [1.5, s => s.tick()], [2.1, s => s.tick()], [2.4, s => s.hm()], [2.74, s => s.gasp()], [3.05, s => s.hype(1.7)], [3.2, s => s.creak(1.3)], [4.12, s => s.ding(3)], [4.36, s => s.ding(5)],
         [YELL, s => { s.sixseven(2.0); s.sixBeat(5.9); s.boom(.8); }], [YELL + .1, s => s.paper()], [5.4, s => s.crash()], [ALL, s => s.sixCrowd(5)], [8.2, s => s.mumble(.5)], [TWITCH, s => s.boing()], [9.35, s => s.boing()], [9.66, s => { s.sixCrowd(8); s.cheer(1.2); }]
     ],
     draw(t, k) {
@@ -158,22 +169,29 @@ export const sixseven = {
             /* Урок. Слово сидит за партами спиной к нам */
             room(t);
             const step = min(1.02, 5.2 / n) * (.45 + .55 * w), nod = sin(t * 8) * .04;
+            bench(.28 * w, -1.35, 5.4 * (.45 + .55 * w));
             L.forEach((ch, i) => {
                 const x = (i - (n - 1) / 2) * step + .28 * w;
-                desk(x, -1.35);
-                tile(trs(x, .34, -.70, 0, PI), ch, { t, look: [sin(t * 1.3 + i * 2) * .25, .05], side: sin(t * 2 + i) * .03, twist: sin(t * 1.1 + i * 3) * .18, hl: [.05, .02, .42], hr: [.05, .02, .42] }, { k: min(.60, step * .74), seed: i, back: 1 });
+                // Один тянет руку, один списывает, остальные слушают
+                const up = i === n - 1 ? seg(t, 1.2, 1.4) : 0, peep = i === 1 ? ease(t, .6, .9) * (1 - ease(t, 1.7, 1.85)) : 0;
+                tile(trs(x, .34 + up * abs(sin(t * 9)) * .05, -.70, 0, PI), ch, { t, look: [sin(t * 1.3 + i * 2) * .25, .05], side: sin(t * 2 + i) * .03 - peep * .22, twist: peep * .5 + (1 - peep) * sin(t * 1.1 + i * 3) * .18, hl: [.05, .02 + up * .66, .42 - up * .35], hr: [.05, .02, .42] }, { k: min(.60, step * .74), seed: i, back: 1 });
             });
             const root = trs(3.15, 0, -3.3, 0, -.35, 0, 1.45), T = teacher(root, { t, mouth: .25 + abs(sin(t * 11)) * .5, head: [-.25 + sin(t * 2) * .15, nod, 0], brow: .5, hr: [.16, .10 + sin(t * 3) * .02, .22], palmR: [0, 0, 1], hl: [.06, -.26, .16], flap: sin(t * 5) * .15 });
             const h = at(T.chest, [-.34, .48, .20]);
             rod(h, [1.75 + sin(t * 3) * .10, 2.55 + sin(t * 3 + 1) * .12, -4.72], .018, lin(0xc99a5a), 0, MAT.wood);
-            rex(trs(-3.05 * (.35 + .65 * w), 0, -.15, 0, PI - .55), { ...R.stand(t), head: [sin(t * .9) * .15, .02, 0], tail: [sin(t * 1.6) * .8, .1] }, { shades: 0, chain: 1 });
-                        return { cam: fly(t, [[0, [-.9, 2.2, 4.4], [.35, 1.95, -4.9], .42, -.02], [2.35, [-.2, 2.05, 3.5], [.30, 1.95, -4.9], .38, .01]]), world: { ...LESSON, sh: [[0, 1.2, -2], 5.6] }, focus: [7.2, .25] };
+            // Рекс клюёт носом: голова падает, дёргается, падает снова
+            const drop = t < 1.0 ? smooth(seg(t, .1, .9)) : t < 1.15 ? 1 - outC(seg(t, 1.0, 1.12)) : smooth(seg(t, 1.25, 2.2)), S = rex(trs(-3.0 * (.35 + .65 * w), 0, -.45, 0, PI / 2 + .25), { ...R.stand(t), y: -.05 - drop * .05, neck: [0, .02 + drop * .42], head: [0, .04 + drop * .42, drop * .10], jaw: .04 + drop * .14, blink: t > 1.0 && t < 1.25 ? .2 : 1, tail: [-.3, .1], wag: .04 }, { shades: 0, chain: 1 }), nose = at(S.head, [0, .10, .85]);
+            for (let i = 0; i < 3; i++) {
+                const v = (t * .7 + i / 3) % 1;
+                puff([nose[0] + v * .15, nose[1] + .1 + v * .5, nose[2]], .05 + v * .10, [.75, .88, 1.05], .7 * drop * (1 - v), PUFF.bubble);
+            }
+            return { cam: fly(t, [[0, [-.6, 2.0, 5.4], [.10, 1.70, -4.0], .42, -.02], [2.35, [-.2, 1.95, 4.7], [.05, 1.68, -4.0], .40, .01]]), world: { ...LESSON, sh: [[0, 1.2, -2], 5.6] }, focus: [7.2, .25] };
         }
         if (t < YELL) {
             /* Он знает ответ. И держится из последних сил */
             room(t, 1);
-            const know = ease(t, 2.85, 3.05), hold = smooth(seg(t, 3.0, 4.6)), lit = smooth(seg(t, 4.12, 4.24)), lit7 = smooth(seg(t, 4.36, 4.46)), tr = sin(t * 52) * .022 * hold, reach = ease(t, 3.25, 3.5);
-            const p = mix({ ...R.stand(t), head: [sin(t * 1.7) * .22, .04, .06], open: .45, jaw: .02, look: [sin(t * 1.7) * .2, .15] }, { t, y: -.05 - hold * .05, lean: .02, neck: [tr * .6, .04 - hold * .08], head: [tr * 1.4, .06 - hold * .06 + tr, tr], jaw: .03 + hold * (.05 + abs(sin(t * 31)) * .05), open: 1, angry: -.9, blink: 0, look: [0, .02], tail: [0, .4 * hold], hl: [lerp(.02, -.12, reach), lerp(-.16, .16, reach) + sin(t * 47) * .012, .22], hr: [lerp(.02, -.12, reach), lerp(-.16, .16, reach) - sin(t * 47) * .012, .22], palm: [0, 0, -1] }, know);
+            const wake = seg(t, 2.72, 2.82), know = ease(t, 2.85, 3.05), hold = smooth(seg(t, 3.0, 4.6)), lit = smooth(seg(t, 4.12, 4.24)), lit7 = smooth(seg(t, 4.36, 4.46)), tr = sin(t * 52) * .022 * hold, reach = ease(t, 3.25, 3.5);
+            const p = mix({ ...R.stand(t), y: -.06 - (1 - wake) * .04, neck: [0, .24 * (1 - wake) - .06 * wake], head: [0, .30 * (1 - wake) + .02, .10 * (1 - wake)], open: wake, blink: 1 - wake, jaw: .10, look: [0, 0] }, { t, y: -.05 - hold * .05, lean: .02, neck: [tr * .6, .04 - hold * .08], head: [tr * 1.4, .06 - hold * .06 + tr, tr], jaw: .03 + hold * (.05 + abs(sin(t * 31)) * .05), open: 1, angry: -.9, blink: 0, look: [0, .02], tail: [0, .4 * hold], hl: [lerp(.02, -.12, reach), lerp(-.16, .16, reach) + sin(t * 47) * .012, .22], hr: [lerp(.02, -.12, reach), lerp(-.16, .16, reach) - sin(t * 47) * .012, .22], palm: [0, 0, -1] }, know);
             const B = rex(trs(tr, .10, -.55), p, { shades: 0, chain: 1 });
             cipher(B, t, lit, lit7);
             desk(0, .42);
@@ -181,11 +199,11 @@ export const sixseven = {
                 const q = (t * 1.5 + i / 7) % 1, s = i % 2 ? 1 : -1, h = at(B.head, [s * (.22 + q * .28), .34 + q * .22 - q * q * .42, .28]);
                 if (hold > .12) puff(h, .055, [.7, .88, 1.1], (1 - q) * hold, PUFF.drop, 0, 0, .8);
             }
+            for (const s of [1, -1]) bench(s * (1.30 * (.55 + .45 * w) + .92 * (.4 + .6 * w)), .42, 2.9 * (.4 + .6 * w), -s * .22);
             const half = Math.floor(n / 2), gap = 1.30 * (.55 + .45 * w), step = .92 * (.4 + .6 * w) * min(1, 2 / (Math.ceil(n / 2) - 1));
             L.forEach((ch, i) => {
                 const s = i < half ? -1 : 1, j = i < half ? half - 1 - i : i - half, x = s * (gap + j * step), z = -.1 - j * .30;
-                desk(x, z + .62, -s * .12);
-                tile(trs(x, .38, z, 0, -s * .18), ch, { t, look: [-s * .22 * know + sin(t * 1.5 + i) * .1 * (1 - know), .05], hl: [.10, .02, .34], hr: know ? [.10, .02, .34] : [-.12, .22 + sin(t * 6 + i) * .02, .34], side: (1 - know) * sin(t * 2 + i) * .08, fear: hold * .7 }, { k: .58, seed: i });
+                tile(trs(x, .38, z, 0, -s * .18), ch, { t, look: [-s * .22 * know + sin(t * 1.5 + i) * .1 * (1 - know), .05], hl: [.10, .02, .34], hr: know ? [.10, .02, .34] : [-.12, .22 + sin(t * 6 + i) * .02, .34], side: (1 - know) * sin(t * 2 + i) * .08 + s * hold * (.10 + (i % 2) * .10), squash: i % 3 === 1 ? hold * .22 : 0, fear: hold * .7 }, { k: .58, seed: i });
             });
             const h = at(B.head, [0, .16, .3]), eye = at(B.head, [0, .30, .48]);
             const c = quake(fly(t, [[2.35, [.5, 1.75, 5.2], [0, 1.35, -.3], .40, 0], [3.0, [.3, 1.95, 4.6], [0, 1.6, -.3], .37, 0], [4.3, [.10, h[1] + .16, 2.9], [0, h[1] + .02, h[2] - .3], .25, 0], [YELL, [0, h[1] + .16, 2.6], [0, h[1] + .03, h[2] - .3], .22, .03]]), t, .010 * hold);
@@ -240,13 +258,13 @@ export const sixseven = {
         room(t, 0, 1);
         const step = min(.98, (5.2 - (1 - w) * 6.1) / (n - 1)), kk = min(.66, step * .80);
         L.forEach((ch, i) => {
-            const v = swing(t + (i % 2 ? .03 : 0)), x = (i - (n - 1) / 2) * step;
-            tile(trs(x, 0, 1.1 - abs(i - (n - 1) / 2) * .08, 0, -x * .05), ch, { t, y: abs(sin((t - YELL) / BEAT * PI)) * .05, side: v * .12, hl: [.26, .06 - v * .26, .24], hr: [.26, .06 + v * .26, .24], palm: [0, 1, .1], look: [0, .08] }, { k: kk, seed: i });
+            const lost = i === 1 && t < 9.0, v = lost ? -swing(t - .1) * .8 : swing(t + (i % 2 ? .03 : -.02) + (i % 3) * .015), x = (i - (n - 1) / 2) * step;
+            tile(trs(x, 0, 1.1 - abs(i - (n - 1) / 2) * .08, 0, -x * .05), ch, { t, y: abs(sin((t - YELL) / BEAT * PI)) * .05, side: v * .12, hl: [.26, .06 - v * .26, .24], hr: [.26, .06 + v * .26, .24], palm: [0, 1, .1], look: [lost ? .28 : 0, .08], fear: lost ? .5 : 0 }, { k: kk, seed: i });
         });
         desk(-1.95 * (.55 + .45 * w), -1.1);
         rex(trs(-1.95 * (.55 + .45 * w), .65, -1.1, 0, .14), { t, y: -.05 + abs(sin((t - YELL) / BEAT * PI)) * .05, side: q * .13, twist: -q * .10, neck: [0, -.08], head: [-q * .10, -.10, -q * .16], jaw: .55 + abs(q) * .25, tongue: .6, open: .9, angry: -.2, tail: [q * .8, .35], hl: [.16, .02 - q * .17, .21], hr: [.16, .02 + q * .17, .21], palm: [0, 1, .1] }, { shades: 0, chain: 1 });
         /* Шестёрка и семёрка пляшут у доски */
-        for (const [ch, s, col] of [["6", -1, RED], ["7", 1, BLUE]]) digit(ch, trs((ch === "6" ? .15 : 1.35) * (.6 + .4 * w), .84 + max(0, -s * q) * .34, -1.9, 0, 0, q * .16, .95), col, t);
+        for (const [ch, s, col] of [["6", -1, RED], ["7", 1, BLUE]]) digit(ch, trs((ch === "6" ? .15 : 1.35) * (.6 + .4 * w), 1.08 + max(0, -s * q) * .34, -1.9, 0, 0, q * .16, .95), col, t);
         const stare = t < TWITCH ? 0 : t < 9.35 ? 1 : t < 9.56 ? -1 : 0, tx = 2.45 * (.50 + .50 * w);
         const calm = { t, mouth: t < 8.75 ? .15 + abs(sin(t * 13)) * .3 : .12, sad: .8, blink: t < 8.6 ? .75 : 0, head: [sin(t * 5) * .22 * (t < 8.7 ? 1 : 0) + stare * .55, .14 + abs(stare) * .22, 0], brow: stare ? 1 : 0, fear: stare ? .7 : 0, look: [stare * .15, stare ? -.2 : 0], hl: [.12, -.20 + abs(tw) * .22, .14], hr: [.12, -.20 + abs(tw2) * .22, .14], palm: [0, 1, .1] };
         const joy = { t, y: abs(sin((t - YELL) / BEAT * PI)) * .04, side: q * .13, mouth: .85, smile: 1, brow: 1, head: [-q * .12, -.10, -q * .16], hl: [.16, .02 - q * .17, .20], hr: [.16, .02 + q * .17, .20], palm: [0, 1, .1], flap: q * .8, look: [0, 0] };

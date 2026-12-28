@@ -163,11 +163,12 @@ const mix3 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
 /* ================= Мимо кассы ================= */
 const BONK = 2.05, SIDE = LANE / 2 + .26;
 export const gutter = {
-    name: "Мимо кассы", T: 9.0, cuts: [2.9, 5.0, 6.9],
+    name: "Мимо кассы", T: 10.4, cuts: [2.9, 5.9, 7.8],
     signs: alleySigns,
     cues: [
-        [.1, s => s.hype(1.6)], [.62, s => { s.whoosh(); s.hit(.6); }], [1.0, s => s.whistleDown(1.0)], [BONK, s => { s.bonk(); s.boing(); }], [2.55, s => s.clunk()], [3.0, s => s.creak(1.8)], [3.6, s => s.grunt()], [4.3, s => s.grunt()],
-        [5.35, s => s.laugh(9, 1.15)], [5.7, s => s.laugh(9, .9)], [6.25, s => s.clatter()], [6.4, s => s.gasp()], [7.0, s => s.womp()], [8.05, s => s.thud()]
+        [.1, s => s.hype(1.6)], [.62, s => { s.whoosh(); s.hit(.6); }], [1.0, s => s.whistleDown(1.0)], [BONK, s => { s.bonk(); s.boing(); }], [2.55, s => s.clunk()],
+        [3.0, s => s.creak(.9)], [4.4, s => s.whoosh()], [4.62, s => s.whistleUp(.3)], [5.0, s => s.creak(.5)], [5.52, s => s.clunk()],
+        [6.25, s => s.laugh(9, 1.15)], [6.6, s => s.laugh(9, .9)], [7.15, s => s.clatter()], [7.3, s => s.gasp()], [7.95, s => s.womp()], [8.95, s => s.thud()], [9.72, s => s.bonk()]
     ],
     draw(t, k) {
         const L = k.chars, W = { ...LOOK };
@@ -175,9 +176,9 @@ export const gutter = {
         const ball = (p, a) => put("bowl", trs(...p, a, .4, 0, .36), [.03, .03, .16], MAT.gloss, [.2, 0, 0, 0]);
         if (t < 2.9) {
             /* Бросок: шар ушёл строго вверх */
-            const whip = smooth(seg(t, .45, .80)), back = ease(t, .95, 1.25), hit = t - BONK, sq = hit > 0 ? Math.exp(-hit * 5) : 0, up = ease(t, 1.75, 1.95) * (hit > 0 ? 0 : 1);
+            const whip = smooth(seg(t, .45, .80)), back = ease(t, .95, 1.25), hit = t - BONK, seek = lerp(0, .75, ease(t, 1.12, 1.24)) - 1.5 * ease(t, 1.45, 1.58) + .75 * ease(t, 1.74, 1.82), shrug = ease(t, 1.12, 1.25) * (1 - ease(t, 1.72, 1.82)), sq = hit > 0 ? Math.exp(-hit * 5) : 0, up = ease(t, 1.82, 1.95) * (hit > 0 ? 0 : 1);
             const a = { t, y: -.10, lean: .10, tail: [lerp(-1.1, 1.3, whip), .05 + whip * .5], neck: [lerp(.7, -.5, whip), -.05], jaw: .5, wag: .05 };
-            const b = { ...R.stand(t), jaw: .10, head: [Math.sin(t * 3) * .10, -.12 - up * .5, 0], neck: [0, -.05 - up * .3], hl: [.08, .06, .24], hr: [.08, .06, .24], tail: [.3, .25] };
+            const b = { ...R.stand(t), jaw: .10, head: [seek, .06 - up * .42, seek * .22], look: [seek * .3, 0], neck: [seek * .35, .06 - up * .25], hl: [.08 + shrug * .16, .06 + shrug * .10, .24], hr: [.08 + shrug * .16, .06 + shrug * .10, .24], tail: [.3, .25] };
             const c = { t, y: -.06 - sq * .28, bend: sq * .3, neck: [Math.sin(t * 5) * .10, .10 + sq * .5], head: [Math.sin(t * 6) * .16, .05 + sq * .3, Math.cos(t * 6) * .16], jaw: .30, tongue: .8, open: .3, blink: hit < .12 ? 1 : .35, look: [Math.cos(t * 9) * .25, Math.sin(t * 9) * .25], angry: -.6, hl: [.06, -.10, .2], hr: [.06, -.10, .2] };
             const B = rex(trs(.35 - back * .35, 0, 2.35, 0, lerp(PI2(-2.65), Math.PI, back)), hit > 0 ? c : mix(a, b, back), { shades: hit > 0 ? .35 : 1, chain: 1 });
             const top = at(B.head, [0, .62, .05]), u = clamp((t - .72) / (BONK - .72));
@@ -191,20 +192,32 @@ export const gutter = {
             tiles(k.word, { k: .62, spot: (i, n) => [(i < n / 2 ? -1 : 1) * (2.6 + (i % Math.ceil(n / 2)) * .95), 0, 2.6 + (i % 2) * .5, Math.PI + (i < n / 2 ? -.5 : .5)], pose: i => hit > 0 ? { ...tileMoves.panic(t, i), y: 0 } : t > .8 ? { ...tileMoves.stand(t, i), look: [0, .3], hl: [.1, -.3, .1], hr: [.1, -.3, .1] } : tileMoves.cheer(t, i) });
             return { cam: quake(fly(t, [[0, [-2.0, .55, -2.0], [0, 1.15, 1.6], .42, .05], [1.0, [-1.2, .6, -2.2], [.05, 1.45, 1.8], .46, 0], [2.9, [-.7, .7, -1.7], [.15, 1.35, 1.8], .44, -.04]]), t, .06 * fade(t, BONK, .4)), world: { ...W, sun: [-.55, .62, -.65], sh: [[0, .8, 1.4], 3.8] }, focus: [4, .8] };
         }
-        if (t < 5.0) {
-            /* Медленно и печально по жёлобу; Рекс изо всех сил наклоняется, чтобы шар свернул */
-            const u = t - 2.9, z = -4.0 - u * .55, w = Math.sin(t * 2.1), p = [SIDE, .15, z];
-            ball(p, z / .36);
-            rex(trs(-.4 + w * .1, 0, -1.2, 0, Math.PI), { t, y: -.12, side: .42 + w * .10, lean: .18, neck: [.45, -.05], head: [.35, .10, .35], jaw: .35 + Math.abs(w) * .3, tongue: .3, open: 1, angry: -1, blink: 0, look: [-.2, -.1], hl: [-.06, -.02 + w * .06, .30], hr: [.28, .02 + w * .06, .12], tail: [-.9, .2], fl: [.20, 0, 0, 0], fr: [.02, .18 + w * .05, 0, 0] }, { shades: null, chain: 1 });
-            for (let i = 0; i < 3; i++) {
-                const q = (t * .9 + i / 3) % 1;
-                puff([SIDE + .1 + Math.sin(i * 9) * .1, .2 + q * .5, z + .45], .10 + q * .12, [.6, .6, .7], .25 * (1 - q), PUFF.smoke, i, i);
+        if (t < 5.9) {
+            /* Шар ползёт по жёлобу. Рекс тянет его взглядом, потом выдувает на край дорожки… почти */
+            const u = t - 2.9, z = -4.1 - u * .42, w = Math.sin(t * 3.4), EDGE = LANE / 2 + .02;
+            const near = ease(t, 3.75, 4.1), inh = ease(t, 3.95, 4.3) * (1 - ease(t, 4.36, 4.46)), blow = ease(t, 4.36, 4.46) * (1 - ease(t, 4.9, 5.0)), hope = ease(t, 4.92, 5.08) * (1 - ease(t, 5.42, 5.5)), sad = ease(t, 5.5, 5.62);
+            const climb = ease(t, 4.52, 4.92), fall = inQ(seg(t, 5.34, 5.52)), rock = climb * (1 - fall) * Math.sin((t - 4.92) * 15) * .05, on = climb * (1 - fall), after = t - 5.52;
+            const p = [lerp(SIDE, EDGE, on) + rock, lerp(.15, .40, on) + (after > 0 ? Math.abs(Math.sin(after * 16)) * .10 * Math.exp(-after * 9) : 0), z];
+            ball(p, z / .36 + rock * 4);
+            const pull = { t, y: -.12, side: .40 + w * .12, lean: .18, neck: [.42, -.05], head: [.30, .08, .32], jaw: .35, tongue: .3, open: 1, angry: -1, look: [-.25, -.15], hl: [-.06, -.02 + w * .06, .30], hr: [.28, .02 + w * .06, .12], tail: [-.9, .2], fl: [.20, 0, 0, 0], fr: [.02, .16 + w * .05, 0, 0] };
+            const fill = { t, y: -.02, lean: -.12, neck: [0, .02], head: [0, .10, 0], jaw: .55, open: .5, hl: [.22, .10, .10], hr: [.22, .10, .10], tail: [0, -.1] };
+            const puffs = { t, y: -.16, z: .10, lean: .34, neck: [0, .16], head: [Math.sin(t * 46) * .02, .10, 0], jaw: .16, open: .25, angry: -1, hl: [-.02, -.08, -.10], hr: [-.02, -.08, -.10], tail: [0, .5] };
+            const wish = { t, y: -.02 + Math.abs(Math.sin(t * 14)) * .03, lean: .16, neck: [0, .06], head: [0, .10, .12], jaw: .28, open: 1, angry: .7, look: [-.05, -.2], hl: [-.10, .16, .24], hr: [-.10, .16, .24], tail: [Math.sin(t * 16) * .4, .4] };
+            const down = { t, y: -.14, lean: .20, bend: .12, neck: [0, .20], head: [0, .14, -.06], jaw: .75, open: 1, angry: .8, look: [-.05, -.2], hl: [.04, -.24, .02], hr: [.04, -.24, .02], tail: [0, -.2] };
+            let q = mix(pull, fill, near); q = mix(q, puffs, blow); q = mix(q, wish, hope); q = mix(q, down, sad);
+            const step = near * (1 - near) * 4;
+            const B = rex(trs(lerp(-.35, .42, near), step * .10, z + 2.15, 0, Math.PI - near * .5), q, { shades: null, chain: 1 });
+            // Струя воздуха от морды к шару
+            const mouth = at(B.head, [0, .10, .75]);
+            if (blow > .05) for (let i = 0; i < 12; i++) {
+                const v = (t * 3.2 + i / 12) % 1;
+                puff([lerp(mouth[0], p[0], v) + Math.sin(i * 7) * .12 * v, lerp(mouth[1], p[1] + .1, v) + Math.cos(i * 5) * .12 * v, lerp(mouth[2], p[2] + .2, v)], .06 + v * .16, [.8, .9, 1.05], .42 * blow * Math.sin(v * Math.PI), PUFF.smoke, i, i);
             }
-            return { cam: fly(t, [[2.9, [.70, .85, -6.6], [1.0, .60, -2.6], .40, .05], [5.0, [.85, .80, -6.9], [1.0, .60, -2.9], .36, .02]]), world: { ...W, sun: [-.5, .7, -.5], sh: [[.6, .6, -2.8], 3.4] }, focus: [2.4, .45] };
+            return { cam: fly(t, [[2.9, [.55, 1.15, -8.0], [.55, .95, -2.6], .40, .04], [4.3, [.75, 1.10, -7.9], [.75, 1.08, -3.0], .41, 0], [5.0, [1.0, .95, -7.8], [.85, 1.05, -3.4], .40, -.03], [5.9, [.95, .95, -8.0], [.80, 1.05, -3.4], .40, 0]]), world: { ...W, sun: [-.5, .7, -.5], sh: [[.6, .8, z + 1.3], 3.6] }, focus: [3.6, .5] };
         }
-        if (t < 6.9) {
+        if (t < 7.8) {
             /* Кегли провожают его глазами — и их накрывает */
-            const u = t - 5.0, z = END + 1.6 - u * 1.5, lol = seg(t, 5.3, 5.6), drop = t - 6.25, shock = drop > .1 ? 1 : 0;
+            const u = t - 5.9, z = END + 1.6 - u * 1.5, lol = seg(t, 6.2, 6.5), drop = t - 7.15, shock = drop > .1 ? 1 : 0;
             ball([SIDE, .15, z], z / .36);
             HOME.forEach((h, i) => {
                 const yaw = Math.atan2(SIDE - h[0], z - h[2]), turn = shock ? 0 : clamp(yaw, -1.2, 1.2) * .8, j = lol * (1 - shock), hop = Math.abs(Math.sin(t * 13 + i * 1.7)) * .07 * j;
@@ -217,21 +230,27 @@ export const gutter = {
                     puff([h[0] + s * (.10 + v * .30), .98 + v * .25 - v * v * .55, h[2] + .12], .028, [.7, .88, 1.1], 1 - v, PUFF.drop, 0, 0, .8);
                 }
             });
-            const v = seg(t, 5.0, 6.9);
+            const v = seg(t, 5.9, 7.8);
             return { cam: quake(cam([lerp(-1.3, -.55, v), lerp(.75, .85, v), END + lerp(2.6, 2.2, v)], [.30, .62, END - .5], .38, lerp(-.05, .02, v)), t, .008 * lol), world: { ...W, sun: [-.5, .55, .8], sh: [[.3, .6, END], 3] }, focus: [2.6, .5] };
         }
         /* Ладонью до лба не достать — значит, лбом об пол */
-        const u = t - 6.9, palm = Math.sin(t * 15) * .06, bow = inQ(seg(t, 7.65, 8.05)), dz = t - 8.05;
-        rex(trs(0, 0, .5, 0, .25 * (1 - bow)), mix({ t, y: -.05, neck: [Math.sin(t * 2) * .05, .22], head: [0, .26, 0], blink: 1, jaw: .05, angry: -1, open: .2, hl: [-.10, .24 + palm, .14], hr: [-.10, .24 - palm, .14], tail: [0, -.05], wag: .04 }, { t, y: -.30, z: -.35, lean: 1.02, bend: .22, neck: [0, .36], head: [0, .34, 0], blink: 1, jaw: 0, angry: -1, hl: [.12, -.18, .10], hr: [.12, -.18, .10], fl: [.08, 0, -.30, 0], fr: [.08, 0, -.30, 0], tail: [0, .9] }, bow), { shades: null, chain: 1 });
+        const palm = Math.sin(t * 15) * .06, bow = inQ(seg(t, 8.55, 8.95)), dz = t - 8.95, tap = t - 9.72, eye = ease(t, 9.85, 9.95);
+        const face = { t, y: -.05, neck: [Math.sin(t * 2) * .05, .22], head: [0, .26, 0], blink: 1, jaw: .05, angry: -1, open: .2, hl: [-.10, .24 + palm, .14], hr: [-.10, .24 - palm, .14], tail: [0, -.05], wag: .04 };
+        const flop = { t, y: -.30, z: -.35, lean: 1.02, bend: .22, neck: [0, .36], head: [0, .34, 0], blink: 1, jaw: 0, angry: -1, hl: [.12, -.18, .10], hr: [.12, -.18, .10], fl: [.08, 0, -.30, 0], fr: [.08, 0, -.30, 0], tail: [0, .9] };
+        // Приподнял морду, подбородок на полу; шар стукнул — голова качнулась, глаза съехали на шар
+        const kick = tap > 0 ? Math.exp(-tap * 6) : 0, peek = { ...flop, bend: .05, neck: [kick * .25, -.46], head: [kick * .3 - eye * .22, -.52, kick * .2], blink: tap > 0 && tap < .1 ? 1 : .35 - eye * .2, look: [-.35 * eye, -.05], angry: .8, jaw: .04, open: .4, tail: [0, .5] };
+        rex(trs(0, 0, .5, 0, .25 * (1 - bow)), mix(mix(face, flop, bow), peek, ease(t, 9.22, 9.5)), { shades: null, chain: 1 });
+        // Шар вернулся: тихонько подкатился и стукнул по лбу
+        if (t > 9.0) { const x = tap < 0 ? lerp(-3.6, -.72, outC(seg(t, 9.0, 9.72))) : -.72 - .16 * outC(seg(tap, 0, .5)); ball([x, .36, 2.05], -x / .36); }
         flank(k.word, t, { move: tileMoves.sad, z: .9, gap: 1.5 });
         if (dz > 0) for (let i = 0; i < 22; i++) {
             const a = i / 22 * TAU, q = dz / 1.1;
             if (q < 1) puff([Math.cos(a) * (.3 + q * 1.3), .08 + q * .2, 1.6 + Math.sin(a) * (.3 + q)], .16 + q * .35, [.55, .45, .60], .55 * (1 - q), PUFF.smoke, a, i);
         }
-        return { cam: quake(fly(t, [[6.9, [.9, 1.5, 4.8], [0, 1.45, .6], .36, .05], [7.7, [.5, 1.2, 5.2], [0, 1.3, .6], .38, 0], [8.2, [.3, .9, 5.6], [0, .85, .7], .38, 0], [9.0, [.1, .95, 5.9], [0, .9, .7], .38, 0]]), t, .06 * fade(t, 8.05, .4)), world: { ...W, sun: [-.45, .62, .75], sh: [[0, 1, .8], 4.2] }, focus: [5, .5] };
+        return { cam: quake(fly(t, [[7.8, [.9, 1.5, 4.8], [0, 1.45, .6], .36, .05], [8.6, [.5, 1.2, 5.2], [0, 1.3, .6], .38, 0], [9.1, [.3, .9, 5.6], [0, .85, .7], .38, 0], [10.4, [.1, .95, 5.9], [0, .9, .7], .38, 0]]), t, .06 * fade(t, 8.95, .4)), world: { ...W, sun: [-.45, .62, .75], sh: [[0, 1, .8], 4.2] }, focus: [5, .5] };
     },
     ink(e, t) {
-        e.title("МИМО КАССЫ", .5, .16, t - 8.1, 11, { from: 8.1, rot: -.03, cols: ["#fff", "#d8c7ff", "#8f6bff"], side: "#2c1a5e" });
+        e.title("МИМО КАССЫ", .5, .16, t - 9.0, 11, { from: 9.0, rot: -.03, cols: ["#fff", "#d8c7ff", "#8f6bff"], side: "#2c1a5e" });
     }
 };
 const PI2 = a => Math.PI + a;

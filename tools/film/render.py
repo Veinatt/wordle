@@ -8,7 +8,7 @@ import mats, post
 ap = argparse.ArgumentParser()
 ap.add_argument('src'); ap.add_argument('out')
 ap.add_argument('--frames'); ap.add_argument('--a', type=int, default=0); ap.add_argument('--b', type=int, default=10**6)
-ap.add_argument('--w', type=int, default=1280); ap.add_argument('--spp', type=int, default=96); ap.add_argument('--ext', default='png')
+ap.add_argument('--w', type=int, default=1280); ap.add_argument('--spp', type=int, default=96); ap.add_argument('--ext', default='png'); ap.add_argument('--still', action='store_true')
 o = ap.parse_args(sys.argv[sys.argv.index('--') + 1:])
 film = json.load(open(f'{o.src}/film.json', encoding='utf8'))
 F32 = np.fromfile(f'{o.src}/data.bin', np.float32)
@@ -34,6 +34,8 @@ r.use_persistent_data = True
 r.resolution_x, r.resolution_y, r.resolution_percentage = o.w, int(round(o.w / film['aspect'] / 2)) * 2, 100
 r.image_settings.file_format, r.image_settings.color_mode, r.image_settings.color_depth = 'OPEN_EXR', 'RGB', '16'
 sc.view_settings.view_transform = 'Standard'
+r.use_motion_blur, r.motion_blur_shutter, r.motion_blur_position = not o.still, .5, 'START'
+sc.frame_set(0)
 
 sheet = bpy.data.images.load(f'{o.src}/sign.png')
 sheet.colorspace_settings.name = 'Non-Color'
@@ -99,8 +101,44 @@ def mesh(name, m=-1, tag='', skin=False):
 
 THIN = {'plane', 'card', 'hull', 'lamp', 'ray', 'truss'}   # как в движке: тени не бросают
 POOL, USED = {}, {}
+# Смаз: у каждого движущегося предмета два ключа — этот кадр и следующий
+CURVES, MOVED = {}, {}
+def pose(ob, A, B):
+    A = Matrix((CONV @ A).tolist())
+    still = o.still or B is None or np.abs(np.array(A) - CONV @ B).max() < 1e-4
+    if not still:
+        B = Matrix((CONV @ B).tolist())
+        (la, qa, sa), (lb, qb, sb) = A.decompose(), B.decompose()
+        size = max(abs(q) for q in sa) or 1
+        err = max(np.abs(np.array(Matrix.LocRotScale(*q)) - np.array(m)).max() for q, m in (((la, qa, sa), A), ((lb, qb, sb), B)))
+        still = err > .02 * size or (lb - la).length > 1.6
+    ad = ob.animation_data
+    if still:
+        if MOVED.get(ob.name):
+            ad.action_influence = 0
+            for q in CURVES[ob.name]: q.mute = True
+            MOVED[ob.name] = False
+        ob.matrix_world = A
+        return
+    if qa.dot(qb) < 0: qb.negate()
+    if ob.name not in CURVES:
+        ob.rotation_mode = 'QUATERNION'
+        act = bpy.data.actions.new(ob.name); ob.animation_data_create().action = act
+        CURVES[ob.name] = [act.fcurve_ensure_for_datablock(ob, path, index=i) for path, n in (('location', 3), ('rotation_quaternion', 4), ('scale', 3)) for i in range(n)]
+        for q in CURVES[ob.name]:
+            q.keyframe_points.add(2); q.keyframe_points.foreach_set('interpolation', [1, 1])
+        ad = ob.animation_data
+    ad.action_influence = 1
+    ob.matrix_world = A
+    for q, a, b in zip(CURVES[ob.name], (*la, *qa, *sa), (*lb, *qb, *sb)):
+        q.mute = False
+        q.keyframe_points.foreach_set('co', (0, a, 1, b)); q.update()
+    MOVED[ob.name] = True
+def m44(d):
+    M = np.eye(4); M[:3] = np.asarray(d[:12]).reshape(3, 4)
+    return M
 STARS = bpy.data.collections.new('stars')   # контровой свет достаётся всему, кроме стен и пола
-def place(name, d, tag='', skin=False, m=None):
+def place(name, d, tag='', skin=False, m=None, nxt=None):
     m = int(round(d[15])) if m is None else m
     key = (name, max(m, -1) if m != -2 else -2, tag)
     lst, n = POOL.setdefault(key, []), USED.get(key, 0)
@@ -116,8 +154,8 @@ def place(name, d, tag='', skin=False, m=None):
         lst.append(ob)
     USED[key] = n + 1
     ob = lst[n]
-    M = np.eye(4); M[:3] = d[:12].reshape(3, 4)
-    ob.matrix_world = Matrix((CONV @ M).tolist())
+    M = m44(d)
+    pose(ob, M, None if nxt is None else m44(nxt))
     dim = .5 if name == 'hull' else 1            # стены и потолок темнее, чтобы не спорили с героями
     ob.color = (*[float(q) * dim for q in d[12:15]], 1)
     ob['x'] = [float(q) for q in d[16:20]]
@@ -126,9 +164,9 @@ def place(name, d, tag='', skin=False, m=None):
     ob.update_tag()
     return ob
 
-def bend(name, tag, bones):
+def bend(name, tag, bones, m):
     v, _ = raw(name)
-    me, B = MESH[name, -1, tag] if (name, -1, tag) in MESH else None, bones.reshape(8, 4, 4).transpose(0, 2, 1)
+    me, B = MESH[name, max(int(round(m)), -1), tag], bones.reshape(8, 4, 4).transpose(0, 2, 1)
     s = np.clip(v[:, 10], 0, 6.999); i = s.astype(int); k = s - i; k = k * k * (3 - 2 * k)
     P = np.c_[v[:, :3], np.ones(len(v))]
     a, b = np.einsum('nij,nj->ni', B[i], P), np.einsum('nij,nj->ni', B[i + 1], P)
@@ -326,21 +364,34 @@ MATS['beam'] = mats.beam_material()
 unit = lambda v: v / (np.linalg.norm(v) or 1)
 pick = [int(q) for q in o.frames.split(',')] if o.frames else None
 t0 = time.time(); done = 0
+def camera(k):
+    e, tg = np.array(k['e'], float), np.array(k['t'], float)
+    F = unit(tg - e); R0 = unit(np.cross(F, [0, 0, -1] if abs(F[1]) > .999 else [0, 1, 0])); U0 = np.cross(R0, F)
+    cs, sn = np.cos(k['r']), np.sin(k['r'])
+    R, U = R0 * cs + U0 * sn, U0 * cs - R0 * sn
+    M = np.eye(4); M[:3, 0], M[:3, 1], M[:3, 2], M[:3, 3] = R, U, -F, e
+    return M, R, U, F
+ORDER = {q['f']: q for q in film['frames']}
 for fr in film['frames']:
     f = fr['f']; name = f'{o.out}/{f:04d}.{o.ext}'
     if (pick is not None and f not in pick) or f < o.a or f >= o.b or (pick is None and os.path.exists(name)):
         continue
     USED.clear()
+    after = ORDER.get(f + 1)                     # через склейку не смазываем
+    if after and any(fr['t'] < q <= after['t'] for q in film['cuts']): after = None
+    later = {(p, n): F32[at:at + ln].reshape(-1, 20) for p in ('crowd', 'floors') for n, at, ln in after[p]} if after else {}
     for i, ob in SKIN.items():
         if i != 'tree': ob.hide_render = True
     gone = rexes(fr)
-    for part in (fr['crowd'], fr['floors']):
-        for n, at, ln in part:
+    for part in ('crowd', 'floors'):
+        for n, at, ln in fr[part]:
+            nx = later.get((part, n))
+            if nx is not None and len(nx) * 20 != ln: nx = None
             for j, q in enumerate(F32[at:at + ln].reshape(-1, 20)):
-                if part is fr['floors'] or (n, j) not in gone: place(n, q)
+                if part == 'floors' or (n, j) not in gone: place(n, q, nxt=None if nx is None else nx[j])
     for i, (n, at, ln, bt, bn) in enumerate(fr['skins']):
         if n == 'rexBody' and F32[at + 15] < 0: continue
-        place(n, F32[at:at + ln], f'#{i}', True); bend(n, f'#{i}', F32[bt:bt + bn])
+        place(n, F32[at:at + ln], f'#{i}', True); bend(n, f'#{i}', F32[bt:bt + bn], F32[at + 15])
     for n, at, ln in fr['panes']:
         place(n, F32[at:at + ln], 'glass').visible_shadow = False
     for n, at, ln in fr['beams']:
@@ -349,12 +400,8 @@ for fr in film['frames']:
         for ob in lst[USED.get(key, 0):]:
             ob.hide_render = True
     # Камера
-    k = fr['cam']; e, tg = np.array(k['e'], float), np.array(k['t'], float)
-    F = unit(tg - e); R0 = unit(np.cross(F, [0, 0, -1] if abs(F[1]) > .999 else [0, 1, 0])); U0 = np.cross(R0, F)
-    cs, sn = np.cos(k['r']), np.sin(k['r'])
-    R, U = R0 * cs + U0 * sn, U0 * cs - R0 * sn
-    M = np.eye(4); M[:3, 0], M[:3, 1], M[:3, 2], M[:3, 3] = R, U, -F, e
-    cam.matrix_world = Matrix((CONV @ M).tolist())
+    k = fr['cam']; M, R, U, F = camera(k)
+    pose(cam, M, camera(after['cam'])[0] if after else None)
     cam.data.lens = 12 / k['z']
     cam.data.clip_start, cam.data.clip_end = .05, 1000
     fd, fs = fr.get('focus') or [6, 0]

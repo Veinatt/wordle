@@ -53,7 +53,7 @@ void main() {
 export const SHADERS = {
   solid: [SOLID_V, `${LIB}
 in vec3 vW, vN, vO, vON, vL; in vec4 vC; in vec2 vUv; flat in vec4 vX; flat in float vM; out vec4 o;
-uniform sampler2D sSign, sLive; uniform highp sampler2DShadow sSh; uniform float uShR, uShB, uGlass, uSkin, uRefl, uFlat;
+uniform sampler2D sSign, sLive, sMir; uniform highp sampler2DShadow sSh; uniform float uShR, uShB, uGlass, uSkin, uRefl, uFlat, uCatch;
 vec3 bump(vec3 n, float h, float k) {
   vec3 dx = dFdx(vW), dy = dFdy(vW); float hx = dFdx(h), hy = dFdy(h);
   vec3 r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1);
@@ -71,6 +71,13 @@ vec2 face(vec3 p, vec3 n) { vec3 a = abs(n); return a.x > a.y && a.x > a.z ? p.z
 float line(float x, float w) { return 1. - smoothstep(w, w + fwidth(x) * 1.5, abs(x)); }
 void main() {
   if (uMirror > .5 && vW.y < uFloor + .002) discard;
+  // Предмет уже есть в видео: нужны только его глубина и тень от плиток со словом
+  if (uCatch > .5 && uCatch < 1.5) {
+    if (vM == 21. && texture(sSign, vX.xy + clamp(vUv, .004, .996) * vX.zw).a < .4) discard;
+    if (vM == 24.) { vec2 f = abs(fract(vUv * vX.xy) - .5); if (max(f.x, f.y) < .44) discard; }
+    vec3 n = normalize(vN); if (dot(n, uEye - vW) < 0.) n = -n;
+    float nl = dot(n, uSun); o = vec4(0., 0., 0., (1. - (nl > 0. ? shade(vW, n) : 1.)) * .55 * smoothstep(0., .25, nl)); return;
+  }
   vec3 N = normalize(vN), V = uEye - vW; float dist = length(V); V /= dist; if (dot(N, V) < 0.) N = -N;
   vec3 A = vC.rgb, E = vec3(0.), P = vO; float ao = vC.a, gloss = .15, f0 = .035, sss = 0., metal = 0., wrap = 0., alpha = 1., refl = 0.; int m = int(vM + .5);
   float near = clamp(1. - length(fwidth(vL)) * 60., 0., 1.);
@@ -159,6 +166,8 @@ void main() {
   c += sp + E;
   if (uGlass > .5) { alpha = clamp(vX.w + fr * .75, 0., 1.); c = sp * 1.6 + A * (uUp * .4 + uSunC * .12) * alpha + E; }
   float fg = 1. - exp(-dist * uFog.a); c = mix(c, uFog.rgb, uGlass > .5 ? 0. : fg);
+  // Пол уже есть в видео: добавляем только отражение плиток со словом
+  if (uCatch > 1.5) { o = texelFetch(sMir, ivec2(gl_FragCoord.xy), 0) * refl * (.35 + .65 * pow(1. - nv, 2.)) * (1. - fg); return; }
   if (uRefl > .5) alpha = 1. - refl * (.35 + .65 * pow(1. - nv, 2.)) * (1. - fg);
   o = vec4(min(max(c, vec3(0.)), 24.), alpha);
 }`],
@@ -194,6 +203,9 @@ void main() { if (uMirror > .5 && vP.y < uFloor) discard;
   } else { a = smoothstep(.84, .96, r) * smoothstep(1., .96, r); over = 0.; }
   if (uSoft > .5) { float d = texelFetch(sDepth, ivec2(gl_FragCoord.xy), 0).r, z = uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)), zf = dot(vP.xyz - uEye, uF); a *= clamp((z - zf) / (vP.w * .7) + (vK.x > .5 ? .4 : 0.), 0., 1.) * smoothstep(uNF.x, uNF.x * 1.5 + vP.w * .35, zf); }
   a = clamp(a, 0., 1.) * vC.a; float fg = exp(-length(vP.xyz - uEye) * uFog.a); c = mix(uFog.rgb, c, over > .5 ? fg : 1.); o = vec4(min(c, 24.) * a, a * over); }`],
+
+  // Кадр видео: свет сжат как x / (1 + x), чтобы яркое не обрезалось
+  video: [FULL, `in vec2 vUv; out vec4 o; uniform sampler2D sTex; void main() { vec3 c = pow(texture(sTex, vec2(vUv.x, 1. - vUv.y)).rgb, vec3(2.2)); o = vec4(c / max(1. - c, .08), 1.); }`],
 
   /* ---- Обработка кадра ---- */
   ssao: [FULL, `in vec2 vUv; out vec4 o; uniform highp sampler2D sDepth; uniform vec2 uTan, uPx; uniform vec4 uNF; uniform float uRad;

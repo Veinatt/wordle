@@ -1,7 +1,7 @@
 /* Позы: Рекс, плитки и лопоухий сосед. Все смотрят вдоль +z */
 import { TAU, clamp, lerp, smooth, V, M, ID, MAT, C, add3 } from "./math.js";
 import { SPINE } from "./cast.js";
-import { put, skin } from "./scene.js";
+import { put, skin, own, plain } from "./scene.js";
 import { liveRex, liveTile, liveMan } from "./life.js";
 
 const { trs, box, mul, at, dir } = M;
@@ -111,7 +111,7 @@ export function rex(root, p = {}, o = {}) {
     if (o.chain) {
         const N = mul(pose[6], trs(0, -.20, .06, .12));
         add("chain", N, W);
-        add("@Р", mul(N, box(0, -.40, .400, .15, .15, .10)), C.gold, MAT.metal);
+        plain(() => add("@Р", mul(N, box(0, -.40, .400, .15, .15, .10)), C.gold, MAT.metal));
     }
     return { head: mul(root, H), jaw: mul(root, J), chest: mul(root, pose[5]), hips: mul(root, pose[4]), tail: mul(root, pose[0]) };
 }
@@ -119,7 +119,9 @@ export const mul3 = (a, b) => [a[0] * b[0], a[1] * b[1], a[2] * b[2]];
 
 /* ---- Плитка с буквой ----
    p: x y z; squash; lean side twist; hl hr; fl fr; look; blink; sad; mouth. o: col, k — размер, limbs, face */
-export function tile(root, ch, p = {}, o = {}) {
+// Плиток столько, сколько букв в слове, поэтому они всегда рисуются в игре поверх видео
+export const tile = (root, ch, p, o) => own(() => drawTile(root, ch, p, o));
+function drawTile(root, ch, p = {}, o = {}) {
     [root, p] = liveTile(root, p, o);
     const t = p.t || 0, seed = o.seed || 0, k = o.k || .8, col = o.col || C.ok, legs = o.limbs === false ? 0 : .30, sq = p.squash || 0;
     const B = mul(mul(root, trs(p.x || 0, legs * k + k * .5 + (p.y || 0), p.z || 0, p.lean || 0, p.twist || 0, p.side || 0)), box(0, -sq * k * .5, 0, k * (1 + sq * .35), k * (1 - sq), k * (1 + sq * .35)));
