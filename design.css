@@ -1629,3 +1629,5 @@ kbd {
   .tool.fresh, .tool.charge.flying, .card-pop, .tray, .bird:is(.rare, .legendary)::after { animation: none; }
   .tip, .tip[data-side="bottom"] { transform: none; }
 }
+
+.ms-mask { margin: 8px 0 0; font-size: 14px; color: var(--design-muted); }

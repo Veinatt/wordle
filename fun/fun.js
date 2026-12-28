@@ -50,7 +50,7 @@
     canvas.className = "fun-stage";
     canvas.setAttribute("aria-hidden", "true");
     const g = canvas.getContext("2d");
-    let scene = null, toys = [], pending = null, looping = false, view = null, dirty = false;
+    let scene = null, toys = [], pending = null, waiting = null, looping = false, view = null, dirty = false;
     const now = () => performance.now() / 1000;
     D.stage = g;
     let prevTick = 0;
@@ -299,11 +299,11 @@
     const FAILS = ["gutter", "funeral", "wasted", "meteor", "ufo", "toilet", "titanic", "tower", "duel", "shades"];
     // Свой случай мультика, в нём он идёт первым: [наступил ли, как его добиться]
     const CASES = {
-        arrest: [end => end.tries === 1, "Угадайте слово с первой попытки"],
-        bomb: [end => end.tries === end.maxTries, "Угадайте слово с последней попытки"],
+        arrest: [end => end.solved && end.tries === 1, "Угадайте слово с первой попытки"],
+        bomb: [end => end.solved && end.tries === end.maxTries, "Угадайте слово с последней попытки"],
         champion: [end => end.match, "Выиграйте матч"],
         knockout: [end => end.race, "Выиграйте раунд соревнования"],
-        sixseven: [end => (end.word || "").length > 5, "Угадайте слово из шести или семи букв"],
+        sixseven: [end => end.solved && (end.word || "").length > 5, "Угадайте слово из шести или семи букв"],
         shades: [end => end.beaten, "Уступите раунд сопернику"],
         duel: [end => end.beaten, "Уступите раунд сопернику"]
     };
@@ -570,11 +570,14 @@
         // Пока грузится трёхмерный движок, карта ждёт его: иначе вместо неё выпала бы случайная неприятность
         debuff(kind, patience = 30) {
             stop();
+            clearTimeout(waiting);
             // Краб, чёрная дыра и подарок работают и без движения: их показывает сама игра
             if (reduced() && ["crab", "hole", "gift"].includes(kind)) return;
             if (reduced()) kind = "amnesia";
-            if (patience && !hard.has(kind) && !Film.failed) pending = setTimeout(EVENTS.debuff, 300, kind, patience - 1);
-            else hard.run(kind);
+            // Таймер свой: общий pending сбрасывает свёрнутая вкладка
+            if (patience && !hard.has(kind) && !Film.failed) waiting = setTimeout(EVENTS.debuff, 300, kind, patience - 1);
+            // Без движка этим трём замена не нужна: правило карты действует и так
+            else if (hard.has(kind) || !["crab", "hole", "gift"].includes(kind)) hard.run(kind);
         },
         blocked() {
             A.clunk();
@@ -645,6 +648,7 @@
         },
         end(end) {
             stop();
+            clearTimeout(waiting);
             hard.end();
             if (live()) Head.react(end.won ? "win" : "lose");
             if (!films) {
@@ -658,6 +662,7 @@
         },
         stop() {
             stop();
+            clearTimeout(waiting);
             hard.calm();
         }
     };
@@ -831,9 +836,9 @@
             }
         },
         // Не отдаёт ли сценка эту клавишу
-        eats(k) {
+        eats(k, repeat) {
             try {
-                return hard.eats(k);
+                return hard.eats(k, repeat);
             } catch (err) {
                 console.error("Угар сломался:", err);
                 return false;

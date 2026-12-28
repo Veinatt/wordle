@@ -94,7 +94,9 @@
         }
 
         /* ---- Тряска, вспышки, волны и трещины ---- */
+        const still = window.matchMedia("(prefers-reduced-motion: reduce)");
         function shake(p) {
+            if (still.matches && !active) return; // от «Склероза» без движения доска не трясётся
             power = min(26, max(power, p));
         }
         // Волна от взрыва раскидывает ближние клавиши и строки
@@ -623,11 +625,22 @@
             body.classList.remove("hard");
         }
 
+        // Экран повернули: сценке, которая помнит места клавиш, нужны новые — начинаем её заново.
+        // Остальные идут дальше. Полоска адреса на телефоне меняет только высоту, это не в счёт
+        const STEADY = ["quake", "flip", "mirror", "tiny", "dark", "glitch", "ads", "amnesia", "update", "peek"];
+        let width = innerWidth, turning = 0;
         addEventListener("resize", () => {
-            finish();
             measure();
             kicks = [];
             clearGlass();
+            if (width === innerWidth) return;
+            width = innerWidth;
+            clearTimeout(turning);
+            turning = setTimeout(() => {
+                if (!cur || STEADY.includes(cur.name)) return;
+                if (cur.T - cur.q < 2) finish();
+                else run(cur.name);
+            }, 250);
         });
 
         return {
@@ -696,7 +709,7 @@
                 return !!cur.press(e, e.key === "Enter" ? "enter" : v && v.letter ? v.letter(e) : "");
             },
             // Клавиша не работает: её украли, съели или на ней спят. k — буква, «enter» или «back»
-            eats: k => !!cur && !!cur.eats && cur.eats(k),
+            eats: (k, repeat) => !!cur && !!cur.eats && cur.eats(k, repeat),
             // Какая буква печатается вместо нажатой на настоящей клавиатуре
             becomes: k => cur && cur.becomes ? cur.becomes(k) : k,
             // Напечатана или стёрта буква

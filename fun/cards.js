@@ -259,14 +259,14 @@
        известно; play(карта, соперник или буква, готово); charging() — за что копится заряд;
        остальное — для полёта */
     function hand({ box, targets, helps, word, seen, play, charging, field, spots, take, say }) {
-        let known = null, pop = null, open = 0, shown = null;
+        let known = null, pop = null, open = 0, shown = null, retype = null;
         const sky = flight({ field, spots, take, say, nest: () => box.querySelector(".charge") });
 
         function close() {
             // С клавиатуры окошко открыли — к карте и возвращаемся
             const at = document.activeElement, back = pop && pop.contains(at) && at.matches(":focus-visible") && box.querySelector(`[data-card="${open}"]`);
             if (pop) pop.remove();
-            pop = shown = null;
+            pop = shown = retype = null;
             open = 0;
             box.querySelectorAll(".card").forEach(b => b.setAttribute("aria-expanded", "false"));
             if (back) back.focus({ preventScroll: true });
@@ -291,15 +291,22 @@
                 b.addEventListener("click", () => send(target));
                 list.append(b);
             };
-            const rivals = info.ask ? targets(card.kind) : [], present = card.kind === "gift" && word();
-            const ask = card.kind !== "gift" ? info.ask : present ? `${info.ask} «${present.toUpperCase()}»` : "Сначала наберите слово в своей строке";
+            const rivals = info.ask ? targets(card.kind) : [], gift = card.kind === "gift", present = gift && word();
+            const giftAsk = text => text ? `${info.ask} «${text.toUpperCase()}»` : "Сначала наберите слово в своей строке";
+            const ask = gift ? giftAsk(present) : info.ask, line = ask ? [el("span", "", ask)] : [];
             if (info.all && rivals.length > 1) add(card.kind === "cat" ? "Ко всем сразу" : "Во всех сразу", rivals.every(t => t.off));
             else if (card.kind === "ask" && helps()) {
                 list.className = "card-letters";
                 [...LETTERS].forEach(ch => add(ch.toUpperCase(), seen(ch), ch));
             } else if (info.ask) rivals.forEach(t => add(t.name + (t.note ? ` · ${t.note}` : ""), !!t.off || present === "", t.id));
             else add(helps() ? "Применить" : "Пригодится, когда будете угадывать", !helps());
-            pop.append(el("b", "", `${info.icon} ${info.name}`), el("p", "", info.text), ...(ask ? [el("span", "", ask)] : []), list);
+            pop.append(el("b", "", `${info.icon} ${info.name}`), el("p", "", info.text), ...line, list);
+            // Слово меняется — окошко остаётся на месте, меняется только его текст
+            if (gift) retype = () => {
+                const text = word();
+                line[0].textContent = giftAsk(text);
+                list.querySelectorAll("button").forEach((b, i) => b.disabled = !!rivals[i].off || !text);
+            };
             box.append(pop);
             const btn = box.querySelector(`[data-card="${card.id}"]`);
             if (!btn) return;
@@ -359,7 +366,7 @@
                 return nodes;
             },
             // Слово в строке поменялось, а окошко «Подарка» открыто
-            typed: () => shown && shown.kind === "gift" && show(shown),
+            typed: () => retype && retype(),
             reset() {
                 close();
                 sky.stop();

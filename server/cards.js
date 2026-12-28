@@ -272,7 +272,7 @@ const EFFECTS = {
   },
   ask({ room, seat, cards, letter }) {
     if (![...ALPHABET].includes(letter)) return { error: 'Выберите букву' }; // ровно одну: про «ст» ответ сказал бы лишнее
-    if (seenLetters(room, seat).has(letter)) return { error: 'Про эту букву уже всё известно' };
+    if (seenLetters(room, seat).has(letter)) return { error: 'Эта буква уже известна' };
     const yes = room.secret.includes(letter);
     (yes ? cards.has : cards.gone).push(letter);
     return { letter, yes };
@@ -280,9 +280,9 @@ const EFFECTS = {
   // Остаются буквы слова и немного лишних: какие из них лишние, игрок не знает.
   // В начале раунда карта решала бы его сразу, поэтому сначала нужна хотя бы одна попытка
   only({ room, seat, cards, random }) {
-    if (!guessesOf(room, seat).length) return { error: 'Сначала введите хотя бы одно слово' };
+    if (!guessesOf(room, seat).length) return { error: 'Сначала введите слово' };
     const spare = spareLetters(room, seat), own = new Set(room.secret), extra = room.secret.length + SIEVE_EXTRA - own.size;
-    if (spare.length <= extra) return { error: 'Лишних букв почти не осталось' };
+    if (spare.length <= extra) return { error: 'Лишних букв почти нет' };
     while (spare.length > extra) cards.gone.push(...spare.splice(Math.floor(random() * spare.length), 1));
     // По алфавиту: порядок букв в слове подсказывать нельзя
     return { letters: [...ALPHABET].filter(ch => own.has(ch) || spare.includes(ch)) };
@@ -335,7 +335,7 @@ function strike(room, seat, target, kind, from, now) {
 
 function throwDebuff({ room, seat, target, kind, now }) {
   if (!isGuessing(room, target)) return { error: 'Соперник сейчас не угадывает' };
-  if (!rested(target, now)) return { error: 'Сопернику и так несладко, подождите' };
+  if (!rested(target, now)) return { error: 'Сопернику и так несладко' };
   const event = strike(room, seat, target, kind, signature(room, seat, target, kind), now);
   return { result: { kind, outcome: event.outcome }, event };
 }
@@ -343,7 +343,7 @@ function throwDebuff({ room, seat, target, kind, now }) {
 // Бьёт сразу по всем соперникам; щит и бумеранг у каждого свои
 function throwAtAll({ room, seat, kind, now }) {
   const ready = room.seats.filter(s => s !== seat && s.cards && isGuessing(room, s) && rested(s, now));
-  if (!ready.length) return { error: 'Сейчас эта карта никого не достанет' };
+  if (!ready.length) return { error: 'Сейчас никого не достать' };
   const targets = kind === 'hole' ? ready.filter(s => guessesOf(room, s).length) : ready;
   if (!targets.length) return { error: 'Засасывать пока нечего' };
   // Чужим именем не подписываем: не задело только бросившего, и он был бы виден сразу. Подпись ждёт следующей карты
@@ -377,7 +377,7 @@ const PLAYS = {
     if (!isGuessing(room, seat)) return { error: 'Сейчас вы не угадываете' };
     if (!isGuessing(room, target)) return { error: 'Соперник уже закончил' };
     if (!seat.guesses.length && !target.guesses.length) return { error: 'Меняться пока нечем' };
-    if (room.maxTries - seat.guesses.length < 2) return { error: 'С последней попыткой меняться нельзя' };
+    if (room.maxTries - seat.guesses.length < 2) return { error: 'Нужны хотя бы две попытки' };
     [seat.guesses, target.guesses] = [target.guesses, seat.guesses];
     for (const { cards } of [seat, target]) cards.swaps = (cards.swaps || 0) + 1; // по счётчику клиент узнаёт, что доска чужая
     const event = { kind, from: seat.id, to: target.id, outcome: 'swapped' };
@@ -399,7 +399,7 @@ const PLAYS = {
     const what = pick(DEBUFF_TIERS[0], random);
     const victims = room.seats.filter(s => s.cards && isGuessing(room, s) && (s === seat || rested(s, now)));
     for (const s of victims) hit(s, what, now);
-    Object.assign(event, { outcome: 'unlucky', what });
+    Object.assign(event, { outcome: 'unlucky', what, ...(victims.length === 1 && { alone: true }) });
     tell(room, event);
     return { result: { kind }, event: { ...event, victims: victims.map(s => s.id) } };
   },
@@ -408,8 +408,8 @@ const PLAYS = {
   gift(play) {
     const { room, seat, target, word } = play;
     if (!isGuessing(room, seat)) return { error: 'Сейчас вы не угадываете' };
-    if (!word) return { error: 'Наберите в своей строке слово из словаря' };
-    if (isGuessing(room, target) && room.maxTries - target.guesses.length < GIFT_TRIES) return { error: 'У соперника мало попыток, пожалейте' };
+    if (!word) return { error: 'Наберите слово из словаря' };
+    if (isGuessing(room, target) && room.maxTries - target.guesses.length < GIFT_TRIES) return { error: 'У соперника мало попыток' };
     const done = throwDebuff(play);
     if (done.error || !done.event.victim) return done;
     return { ...done, gift: { to: done.event.victim, word } };

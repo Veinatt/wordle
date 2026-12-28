@@ -743,9 +743,9 @@ export const tricks = G => {
             return {
                 title: "КОТ ПРИШЁЛ", T: NAP + 4.2,
                 cues: [[.2, () => A.meow()], [IN, A.clunk], [LIE + .3, () => A.purr(3.4)]],
-                eats(name) {
+                eats(name, repeat) {
                     if (q0 < LIE || q0 > up || !under.some(k => k.el.dataset.key === name)) return false;
-                    if (q0 - said > .35) {                        // клавишу держат — это одно нажатие
+                    if (!repeat && pokes < 3) {                   // клавишу держат — это одно нажатие
                         said = q0;
                         A.meow([1.15, 1, .8][pokes]);
                         if (++pokes === 3) up = q0 + .3;
