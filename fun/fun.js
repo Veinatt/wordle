@@ -54,6 +54,9 @@
     const now = () => performance.now() / 1000;
     D.stage = g;
     let prevTick = 0;
+    // Мультик пропускают, удерживая пробел: когда его нажали и какая доля времени уже набралась
+    const HOLD = .6, isSpace = e => e.code === "Space" || e.key === " ";
+    let hold = null, held = 0;
 
     function resize() {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -105,11 +108,32 @@
         g.restore();
     }
 
-    // Кадр мультика и подсказка, как его пропустить
+    // Как пропустить мультик. Пока держат пробел, подсказка заполняется
+    const hasKeys = window.matchMedia("(hover: hover)"); // без мыши обычно нет и клавиатуры
+    function drawHint(W, H) {
+        const text = hasKeys.matches ? "Удерживайте пробел, чтобы пропустить" : "Нажмите, чтобы пропустить";
+        g.font = `600 13px ${D.FONT}`;
+        g.textAlign = "center";
+        g.textBaseline = "alphabetic";
+        const w = g.measureText(text).width + 28, h = 26, x = (W - w) / 2, y = H - h - 8;
+        D.box(g, x, y, w, h, h / 2);
+        g.fillStyle = "rgba(12, 14, 12, .72)";
+        g.fill();
+        if (held) {
+            g.save();
+            g.clip();
+            g.fillStyle = "#3f7a3a";
+            g.fillRect(x, y, w * held, h);
+            g.restore();
+        }
+        g.fillStyle = "#fff";
+        g.fillText(text, W / 2, y + 17.5);
+    }
+
     function drawScene(t, dt, W, H) {
         const T = scene.S.T, u = Math.min(W / 100, H / 130);
-        if (t < 0) return drawCard(scene.card, t + CARD, W, H, u);
-        if (scene.id) Film.frame(t, dt, W, H, g);
+        if (t < 0) drawCard(scene.card, t + CARD, W, H, u);
+        else if (scene.id) Film.frame(t, dt, W, H, g);
         else {
             // Кадр открывается и закрывается кругом
             const r = Math.hypot(W, H) / 2 * Math.min(outC(seg(t, 0, .35)), outC(1 - seg(t, T - .35, T)));
@@ -119,16 +143,7 @@
             scene.S.draw(t, W, H, u);
             g.restore();
         }
-        if (t < .8 || t > T - .5) return;
-        g.font = `600 13px ${D.FONT}`;
-        g.textAlign = "center";
-        g.textBaseline = "alphabetic";
-        g.lineWidth = 4;
-        g.lineJoin = "round";
-        g.strokeStyle = "rgba(0,0,0,.7)";
-        g.strokeText("Нажмите, чтобы пропустить", W / 2, H - 16);
-        g.fillStyle = "#fff";
-        g.fillText("Нажмите, чтобы пропустить", W / 2, H - 16);
+        if (held || (t >= .8 && t <= T - .5)) drawHint(W, H);
     }
 
     function loop() {
@@ -155,9 +170,16 @@
             // Видеокарта забрала холст посреди мультика
             if (scene && scene.id && !Film.ready) endScene();
             if (scene) {
+                // Отпустили пробел раньше времени — подсказка пустеет обратно
+                held = hold === null ? Math.max(0, held - dt * 6) : (t - hold) / HOLD;
+                if (held >= 1) stop();
+            }
+            if (scene) {
                 // Долгий кадр (первый, например) не должен съедать начало мультика
-                if (scene.start === null) scene.start = t + (scene.card ? CARD : 0);
-                else if (gap > .25) scene.start += gap - .05;
+                if (scene.start === null) {
+                    scene.shownAt = t;
+                    scene.start = t + (scene.card ? CARD : 0);
+                } else if (gap > .25) scene.start += gap - .05;
                 const q = t - scene.start, S = scene.S;
                 // Засчитываем, когда мультик начался: пропущенный титр не в счёт
                 if (q >= 0 && scene.id && !scene.shown) {
@@ -203,6 +225,8 @@
         hard.calm();
         Film.clear();
         const solid = Film.ready;
+        hold = null;
+        held = 0;
         scene = { id: solid ? id : "", S: solid ? Film.start(id, info) : finale(info.won, info.word), start: null, cue: 0, shown: false, card: solid ? card : "" };
         canvas.classList.add("on");
         if (scene.card) A.shutter();
@@ -234,22 +258,36 @@
         }
     }
 
-    // Любое нажатие пропускает мультик и до игры не доходит
+    // Клик и касание пропускают мультик и до игры не доходят. Первая секунда не в счёт:
+    // мультик накрывает кнопку, к которой уже тянулся палец
+    const TAP_PAUSE = 1;
     ["pointerdown", "click"].forEach(type => canvas.addEventListener(type, e => {
         e.preventDefault();
         e.stopPropagation();
-        if (type === "click") stop();
+        if (type === "click" && scene && now() - scene.shownAt > TAP_PAUSE) stop();
     }));
+    // С клавиатуры пробел нужно подержать: когда раунд кончился, игрок ещё печатает или жмёт «готов».
+    // Остальные клавиши под мультиком молчат, кроме Esc: он пропускает сразу
     window.addEventListener("keydown", e => {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
-        if (!scene) {
+        // Пробел, которым пропустили, ещё держат: кнопки игры его видеть не должны
+        if (!scene && (hold === null || !isSpace(e))) {
             if (root && !root.contains(e.target)) hard.press(e);
             return;
         }
+        if (/^F\d/.test(e.key)) return; // обновить страницу можно всегда
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (!e.repeat) stop();
+        if (e.key === "Escape") stop();
+        else if (isSpace(e) && hold === null) hold = now();
     }, true);
+    window.addEventListener("keyup", e => {
+        if (hold === null || !isSpace(e)) return;
+        hold = null;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    }, true);
+    window.addEventListener("blur", () => hold = null); // отпускание клавиши в другом окне нам не придёт
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) stop();
         else loop();
@@ -271,12 +309,13 @@
     };
     const RARE = ["arrest", "bomb", "champion"]; // вне своего случая ждут, пока кончатся остальные новые
     const SETTER = ["dance", "heist", "rocket", "kaiju", "hero", "gutter", "ufo", "toilet", "tower"]; // годятся тому, кто загадывал
+    const RIVAL = ["shades", "duel"]; // соперник радуется победе: не годятся, когда слово не угадал никто
     const FOREIGN = .4; // как часто после проигрыша крутим новый победный, если есть и новые проигрышные
     let recent = []; // последние показанные, чтобы не повторяться
 
     // Возвращает [мультик, титр перед ним]
     function sceneFor(end) {
-        const own = end.won ? WINS : FAILS, fresh = list => list.filter(id => !seen.includes(id));
+        const own = end.won ? WINS : end.draw ? FAILS.filter(id => !RIVAL.includes(id)) : FAILS, fresh = list => list.filter(id => !seen.includes(id));
         const any = list => list[Math.floor(Math.random() * list.length)];
         const apt = own.filter(id => end.setter ? SETTER.includes(id) : CASES[id] && CASES[id][0](end));
         const mine = any([apt, own.filter(id => !RARE.includes(id)), own].map(fresh).find(list => list.length) || []);
@@ -499,6 +538,7 @@
     }
 
     /* ---- События игры ---- */
+    let early = 0;
     const EVENTS = {
         attach(fn) {
             view = fn;
@@ -512,6 +552,8 @@
         room(info) {
             const had = roomKey();
             room = info;
+            // Карты полетят с первой секунды матча, поэтому движок им готовим ещё в лобби, когда экран уже на месте
+            if (room && room.cards && !early) early = setTimeout(() => needFilm() && Film.load(), 1500);
             applyLive();
             if (had !== roomKey()) renderRoom();
         },
@@ -524,17 +566,32 @@
             if (live() && Object.prototype.hasOwnProperty.call(PRANKS, kind)) PRANKS[kind][1]();
         },
         // Карта соперника действует всегда: выключателем от неё не спрятаться.
-        // Кому движение вредно, тому вместо тряски забываются цвета
-        debuff(kind) {
+        // Кому движение вредно, тому вместо тряски забываются цвета.
+        // Пока грузится трёхмерный движок, карта ждёт его: иначе вместо неё выпала бы случайная неприятность
+        debuff(kind, patience = 30) {
             stop();
-            hard.run(reduced() ? "amnesia" : kind);
+            // Краб, чёрная дыра и подарок работают и без движения: их показывает сама игра
+            if (reduced() && ["crab", "hole", "gift"].includes(kind)) return;
+            if (reduced()) kind = "amnesia";
+            if (patience && !hard.has(kind) && !Film.failed) pending = setTimeout(EVENTS.debuff, 300, kind, patience - 1);
+            else hard.run(kind);
         },
         blocked() {
             A.clunk();
         },
-        // Летящие карты: fly — вылетели, caught — поймана (node — её кнопка), missed — упали обе
-        cards({ what, node }) {
-            if (what === "fly") return A.whoosh();
+        rewind: () => A.rewind(),
+        swap() {
+            A.whoosh();
+            A.boing();
+        },
+        // Летящие карты: fly — вылетели, caught — поймана (node — её кнопка), missed — упали обе.
+        // tier — редкость: 0, 1 или 2
+        cards({ what, node, tier }) {
+            if (what === "fly") {
+                A.whoosh();
+                if (tier) A.rare(tier);
+                return;
+            }
             if (what === "missed") return A.whistleDown(.5);
             A.pop();
             A.ding(4);
@@ -762,6 +819,24 @@
                 EVENTS[name](data);
             } catch (err) {
                 console.error("Угар сломался:", err);
+            }
+        },
+        // Какая буква печатается вместо нажатой на настоящей клавиатуре
+        becomes(k) {
+            try {
+                return hard.becomes(k);
+            } catch (err) {
+                console.error("Угар сломался:", err);
+                return k;
+            }
+        },
+        // Не отдаёт ли сценка эту клавишу
+        eats(k) {
+            try {
+                return hard.eats(k);
+            } catch (err) {
+                console.error("Угар сломался:", err);
+                return false;
             }
         },
         // Для проверки

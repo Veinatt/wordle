@@ -85,8 +85,8 @@ p {
 
 .app[data-screen="landing"]       .s-landing       { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .app[data-screen="menu-local"]    .s-menu-local    { display: flex; flex-direction: column; align-items: center; gap: 18px; }
-.app[data-screen="menu-network"]  .s-menu-network  { display: flex; flex-direction: column; align-items: center; gap: 18px; }
-.app[data-screen="lobby"]         .s-lobby         { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.app[data-screen="menu-network"]  .s-menu-network  { display: flex; flex-direction: column; align-items: stretch; gap: var(--net-gap, 24px); }
+.app[data-screen="lobby"]         .s-lobby         { display: flex; flex-direction: column; align-items: stretch; gap: var(--room-gap, 20px); }
 .app[data-screen="setup"]         .s-setup         { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .app[data-screen="waiting-setup"] .s-waiting-setup { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .app[data-screen="local-pass"]    .s-local-pass    { display: flex; flex-direction: column; align-items: center; gap: 16px; }
@@ -144,26 +144,6 @@ input[type="text"], input[type="password"] {
 input:focus { border-color: #565758; }
 input[type="password"] { letter-spacing: .25em; }
 input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
-
-.room-code {
-  font-size: 48px;
-  font-weight: 600;
-  letter-spacing: .2em;
-  padding: 16px 24px;
-  border-radius: 12px;
-  border: 1px solid #3a3a3c;
-  background: #1a1a1b;
-  color: #e7e7e7;
-  user-select: all;
-}
-
-.join-row {
-  display: flex;
-  gap: 8px;
-  width: 100%;
-  max-width: 320px;
-}
-.join-row input { flex: 1; text-transform: uppercase; letter-spacing: .2em; }
 
 .error {
   min-height: 20px;
@@ -372,25 +352,11 @@ input::placeholder { color: #4a4a4c; letter-spacing: .05em; }
   border-radius: 4px;
   font-size: 0;
 }
-.lobby-role {
-  font-size: 13px;
-  font-weight: 600;
-  color: #a0c4ff;
-}
-.lobby-actions {
-  display: flex;
-  gap: 8px;
-  width: 100%;
-  max-width: 360px;
-}
-.lobby-actions button { flex: 1 1 0; }
-
 /* =========================================================================
    АДАПТИВ
    ========================================================================= */
 @media (max-width: 420px) {
   h1 { font-size: 24px; }
-  .room-code { font-size: 36px; padding: 12px 18px; }
   #keyboard { gap: 6px; padding: 6px; border-radius: 12px; }
   .kb-row { gap: 4px; }
   .key { height: 44px; border-radius: 8px; }

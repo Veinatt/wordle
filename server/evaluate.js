@@ -1,5 +1,6 @@
+// Приходит от клиента и бывает чем угодно: String от объекта с испорченным toString бросил бы ошибку
 export function normalize(s) {
-  return String(s || "").toLowerCase().replace(/ё/g, "е").trim();
+  return (typeof s === "string" ? s : "").toLowerCase().replace(/ё/g, "е").trim();
 }
 
 export function evaluate(guess, answer) {

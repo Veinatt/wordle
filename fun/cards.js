@@ -5,41 +5,74 @@
 (function () {
     "use strict";
 
-    // вид: [значок, название, что делает]. Значки не новее 2019 года: их рисует и Windows 10
+    // вид: [значок, название, что делает, уровень]. Значки не новее 2019 года: их рисует и Windows 10.
+    // Уровни те же, что на сервере: без числа — обычная карта, 1 — редкая, 2 — легендарная
     const BUFFS = {
         shield: ["🛡️", "Щит", "Отобьёт следующий дебаф"],
-        bounce: ["↩️", "Бумеранг", "Следующий дебаф вернётся тому, кто его кинул"],
-        letter: ["🔑", "Буква", "Откроет одну букву на своём месте"],
-        xray: ["🔍", "Рентген", "Назовёт букву, которая есть в слове, но не скажет, где она"],
-        broom: ["🧹", "Метла", "Уберёт с клавиатуры четыре лишние буквы"],
-        only: ["🥅", "Сито", "Оставит на клавиатуре только те буквы, из которых состоит слово"],
+        bounce: ["↩️", "Бумеранг", "Следующий дебаф вернётся тому, кто его кинул", 1],
+        letter: ["🔑", "Буква", "Откроет одну букву на своём месте", 1],
+        xray: ["🔍", "Рентген", "Назовёт букву, которая есть в слове, но не скажет, где она", 1],
+        broom: ["🧹", "Метла", "Уберёт с клавиатуры шесть лишних букв"],
+        ask: ["📞", "Звонок", "Спросите про одну букву: есть ли она в слове"],
+        dice: ["🎲", "Авось", "Повезёт — откроет букву, не повезёт — дебаф получат все, и вы тоже"],
+        only: ["🥅", "Сито", "Уберёт с клавиатуры почти все лишние буквы. Работает после первого слова", 2],
+        mask: ["🎭", "Подстава", "Следующий дебаф в одного игрока или кража прилетит от чужого имени. Правда всплывёт в конце раунда", 1],
+        rewind: ["⏪", "Перемотка", "Сотрёт две ваши последние попытки, но всё открытое останется", 2],
+        swap: ["🤝", "Махнёмся", "Поменяет вас с соперником досками вместе с попытками", 2],
         steal: ["🧤", "Кража", "Заберёт у соперника случайную карту"]
     };
     const DEBUFFS = {
-        drunk: ["🥴", "Запой", "Буквы меняются местами по всей клавиатуре"],
-        runner: ["🏃", "Беглец", "«Ввод» отрастит ножки и убежит"],
-        dark: ["🔦", "Темнота", "Погаснет свет, останется один фонарик"],
+        drunk: ["🥴", "Запой", "Буквы меняются местами, на настоящей клавиатуре тоже", 1],
+        runner: ["🏃", "Беглец", "«Ввод» отрастит ножки и убежит", 1],
+        dark: ["🔦", "Темнота", "Погаснет свет, останется один фонарик", 1],
         flood: ["🌊", "Потоп", "Экран зальёт водой"],
-        ice: ["🧊", "Лёд", "Клавиши примёрзнут, их придётся раскалывать"],
+        ice: ["🧊", "Лёд", "Клавиши примёрзнут, их придётся раскалывать", 1],
         ads: ["📢", "Реклама", "Поверх игры полезут рекламные окна"],
         mirror: ["↔️", "Зеркало", "Доска и клавиатура отразятся слева направо"],
         flip: ["🙃", "Переворот", "Доска встанет вверх ногами"],
-        tiny: ["🐜", "Лилипут", "Игра уменьшится и начнёт летать по экрану"],
+        tiny: ["🐜", "Лилипут", "Игра уменьшится и начнёт летать по экрану", 1],
         float: ["🎈", "Невесомость", "Клавиши и клетки расплывутся в стороны"],
         alien: ["👽", "Подмена", "Вместо букв на клавишах появятся картинки"],
         ufo: ["🛸", "НЛО", "Тарелка утащит клавиши"],
         eat: ["🦖", "Обед Рекса", "Рекс съест несколько клавиш"],
         stomp: ["🦶", "Топот", "Рекс пройдётся по доске"],
-        amnesia: ["🤯", "Склероз", "Доска и клавиатура забудут все цвета"],
+        amnesia: ["🤯", "Склероз", "Доска и клавиатура забудут все цвета", 1],
         glitch: ["📺", "Помехи", "Экран начнёт дёргаться и рябить"],
-        quake: ["🌋", "Тряска", "Начнётся землетрясение, экран треснет"]
+        quake: ["🌋", "Тряска", "Начнётся землетрясение, экран треснет"],
+        update: ["💾", "Обновление", "Экран закроет окно «Вордли обновляется»"],
+        crab: ["🦀", "Краб", "Следующее слово придётся печатать задом наперёд", 1],
+        cat: ["🐈", "Кот", "Придёт ко всем соперникам, натопчет букв и уляжется на клавиатуру", 2],
+        hole: ["🕳️", "Дыра", "Засосёт ряды и цвета у всех соперников до их следующей попытки", 2],
+        gift: ["🎁", "Подарок", "Слово, набранное у вас в строке, станет попыткой соперника", 2]
     };
+    // Подпись на летящей карте, куда идёт карта и что спросить, если нужен соперник
+    const HOW = {
+        good: ["себе", "помогает вам"],
+        bad: ["сопернику", "кидают в соперника", "В кого кинуть"],
+        steal: ["у соперника", "берут у соперника", "У кого украсть"],
+        swap: ["с соперником", "меняются с соперником", "С кем поменяться"],
+        mask: ["себе", "помогает вам", "Чьим именем подписаться"],
+        dice: ["как повезёт", "помогает вам или мешает всем"],
+        cat: ["всем", "идёт ко всем соперникам", "К кому пустить"],
+        hole: ["всем", "летит во всех соперников", "В кого кинуть"],
+        gift: ["сопернику", "дарят сопернику", "Кому подарить"]
+    };
+    const ALL = ["cat", "hole"]; // бьют сразу по всем соперникам
+    const LETTERS = "абвгдежзийклмнопрстуфхцчшщъыьэюя";
     const HAND = 3, CHARGE = 3;
+    // look — класс в design.css, rank — подпись на карте, name — как назвать в подсказке
+    const TIERS = [
+        { look: "", rank: "", name: ["Баф", "Дебаф"] },
+        { look: " rare", rank: "редкая", name: ["Редкий баф", "Редкий дебаф"] },
+        { look: " legendary", rank: "легендарная", name: ["Легендарный баф", "Легендарный дебаф"] }
+    ];
 
+    // look — классы для вида, how — подпись, foot — куда идёт, ask — что спросить про соперника; all — бьёт сразу по всем
     const about = kind => {
         const bad = Object.prototype.hasOwnProperty.call(DEBUFFS, kind);
-        const [icon, name, text] = (bad ? DEBUFFS : BUFFS)[kind] || ["❔", "Карта", ""];
-        return { kind, bad, icon, name, text, aim: bad || kind === "steal" }; // aim — нужен соперник
+        const [icon, name, text, tier = 0] = (bad ? DEBUFFS : BUFFS)[kind] || ["❔", "Карта", ""];
+        const type = bad ? "bad" : "good", [how, foot, ask] = HOW[kind] || HOW[type], { look, rank, name: title } = TIERS[tier];
+        return { kind, bad, icon, name, text, tier, rank, look: type + look, how, foot: `${title[+bad]}: ${foot}`, ask, all: ALL.includes(kind) };
     };
     const label = window.WordleTip || (node => node);
     const describe = (node, info) => label(node, {
@@ -47,7 +80,7 @@
         text: info.text,
         icon: info.icon,
         tone: info.bad ? "bad" : "good",
-        foot: info.bad ? "Дебаф: кидают в соперника" : info.aim ? "Баф: берут у соперника" : "Баф: помогает вам"
+        foot: info.foot
     });
 
     function el(tag, className, text) {
@@ -63,6 +96,7 @@
        spots(ширина, высота) — где стоять, если анимация выключена: середины двух карт;
        take(полёт, вид или null, готово(приняли ли)); say(что случилось, карта, её кнопка) */
     const RISE = .7, STAY = 5.6, FALL = .8; // секунды
+    const PACE = [1, 1.12, 1.3]; // чем реже карта, тем быстрее летает
     const quiet = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     function flight({ field, spots, nest, take, say }) {
@@ -74,7 +108,7 @@
         // Где первая карта относительно середины поля, вторая — напротив неё.
         // Время то сжимается, то тянется: карты то рванут, то почти зависнут
         function orbit(t, a = path.a, b = path.b) {
-            const q = t + .3 * Math.sin(1.9 * t);
+            const q = path.pace * (t + .3 * Math.sin(1.9 * t));
             return { x: path.ax * Math.sin(1.45 * q + a), y: path.ay * Math.sin(2.1 * q + b) };
         }
 
@@ -167,10 +201,11 @@
         }
 
         function bird(kind, i) {
-            const info = about(kind), b = el("button", "bird " + (info.bad ? "bad" : "good"));
+            const info = about(kind), b = el("button", "bird " + info.look);
             b.type = "button";
-            b.setAttribute("aria-label", `Поймать карту «${info.name}». ${info.text}`);
-            b.append(el("i", "", info.icon), el("b", "", info.name), el("small", "", info.bad ? "сопернику" : info.aim ? "у соперника" : "себе"));
+            b.setAttribute("aria-label", `Поймать карту «${info.name}»${info.rank ? `, ${info.rank}` : ""}. ${info.text}`);
+            b.append(el("i", "", info.icon), el("b", "", info.name), el("small", "", info.how));
+            if (info.rank) b.append(el("em", "", info.rank));
             b.addEventListener("pointerdown", e => {
                 e.preventDefault();
                 finish(i);
@@ -203,9 +238,11 @@
             sky.append(...birds);
             document.body.prepend(sky); // первыми в очереди для клавиши Tab
             time = 0;
+            const tier = Math.max(...next.kinds.map(kind => about(kind).tier));
+            path = { pace: PACE[tier] };
             plan();
             window.addEventListener("resize", onResize);
-            say("fly");
+            say("fly", { tier });
             if (quiet()) return rest();
             put(0);
             put(1);
@@ -218,22 +255,28 @@
 
     /* ---- Рука ----
        box — куда ставить кнопки; targets(вид) — [{ id, name, note, off }]; helps() — можно ли сейчас
-       помогать себе; play(карта, соперник, готово); charging() — за что копится заряд; остальное — для полёта */
-    function hand({ box, targets, helps, play, charging, field, spots, take, say }) {
-        let known = null, pop = null, open = 0;
+       помогать себе; word() — слово, набранное в строке целиком, или ""; seen(буква) — про неё уже всё
+       известно; play(карта, соперник или буква, готово); charging() — за что копится заряд;
+       остальное — для полёта */
+    function hand({ box, targets, helps, word, seen, play, charging, field, spots, take, say }) {
+        let known = null, pop = null, open = 0, shown = null;
         const sky = flight({ field, spots, take, say, nest: () => box.querySelector(".charge") });
 
         function close() {
+            // С клавиатуры окошко открыли — к карте и возвращаемся
+            const at = document.activeElement, back = pop && pop.contains(at) && at.matches(":focus-visible") && box.querySelector(`[data-card="${open}"]`);
             if (pop) pop.remove();
-            pop = null;
+            pop = shown = null;
             open = 0;
             box.querySelectorAll(".card").forEach(b => b.setAttribute("aria-expanded", "false"));
+            if (back) back.focus({ preventScroll: true });
         }
 
         function show(card) {
             close();
             const info = about(card.kind), list = el("div", "card-aims");
             open = card.id;
+            shown = card;
             pop = el("div", "card-pop" + (info.bad ? " bad" : ""));
             pop.setAttribute("role", "dialog");
             pop.setAttribute("aria-label", info.name);
@@ -248,12 +291,20 @@
                 b.addEventListener("click", () => send(target));
                 list.append(b);
             };
-            if (info.aim) targets(card.kind).forEach(t => add(t.name + (t.note ? ` · ${t.note}` : ""), !!t.off, t.id));
+            const rivals = info.ask ? targets(card.kind) : [], present = card.kind === "gift" && word();
+            const ask = card.kind !== "gift" ? info.ask : present ? `${info.ask} «${present.toUpperCase()}»` : "Сначала наберите слово в своей строке";
+            if (info.all && rivals.length > 1) add(card.kind === "cat" ? "Ко всем сразу" : "Во всех сразу", rivals.every(t => t.off));
+            else if (card.kind === "ask" && helps()) {
+                list.className = "card-letters";
+                [...LETTERS].forEach(ch => add(ch.toUpperCase(), seen(ch), ch));
+            } else if (info.ask) rivals.forEach(t => add(t.name + (t.note ? ` · ${t.note}` : ""), !!t.off || present === "", t.id));
             else add(helps() ? "Применить" : "Пригодится, когда будете угадывать", !helps());
-            pop.append(el("b", "", `${info.icon} ${info.name}`), el("p", "", info.text), ...(info.aim ? [el("span", "", info.bad ? "В кого кинуть" : "У кого украсть")] : []), list);
+            pop.append(el("b", "", `${info.icon} ${info.name}`), el("p", "", info.text), ...(ask ? [el("span", "", ask)] : []), list);
             box.append(pop);
             const btn = box.querySelector(`[data-card="${card.id}"]`);
-            if (btn) btn.setAttribute("aria-expanded", "true");
+            if (!btn) return;
+            btn.setAttribute("aria-expanded", "true");
+            if (btn.matches(":focus-visible")) pop.querySelector(".card-aim:not(:disabled)")?.focus();
         }
 
         document.addEventListener("pointerdown", e => {
@@ -264,7 +315,7 @@
         });
 
         function cardButton(card, fresh) {
-            const info = about(card.kind), b = el("button", `tool card ${info.bad ? "bad" : "good"}${fresh ? " fresh" : ""}`);
+            const info = about(card.kind), b = el("button", `tool card ${info.look}${fresh ? " fresh" : ""}`);
             b.type = "button";
             b.dataset.card = card.id;
             b.setAttribute("aria-haspopup", "dialog");
@@ -277,12 +328,13 @@
         // Гнездо заряда. Пока карты летят, оно горит целиком
         function chargeSlot(charge, flying) {
             const b = el("button", "tool slot charge" + (flying ? " flying" : "")), pips = el("span", "pips"), n = flying ? CHARGE : charge;
+            const title = `Заряд: ${String(n).replace(".", ",")} из ${CHARGE}`;
             b.type = "button";
-            b.setAttribute("aria-label", `Заряд: ${n} из ${CHARGE}`);
-            for (let i = 0; i < CHARGE; i++) pips.append(el("s", i < n ? "on" : ""));
+            b.setAttribute("aria-label", title);
+            for (let i = 0; i < CHARGE; i++) pips.append(el("s", n >= i + 1 ? "on" : n > i ? "half" : ""));
             b.append(el("i", "", "⚡"), pips);
             return label(b, {
-                title: flying ? "Ловите карту!" : `Заряд: ${n} из ${CHARGE}`,
+                title: flying ? "Ловите карту!" : title,
                 text: charging(),
                 icon: "⚡",
                 foot: "Полный заряд выпускает две карты, поймать можно одну",
@@ -306,6 +358,8 @@
                 if (open && !known.includes(open)) close();
                 return nodes;
             },
+            // Слово в строке поменялось, а окошко «Подарка» открыто
+            typed: () => shown && shown.kind === "gift" && show(shown),
             reset() {
                 close();
                 sky.stop();

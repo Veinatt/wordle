@@ -17,6 +17,9 @@ import {
   validateWord,
   parseWordLength,
   parseRaceGoal,
+  roomSettings,
+  changeSettings,
+  seatById,
   seatBySocket,
   activeSeats,
   addRaceSeat,
@@ -26,6 +29,7 @@ import {
   PRANK_PAUSE_MS,
   removeRaceSeat,
   isRaceDecided,
+  addRaceGuess,
   allRaceReady,
   startRaceRound,
   closeRaceRound,
@@ -69,12 +73,13 @@ for (let len = MIN_WORD_LENGTH; len <= MAX_WORD_LENGTH; len++) {
 const app = express();
 const httpServer = createServer(app);
 
-const ALLOWED_ORIGIN = process.env.FRONTEND_URL || '*';
+const ALLOWED_ORIGIN = (process.env.FRONTEND_URL || '').replace(/\/+$/, '') || '*'; // адрес из браузера копируют с чертой на конце
 const DISCONNECT_GRACE_MS = Number(process.env.DISCONNECT_GRACE_MS) || 25000;
 const ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 const RACE_FINISH_LIMIT_MS = Number(process.env.RACE_FINISH_LIMIT_MS) || 60 * 1000;
 const ROOMS_FILE = process.env.ROOMS_FILE || path.join(__dirname, 'data', 'rooms.json');
-const ROOM_ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+// Без O и 0, I и 1: на слух и на глаз их путают
+const ROOM_ID_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 if (ALLOWED_ORIGIN === '*' && (process.env.RAILWAY_ENVIRONMENT || process.env.NODE_ENV === 'production')) {
   console.warn('FRONTEND_URL не задан: в проде любой сайт сможет открыть Socket.IO к этому серверу');
@@ -122,6 +127,10 @@ io.use((socket, next) => {
 });
 
 const rooms = new Map();
+
+function roomCode(value) {
+  return typeof value === 'string' ? value.toUpperCase().trim() : '';
+}
 
 function asPayload(data) {
   return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
@@ -230,8 +239,9 @@ function pickAnswer(length) {
 }
 
 function pickRaceAnswer(room) {
-  return pickAnswer(room.randomLength ?
-    crypto.randomInt(MIN_WORD_LENGTH, MAX_WORD_LENGTH + 1) : room.wordLength);
+  const { wordLength } = roomSettings(room);
+  return pickAnswer(wordLength === 'random' ?
+    crypto.randomInt(MIN_WORD_LENGTH, MAX_WORD_LENGTH + 1) : wordLength);
 }
 
 function clearRaceFinishTimer(room) {
@@ -375,7 +385,20 @@ function emitState(room) {
 restoreRooms();
 
 io.on('connection', (socket) => {
-  socket.on('create-room', (data, cb) => {
+  // Ошибка на одном сообщении не должна ронять сервер со всеми комнатами: отвечаем игроку и пишем в журнал
+  const on = (name, handler) => socket.on(name, (...args) => {
+    try {
+      handler(...args);
+    } catch (e) {
+      console.error(`[${name}]`, e);
+      const cb = args.at(-1);
+      if (typeof cb === 'function') cb({
+        error: 'Ошибка на сервере, попробуйте ещё раз'
+      });
+    }
+  });
+
+  on('create-room', (data, cb) => {
     // Старый клиент присылает только callback
     if (typeof data === 'function') {
       cb = data;
@@ -421,7 +444,7 @@ io.on('connection', (socket) => {
     emitState(room);
   });
 
-  socket.on('create-race-room', (data, cb) => {
+  on('create-race-room', (data, cb) => {
     // Старый клиент присылает только callback
     if (typeof data === 'function') {
       cb = data;
@@ -486,7 +509,7 @@ io.on('connection', (socket) => {
     emitState(room);
   });
 
-  socket.on('join-room', (data, cb) => {
+  on('join-room', (data, cb) => {
     if (typeof cb !== 'function') return;
     const payload = asPayload(data);
     if (!payload) {
@@ -497,7 +520,7 @@ io.on('connection', (socket) => {
     }
     if (socket.data.roomId) leaveCurrentRoom(socket);
 
-    const roomId = String(payload.roomId || '').toUpperCase().trim();
+    const roomId = roomCode(payload.roomId);
     const room = rooms.get(roomId);
     if (!room) {
       logReject('join-room', 'not found', roomId);
@@ -538,7 +561,7 @@ io.on('connection', (socket) => {
     emitState(room);
   });
 
-  socket.on('rejoin', (data, cb) => {
+  on('rejoin', (data, cb) => {
     if (typeof cb !== 'function') return;
     const payload = asPayload(data);
     if (!payload) {
@@ -547,7 +570,7 @@ io.on('connection', (socket) => {
         error: 'Некорректный запрос'
       });
     }
-    const roomId = String(payload.roomId || '').toUpperCase().trim();
+    const roomId = roomCode(payload.roomId);
     const token = payload.token;
     const room = rooms.get(roomId);
     if (!room) {
@@ -577,7 +600,7 @@ io.on('connection', (socket) => {
     emitState(room);
   });
 
-  socket.on('set-secret', (data, cb) => {
+  on('set-secret', (data, cb) => {
     if (typeof cb !== 'function') return;
     const payload = asPayload(data);
     if (!payload) {
@@ -624,7 +647,7 @@ io.on('connection', (socket) => {
     emitState(room);
   });
 
-  socket.on('guess', (data, cb) => {
+  on('guess', (data, cb) => {
     if (typeof cb !== 'function') return;
     const payload = asPayload(data);
     if (!payload) {
@@ -699,6 +722,19 @@ io.on('connection', (socket) => {
     emitState(room);
   }
 
+  // Засчитывает попытку и смотрит, не кончился ли раунд. Первый закончивший запускает остальным минуту
+  function raceGuess(room, seat, word, by) {
+    addRaceGuess(room, seat, word, {
+      by
+    });
+    if (isRaceDecided(room)) {
+      finishRaceRound(room);
+    } else if (seat.finished && !room.raceFinishDeadline) {
+      room.raceFinishDeadline = Date.now() + RACE_FINISH_LIMIT_MS;
+      scheduleRaceFinish(room);
+    }
+  }
+
   function handleRaceGuess(room, seat, word, cb) {
     if (room.state !== 'playing') {
       return cb({
@@ -731,39 +767,39 @@ io.on('connection', (socket) => {
       });
     }
 
-    const result = evaluate(n, room.secret);
-    seat.guesses.push({
-      guess: n,
-      result
-    });
-
-    if (n === room.secret) {
-      const now = Date.now();
-      seat.solvedAt = now;
-      seat.finishedAt = now;
-      seat.finished = true;
-    } else if (seat.guesses.length >= room.maxTries) {
-      seat.finishedAt = Date.now();
-      seat.finished = true;
-    } else {
-      rewardGuess(room, seat);
-    }
-
-    if (isRaceDecided(room)) {
-      finishRaceRound(room);
-    } else if (seat.finished && !room.raceFinishDeadline) {
-      room.raceFinishDeadline = Date.now() + RACE_FINISH_LIMIT_MS;
-      scheduleRaceFinish(room);
-    }
-
+    raceGuess(room, seat, n);
     cb({
       ok: true
     });
     emitState(room);
   }
 
+  // Настройки комнаты: { wordLength?, raceGoal?, cards? } — что прислали, то и меняем
+  on('set-room-settings', (data, cb) => {
+    if (typeof cb !== 'function') return;
+    const payload = asPayload(data);
+    const room = rooms.get(socket.data.roomId);
+    if (!payload) return cb({
+      error: 'Некорректный запрос'
+    });
+    if (!room || !isHost(room, seatBySocket(room, socket.id))) return cb({
+      error: 'Только хост'
+    });
+    const error = changeSettings(room, payload);
+    if (error) {
+      logReject('set-room-settings', error, room.id);
+      return cb({
+        error
+      });
+    }
+    cb({
+      ok: true
+    });
+    emitState(room);
+  });
+
   // Хохотушки: хост включает их сразу для всей комнаты
-  socket.on('set-fun-mode', (data, cb) => {
+  on('set-fun-mode', (data, cb) => {
     if (typeof cb !== 'function') return;
     const payload = asPayload(data);
     const room = rooms.get(socket.data.roomId);
@@ -781,7 +817,7 @@ io.on('connection', (socket) => {
   });
 
   // Одну из летящих карт поймали (kind) или упустили обе (null)
-  socket.on('catch-card', (data, cb) => {
+  on('catch-card', (data, cb) => {
     if (typeof cb !== 'function') return;
     const payload = asPayload(data);
     const room = rooms.get(socket.data.roomId);
@@ -807,7 +843,7 @@ io.on('connection', (socket) => {
   });
 
   // Карта: баф себе или дебаф сопернику
-  socket.on('use-card', (data, cb) => {
+  on('use-card', (data, cb) => {
     if (typeof cb !== 'function') return;
     const payload = asPayload(data);
     const room = rooms.get(socket.data.roomId);
@@ -818,24 +854,40 @@ io.on('connection', (socket) => {
     if (!seat) return cb({
       error: 'Вы не в этой комнате'
     });
+    // Для «Подарка»: слово из словаря, набранное в своей строке
+    const word = normalize(payload.word);
     const {
       error,
       result,
-      event
-    } = playCard(room, seat, payload.card, payload.target);
+      event,
+      gift
+    } = playCard(room, seat, payload.card, payload.target, {
+      word: word.length === room.wordLength && validSet.has(word) ? word : null,
+      letter: normalize(payload.letter) // для «Звонка»: о какой букве спросили
+    });
     if (error) return cb({
       error
     });
+    if (gift) raceGuess(room, seatById(room, gift.to), gift.word, event.from);
     emitState(room);
     cb({
       ok: true,
       ...result
     });
-    if (event) emitToSeats(activeSeats(room), 'card', event);
+    // own — карта твоя, даже если подписана чужим именем
+    if (event) {
+      // Кому вернул бумеранг, остальным не говорим: под чужим именем это выдало бы бросавшего
+      const hide = e => e.outcome === 'returned' ? { ...e, victim: null } : e;
+      emitToSeats(otherSeats(room, seat), 'card', event.hits ? { ...event, hits: event.hits.map(hide) } : hide(event));
+      socket.emit('card', {
+        ...event,
+        own: true
+      });
+    }
   });
 
   // Разовый прикол от хоста. Кто его устроил, остальным не сообщаем
-  socket.on('prank', (data, cb) => {
+  on('prank', (data, cb) => {
     if (typeof cb !== 'function') return;
     const payload = asPayload(data);
     const room = rooms.get(socket.data.roomId);
@@ -862,7 +914,7 @@ io.on('connection', (socket) => {
     });
   });
 
-  socket.on('start-race', (cb) => {
+  on('start-race', (cb) => {
     if (typeof cb !== 'function') return;
     const room = rooms.get(socket.data.roomId);
     if (!room || room.mode !== 'race') return cb({
@@ -894,7 +946,7 @@ io.on('connection', (socket) => {
   });
 
   // Готовность к следующему раунду: { ready: false } снимает её
-  socket.on('next-race-round', (data, cb) => {
+  on('next-race-round', (data, cb) => {
     // Подтверждение присылают без данных, как и старый клиент
     if (typeof data === 'function') {
       cb = data;
@@ -930,7 +982,7 @@ io.on('connection', (socket) => {
     emitState(room);
   });
 
-  socket.on('next-round', (cb) => {
+  on('next-round', (cb) => {
     if (typeof cb !== 'function') return;
     const room = rooms.get(socket.data.roomId);
     if (!room) return cb({
@@ -966,9 +1018,9 @@ io.on('connection', (socket) => {
     emitState(room);
   });
 
-  socket.on('leave-room', () => leaveCurrentRoom(socket));
+  on('leave-room', () => leaveCurrentRoom(socket));
 
-  socket.on('disconnect', () => {
+  on('disconnect', () => {
     const room = rooms.get(socket.data.roomId);
     if (!room) return;
     const seat = seatBySocket(room, socket.id);
