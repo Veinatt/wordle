@@ -282,16 +282,22 @@ export function crab(root, p = {}) {
    Начало координат — середина дна. p: lid — секунд с тех пор, как сорвало крышку; pop 0…1; sway [вбок, вперёд]; jaw; squash */
 export function present(root, p = {}) {
     const t = p.t || 0, sq = p.squash || 0, add = (n, m, c, mat, x) => put(n, mul(root, m), c, mat, x), w = 1 + sq * .35, h = .80 * (1 - sq), lid = p.lid || 0, pop = p.pop || 0;
-    add("box", box(0, h / 2, 0, w, h, w), C.red, MAT.gloss);
-    add("box", box(0, h / 2, 0, w * .22, h * 1.006, w * 1.02), C.yellow, MAT.gloss);
-    add("box", box(0, h / 2, 0, w * 1.02, h * 1.006, w * .22), C.yellow, MAT.gloss);
+    if (p.fine) add("giftBox", box(0, 0, 0, w, h / .80, w));
+    else {
+        add("box", box(0, h / 2, 0, w, h, w), C.red, MAT.gloss);
+        add("box", box(0, h / 2, 0, w * .22, h * 1.006, w * 1.02), C.yellow, MAT.gloss);
+        add("box", box(0, h / 2, 0, w * 1.02, h * 1.006, w * .22), C.yellow, MAT.gloss);
+    }
     // Крышка с бантом
     const L = trs(lid * 1.1, h + .10 + lid * 5.2 - lid * lid * 5, -lid * .6, lid * 5, lid * 3, -lid * 7), top = (n, m, c, mat) => add(n, mul(L, m), c, mat);
-    top("box", box(0, 0, 0, w * 1.14, .22, w * 1.14), C.red, MAT.gloss);
-    top("box", box(0, .004, 0, w * .22, .226, w * 1.16), C.yellow, MAT.gloss);
-    top("box", box(0, .004, 0, w * 1.16, .226, w * .22), C.yellow, MAT.gloss);
-    top("ball", box(0, .19, 0, .10, .09, .10), C.yellow, MAT.gloss);
-    for (const s of [1, -1]) top("ball", box(s * .20, .24, 0, .20, .115, .13, 0, 0, s * .45), C.yellow, MAT.gloss);
+    if (p.fine) top("giftLid", box(0, 0, 0, w, 1, w));
+    else {
+        top("box", box(0, 0, 0, w * 1.14, .22, w * 1.14), C.red, MAT.gloss);
+        top("box", box(0, .004, 0, w * .22, .226, w * 1.16), C.yellow, MAT.gloss);
+        top("box", box(0, .004, 0, w * 1.16, .226, w * .22), C.yellow, MAT.gloss);
+        top("ball", box(0, .19, 0, .10, .09, .10), C.yellow, MAT.gloss);
+        for (const s of [1, -1]) top("ball", box(s * .20, .24, 0, .20, .115, .13, 0, 0, s * .45), C.yellow, MAT.gloss);
+    }
     if (pop <= .02) return;
     // Пружина: кольца от дна до шеи, верхние уходят вбок вместе с головой
     const [sx, sz] = p.sway || [0, 0], len = 1.15 * pop, n = 9, lean = u => [sx * u * u * 1.5, h * .35 + len * u, sz * u * u * 1.5];

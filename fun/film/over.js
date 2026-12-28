@@ -5,6 +5,7 @@ import { rexMoves as R, mix } from "./moves.js";
 import { blast, sparks, plume, probe, pane } from "./scene.js";
 import { racer } from "./triumph.js";
 import { saucer } from "./doom.js";
+import { baked } from "./baked.js";
 import * as K from "./kit.js";
 const { TAU, clamp, lerp, smooth, seg, ease, outC, inQ, back, hash, V, M, MAT, C, add3, lin, put, light, puff, PUFF, beam, toss, tile, tileMoves, sign, text } = K;
 const { box, trs, mul, at } = M;
@@ -25,6 +26,20 @@ const KEY = lin(0x3a413a), DUST = [.46, .43, .39];
 const fit = S => min(1, .25 + S.w / 8);
 const spring = d => d <= 0 || d > 1.1 ? 0 : Math.exp(-d * 5) * sin(d * 25);
 const elastic = p => p <= 0 ? 0 : p >= 1 ? 1 : 2 ** (-9 * p) * sin((p * 9 - .75) * TAU / 3) + 1;
+
+// Тарелка из Blender: обшивка с панелями, под колпаком двое пилотов. panic — перегруз
+function craft(m, q, panic) {
+    if (!baked.ready) return saucer(m, q, panic);
+    put("ufo", m);
+    for (const s of [1, -1]) put("pilot", mul(m, trs(s * .33, .33 + abs(sin(q * (panic ? 19 : 5) + s)) * .03, .12, 0, s * (panic ? sin(q * 9) * .5 : .18 + sin(q * 1.7) * .2), sin(q * (panic ? 23 : 3) + s) * .10, .66)));
+    pane("ball", mul(m, box(0, .42, 0, .84, .82, .84)), [.45, .85, 1], [0, 0, 0, .07], MAT.gloss);
+    for (let i = 0; i < 16; i++) {
+        const a = i / 16 * TAU, on = panic ? down(q * 8 + i) % 2 : (i + down(q * 9)) % 4 === 0;
+        put("ball", mul(m, trs(cos(a) * 2.10, .04, sin(a) * 2.10, 0, 0, 0, .062)), panic ? [1, .08, .04] : i % 2 ? [.3, 1, .55] : [1, .75, .2], MAT.glow, [on ? 5 : .9, 0, 0, 0]);
+    }
+}
+// Осколок льда; до загрузки моделей — брусок
+const shard = (i, p, s, a, b, c) => baked.ready ? put("shard" + (1 + i % 3), trs(...p, a, b, c, s * 1.5), [.62, .88, 1], MAT.gloss) : put("box", box(...p, s, s * .8, s * .6, a, b, c), [.62, .88, 1], MAT.gloss);
 
 // Взрыв на месте клетки или клавиши. kind: hit — печать, correct, present, absent — открытие буквы
 export function bang(S, q, x, y, r, seed, kind = "hit") {
@@ -90,6 +105,12 @@ export const tricks = G => {
                 },
                 scene(q, S) {
                     const x = spot(q), y = base - sole(q), size = min(5.6, b.w * .98 * S.u / .40), T = mul(trs(...S.at(x, y, .25)), trs(0, 0, 0, clamp(sole(q) / rest) * -.22, .12, 0, size));
+                    if (baked.ready) {
+                        put("bigFoot", mul(T, trs(0, 0, 0, 0, 0, 0, .1)));
+                        put("ham", limb(at(T, [0, 1.45, -.20]), at(T, [0, .55, -.085]), .165 * size), C.rex, MAT.scales);
+                        hits.forEach(h => dust(S, q - h, x, base, b.w));
+                        return;
+                    }
                     put("rexFoot", T);
                     const ankle = at(T, [0, .19, -.03]), knee = at(T, [.03, .70, .06]);
                     put("ham", limb(knee, ankle, .16 * size), C.rex, MAT.scales);
@@ -283,8 +304,8 @@ export const tricks = G => {
                     });
                 },
                 scene(q, S) {
-                    const h = hover(q), load = q > 3.7 && q < drop ? 1 : 0, size = min(.80, S.w * .30), tilt = sin(q * 2) * .07 + load * sin(q * 26) * .08, m = trs(...S.at(h[0], h[1], .5), .20, q * .3, tilt, size);
-                    saucer(m, q, load);
+                    const h = hover(q), load = q > 3.7 && q < drop ? 1 : 0, size = min(.80, S.w * .215), tilt = sin(q * 2) * .07 + load * sin(q * 26) * .08, m = trs(...S.at(h[0], h[1], .5), .20, q * .3, tilt, size);
+                    craft(m, q, load);
                     const k = seg(q, 1.1, 1.4) * (1 - seg(q, drop - .02, drop + .06));
                     if (k > 0) {
                         const a = at(m, [0, -.36, 0]), b = S.at(kb.x, kb.y + kb.h * .55, .1);
@@ -669,7 +690,7 @@ export const tricks = G => {
                         frozen.set(k.el, k);
                         k.el.classList.add("iced");
                     });
-                }], [1.0, () => A.skid(.7)], [3.9, () => A.wind(3.4)], [thaw, () => {
+                }], [1.0, () => A.skid(.7)], [3.9, () => A.wind(3.4)], [thaw - 1.6, () => A.crumble(.4)], [thaw - .8, () => A.crumble(.6)], [thaw, () => {
                     [...frozen.values()].forEach(hit);
                     A.crash();
                     G.shake(18);
@@ -701,7 +722,13 @@ export const tricks = G => {
                             ? { ...R.tumble(1.1), fly: 0, fl: [.02, 0, .05, 0], fr: [.02, 0, -.08, 0], t: 1, look: [sin(q * 2.6) * .30, 0], open: 1 } // двигаются одни глаза
                             : { ...R.stand(q), side: sin(q * 47) * .025, neck: [0, -.12 * sneeze + .30 * out], head: [sin(q * 41) * .04, -.40 * sneeze + .34 * out, 0], jaw: .15 + abs(sin(q * 33)) * .10 + .75 * out + .4 * sneeze, blink: sneeze, open: .7, angry: -.8 };
                         rex(root, pose, { shades: 0, chain: 1 });
-                        if (d < 0) pane("box", mul(root, box(0, 1.28, .10, 1.65, 2.80, 1.85)), [.50, .82, 1], [0, 0, 0, .26], MAT.gloss);
+                        if (d < 0 && baked.ready) {
+                            const ice = mul(root, trs(0, 1.34, .10)), crack = seg(q, thaw - 1.6, thaw - .1); // перед оттепелью трещин больше
+                            pane("iceBlock", ice, [.30, .72, 1], [0, 0, 0, .15], MAT.gloss);
+                            pane("iceCracks", ice, [.85, .95, 1], [0, 0, 0, .30 + crack * .45], MAT.matte);
+                            if (crack > 0) pane("iceCracks", mul(ice, box(0, 0, 0, 1, 1, 1, 0, 0, PI)), [.85, .95, 1], [0, 0, 0, crack * .8], MAT.matte);
+                            put("iceCap", mul(root, trs(0, 2.72, .10)));
+                        } else if (d < 0) pane("box", mul(root, box(0, 1.28, .10, 1.65, 2.80, 1.85)), [.50, .82, 1], [0, 0, 0, .26], MAT.gloss);
                         if (out > 0) for (let i = 0; i < 14; i++) {
                             const m = at(root, [0, 1.55, .9]), v = d - 1, s = hash(i * 3) - .5;
                             puff([m[0] - v * 2.4 * (.5 + hash(i)), m[1] + s * v * 2.4, m[2] + v * 3 * (.5 + hash(i * 5))], (.10 + v * .5) * size, [.9, .96, 1], .7 * out, PUFF.smoke, i, i);
@@ -709,14 +736,14 @@ export const tricks = G => {
                     }
                     if (d > 0 && d < 1.6) {                 // ледяной куб лопнул
                         const c = at(root, [0, 1.1, .3]);
-                        for (let i = 0; i < 34; i++) put("box", box(...toss(c, [(hash(i) - .5) * 7, 1 + hash(i * 3) * 4.4, (hash(i * 5) - .2) * 4], d, { g: 10, floor: -9 }), (.10 + hash(i * 7) * .24) * size, (.10 + hash(i * 9) * .20) * size, .14 * size, d * 8 + i, d * 6, i), [.62, .88, 1], MAT.gloss, [0, 0, 0, 0]);
+                        for (let i = 0; i < 34; i++) shard(i, toss(c, [(hash(i) - .5) * 7, 1 + hash(i * 3) * 4.4, (hash(i * 5) - .2) * 4], d, { g: 10, floor: -9 }), (.10 + hash(i * 7) ** 2 * .34) * size, d * 8 + i, d * 6, i);
                         for (let i = 0; i < 12; i++) puff([c[0] + (hash(i) - .5) * d * 4, c[1] + (hash(i * 3) - .4) * d * 3, c[2] + .4], (.4 + d) * size, [.85, .94, 1], .6 * max(0, 1 - d), PUFF.smoke, i, i);
                     }
                     chips.forEach((n, i) => {
                         const t = q - n.t, w = n.w * S.u, o = S.at(n.x, n.y, .3);
                         if (t < 1.2) for (let j = 0; j < 6; j++) {
                             const h = j * 2.4 + i;
-                            put("box", box(...toss(o, [cos(h) * 1.5, 1.4 + hash(h) * 1.6, .6 + hash(h * 3)], t, { g: 9, floor: -9 }), w * (.14 + hash(h * 5) * .22), w * (.14 + hash(h * 7) * .20), w * .12, t * 8 + j, t * 7, j), [.62, .88, 1], MAT.gloss);
+                            shard(j, toss(o, [cos(h) * 1.5, 1.4 + hash(h) * 1.6, .6 + hash(h * 3)], t, { g: 9, floor: -9 }), w * (.16 + hash(h * 5) * .24), t * 8 + j, t * 7, j);
                         }
                     });
                 },
@@ -848,11 +875,11 @@ export const tricks = G => {
                     [...el.children].forEach((t, i) => G.put(t, { y: -spring(q - drop - (el.children.length - i) * .025) * 11 }));
                 },
                 scene(q, S) {
-                    const cell = b.h, size = cell * S.u, x = b.x + b.w / 2 - cell * .62, fall = 1 - clamp(q / drop), out = inQ(seg(q, away, 3.1)), y = b.y - b.h / 2 + 3 - fall * (b.y + cell * 2) + out * (G.H - b.y + cell * 3) - sin(seg(q, away, away + .35) * PI) * cell * .5;
+                    const cell = b.h, size = cell * S.u, x = b.x + b.w / 2 - cell * .62, fall = 1 - clamp(q / drop), out = inQ(seg(q, away, 3.1)), y = max(b.y - b.h / 2 + 3, cell * 2.75) - fall * (b.y + cell * 2) + out * (G.H - b.y + cell * 3) - sin(seg(q, away, away + .35) * PI) * cell * .5;
                     const land = max(0, q - drop), d = q - open, wobble = d > 0 ? Math.exp(-d * 2.6) * sin(d * 15) : 0, tremble = q > .55 && q < open ? sin(q * 70) * .05 : 0;
                     const p = S.at(x, y, .5);
                     present(trs(p[0], p[1], p[2], .16, -.42 + fall * 2.6, tremble + out * .7 + fall * .25, size), {
-                        t: q, squash: spring(land) * .5 + (d > 0 ? spring(d) * .3 : 0), lid: max(0, d), pop: d > 0 ? elastic(d / .9) : 0, sway: [wobble * .5 + sin(q * 5) * .06, wobble * .3], jaw: .35 + abs(sin(q * 14)) * .5
+                        t: q, fine: baked.ready, squash: spring(land) * .5 + (d > 0 ? spring(d) * .3 : 0), lid: max(0, d), pop: d > 0 ? elastic(d / .9) : 0, sway: [wobble * .5 + sin(q * 5) * .06, wobble * .3], jaw: .35 + abs(sin(q * 14)) * .5
                     });
                     dust(S, q - drop, x, b.y - b.h / 2, cell * .9, 12);
                     if (d > 0) {
@@ -861,7 +888,7 @@ export const tricks = G => {
                     }
                 },
                 draw(g, q, W) {
-                    if (q > open + .25 && q < away) G.bubble(g, line, max(W * .3, b.x + b.w / 2 - b.h * 3.3), max(36, b.y - b.h * 2.3), seg(q, open + .25, open + .5));
+                    if (q > open + .25 && q < away) G.bubble(g, line, max(W * .3, b.x + b.w / 2 - b.h * 3.5), max(36, max(b.y, b.h * 3.2) - b.h * 2.3), seg(q, open + .25, open + .5));
                 }
             };
         },

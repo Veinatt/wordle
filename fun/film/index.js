@@ -3,6 +3,7 @@ import { Stage } from "./stage.js";
 import * as scene from "./scene.js";
 import * as actors from "./actors.js";
 import { CAST } from "./cast.js";
+import { BAKED, baked } from "./baked.js";
 import { PROPS } from "./props.js";
 import { GLYPH } from "./sculpt.js";
 import { seg, outC } from "./math.js";
@@ -34,6 +35,8 @@ function glyph(ch) {
 // Раздаёт работу фоновым потокам: кто освободился, берёт следующую модель
 function sculptAll(stage, wide) {
     const jobs = [...Object.keys(CAST), ...Object.keys(PROPS)].map(n => ({ names: [n], glyphs: [] }));
+    let missing = BAKED.length;
+    for (const n of BAKED) jobs.push({ names: [], glyphs: [], baked: n });
     for (const ch of ABC) {
         const g = glyph(ch);
         wide[ch] = g.wide;
@@ -53,7 +56,10 @@ function sculptAll(stage, wide) {
         w.onmessage = ({ data }) => {
             if (data.error) fail(new Error(data.error));
             else if (data.done) next();
-            else stage.add(data.name, data.data);
+            else if (data.data) {
+                stage.add(data.name, data.data);
+                if (data.baked && !--missing) baked.ready = true;
+            }
         };
         w.onerror = e => fail(new Error(e.message || "поток не запустился"));
         next();
