@@ -2,6 +2,7 @@
 import { TAU, clamp, lerp, smooth, V, M, ID, MAT, C, add3 } from "./math.js";
 import { SPINE } from "./cast.js";
 import { put, skin } from "./scene.js";
+import { liveRex, liveTile, liveMan } from "./life.js";
 
 const { trs, box, mul, at, dir } = M;
 const W = [1, 1, 1];
@@ -35,6 +36,7 @@ const wink = (t, seed) => Math.sin(t * 1.1 + seed * 2.3) > .985 ? 1 : 0;
    tail [вбок, вверх]; wag — размах; hl hr — кисти от груди; fl fr — ступни [вбок, вверх, вперёд, носок]; blink look tongue
    o: shades 0…1 (1 — на глазах, 0 — на лбу), chain, hat, glove, tint, mat, spike(i) — цвет шипа */
 export function rex(root, p = {}, o = {}) {
+    [root, p] = liveRex(root, p, o);
     const t = p.t || 0, seed = o.seed || 0, S0 = SPINE, add = (n, m, c, mat, x) => put(n, mul(root, m), c, mat, x), col = o.tint || W, mat = o.mat ?? -1;
     const hip = add3(S0[4], [p.x || 0, p.y || 0, p.z || 0]), pose = [], step = i => V.sub(S0[i], S0[i - 1]), rest = i => V.sub(S0[i], S0[i + 1]);
     pose[4] = trs(...hip, p.lean || 0, p.twist || 0, p.side || 0);
@@ -43,7 +45,7 @@ export function rex(root, p = {}, o = {}) {
     pose[6] = mul(pose[5], trs(...step(6), nk[1] * .5 - br, nk[0] * .5, (p.roll || 0) * .5));
     pose[7] = mul(pose[6], trs(...step(7), nk[1] * .5, nk[0] * .5, (p.roll || 0) * .5));
     const tl = p.tail || [0, 0], wag = p.wag ?? .10, w = p.wagT ?? t * 2.4;
-    for (let i = 3; i >= 0; i--) pose[i] = mul(pose[i + 1], trs(...rest(i), tl[1] * .34 + (i === 3 ? -(p.lean || 0) * .8 : 0), tl[0] * .34 + Math.sin(w - (4 - i) * .75) * wag * (4 - i) * .45, 0));
+    for (let i = 3; i >= 0; i--) pose[i] = mul(pose[i + 1], trs(...rest(i), (p.tailJ ? p.tailJ[i][1] : tl[1]) * .34 + (i === 3 ? -(p.lean || 0) * .8 : 0), (p.tailJ ? p.tailJ[i][0] : tl[0]) * .34 + Math.sin(w - (4 - i) * .75) * wag * (4 - i) * .45, 0));
     if (o.noTail) for (let i = 0; i < 4; i++) pose[i] = mul(pose[4], trs(0, 0, 0, 0, 0, 0, .01)); // хвост спрятан
     const bones = new Float32Array(128);
     pose.forEach((q, i) => bones.set(mul(q, trs(-S0[i][0], -S0[i][1], -S0[i][2])), i * 16));
@@ -118,6 +120,7 @@ export const mul3 = (a, b) => [a[0] * b[0], a[1] * b[1], a[2] * b[2]];
 /* ---- Плитка с буквой ----
    p: x y z; squash; lean side twist; hl hr; fl fr; look; blink; sad; mouth. o: col, k — размер, limbs, face */
 export function tile(root, ch, p = {}, o = {}) {
+    [root, p] = liveTile(root, p, o);
     const t = p.t || 0, seed = o.seed || 0, k = o.k || .8, col = o.col || C.ok, legs = o.limbs === false ? 0 : .30, sq = p.squash || 0;
     const B = mul(mul(root, trs(p.x || 0, legs * k + k * .5 + (p.y || 0), p.z || 0, p.lean || 0, p.twist || 0, p.side || 0)), box(0, -sq * k * .5, 0, k * (1 + sq * .35), k * (1 - sq), k * (1 + sq * .35)));
     const add = (n, m, c, mat, x) => put(n, mul(B, m), c, mat, x);
@@ -149,6 +152,7 @@ export function tile(root, ch, p = {}, o = {}) {
 
 /* ---- Лопоухий сосед ---- */
 export function man(root, p = {}, o = {}) {
+    [root, p] = liveMan(root, p, o);
     const t = p.t || 0, add = (n, m, c, mat, x) => put(n, mul(root, m), c, mat, x), hip = [p.x || 0, .50 + (p.y || 0), p.z || 0], S = trs(...hip, p.lean || 0, p.twist || 0, p.side || 0);
     if (!o.bust) {
         add("manBody", mul(S, box(0, 0, 0, .95, .52, .95)), o.shirt || C.blue, MAT.stripes, [7, .1, 0, 0]);

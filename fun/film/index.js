@@ -10,6 +10,7 @@ import * as moves from "./moves.js";
 import * as kit from "./kit.js";
 import { FILMS } from "./films.js";
 import { Ink } from "./ink.js";
+import { begin } from "./life.js";
 import { tricks, bang, screen, LAMP, EYE } from "./over.js";
 
 const ABC = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ67"; // цифры — для «Сикс севен»
@@ -81,6 +82,7 @@ class Movie {
         const { stage, film, k } = this;
         stage.resize(W, H);
         scene.wipe();
+        begin(t, film.cuts);
         k.aspect = W / H;
         kit.view.w = Math.min(1, widen(k.aspect) * k.aspect / 1.6);
         const shot = film.draw(t, k), post = { ...shot.post }, c = shot.cam;
@@ -110,6 +112,7 @@ class Movie {
         const { stage } = this, S = screen(W, H);
         stage.resize(W, H);
         scene.wipe();
+        begin(t);
         S.live = paint => {
             paint(kit.live.getContext("2d"));
             stage.paint("live", kit.live);
