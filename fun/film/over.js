@@ -56,6 +56,20 @@ export function bang(S, q, x, y, r, seed, kind = "hit") {
     sparks(q, p, size * 3, { seed: seed + 9, n: kind === "hit" ? 12 : 22, c, size: size * .16, g: 5 });
 }
 
+// Осколки стекла: из удара в стороны и к зрителю, а при fall весь экран осыпается вниз
+export function chips(S, q, x, y, r, seed, n = 16, fall = false) {
+    if (!baked.ready) return;
+    const c = S.at(x, y, .3), R = r * S.u, u = Math.sqrt(R);
+    for (let i = 0; i < n; i++) {
+        const h = hash(seed + i * 1.7), g = hash(seed + i * 3.1), e = hash(seed + i * 5.3), a = i / n * TAU + h, d = max(0, q - (fall ? g * .22 : 0));
+        const from = fall ? [c[0] + (h - .5) * R * 2, c[1] + (e - .5) * R * 2, c[2]] : [c[0] + cos(a) * R * .10, c[1] + sin(a) * R * .10, c[2]];
+        const v = fall ? [(h - .5) * 1.2, .3 * e, .8 + e * 1.6] : [cos(a) * (.7 + g * 2.0) * u, (sin(a) * (.6 + e * 1.4) + 1.1) * u, (.6 + g * 1.8) * u];
+        const p = toss(from, v, d, { g: fall ? 9 : 6.5, floor: -30 }), s = R * (fall ? .06 + e * e * .15 : .07 + g * g * .17), left = 1 - seg(q, 1.0, 1.35);
+        const m = trs(...p, d * (4 + g * 9) + i, d * (3 + e * 8) + h * 6, d * (h - .5) * 9 + i, s * left);
+        if (left > 0) pane("splinter" + (1 + i % 3), m, [1.9, 1.9, 1.9], [0, 0, 0, .72], MAT.gloss);
+    }
+}
+
 export const tricks = G => {
     const A = G.A, some = (list, n) => [...list].sort(() => Math.random() - .5).slice(0, n);
     // Кто побежит: буквы последнего слова, а если его ещё нет — клавиши

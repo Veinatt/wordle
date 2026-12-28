@@ -79,6 +79,7 @@
         tricks: () => alive() ? api.tricks : null,
         decor: () => alive() ? api.decor : null,
         bang: () => api.bang,
+        chips: () => api.chips,
         signs: paint => alive() && movie.signs(paint),
         // Хватает ли сил на взрыв от каждой буквы
         fast: () => alive() && lag < .034,

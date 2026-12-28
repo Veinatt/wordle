@@ -472,7 +472,15 @@ def hMonocle(k):
     for i, p in enumerate(pts): k.ring(.017, .0055, 4, (1.0, .56, .10), T(*p) @ RY(i % 2 * 1.57) @ RX(math.pi / 2), 12, 6)
     for x, w in ((-.055, .022), (-.012, .010)): k.box((0, 0, 0), (w, .17, .003), 5, (1.3, 1.5, 1.7), 0, T(x, .03, .01) @ Matrix.Rotation(-.6, 4, 'Z'))
 
-MODELS = dict(hHead=hHead, hEar=hEar, hEye=hEye, hLid=hLid, hHair=hHair, hBrow=hBrow, hTongue=hTongue, hSpring=hSpring, hRim=hRim, hRex=hRex, hBrick=hBrick, hMonocle=hMonocle,
+def splinter(seed):                                           # осколок стекла: плоский, со скошенным краем
+    def f(k):
+        r = random.Random(seed); n = r.choice((3, 4, 5)); a = sorted((i + r.uniform(-.3, .3)) / n * TAU for i in range(n)); P = [Vector((cos(q) * r.uniform(.32, .60), sin(q) * r.uniform(.32, .60), 0)) for q in a]; bm = bmesh.new()
+        R = [[bm.verts.new(p * q + Vector((0, 0, z))) for p in P] for q, z in ((.88, -.05), (1, -.02), (.97, .03), (.84, .05))]
+        for A, B in zip(R, R[1:]): [bm.faces.new((A[i], A[(i + 1) % n], B[(i + 1) % n], B[i])) for i in range(n)]
+        bm.faces.new(R[0][::-1]); bm.faces.new(R[-1]); k.add(bm, GLOSS, lambda p, nr: (.75, .95, 1.0) if abs(nr.z) < .9 else (.34, .46, .52), None, 0)
+    return f
+
+MODELS = dict(splinter1=splinter(2), splinter2=splinter(7), splinter3=splinter(12), hHead=hHead, hEar=hEar, hEye=hEye, hLid=hLid, hHair=hHair, hBrow=hBrow, hTongue=hTongue, hSpring=hSpring, hRim=hRim, hRex=hRex, hBrick=hBrick, hMonocle=hMonocle,
     mug=mug, tv=tv, brain=brain, duck=duck, torch=torch, horn=horn, lens=lens, mirror=mirror, rock1=rock(1), rock2=rock(4), extinguisher=extinguisher, roadCone=roadCone, speaker=speaker, floppy=floppy, suitcase=suitcase, crabExtra=crabExtra, bombExtra=bombExtra,
     catFur=fur('catBody', 3400, .055, .009, lambda p: (0, -.45, -1)), catHeadFur=fur('catHead', 2300, .036, .0065, lambda p: (p.x * 3, p.y * 1.5 - .3, -.55), lambda p, n, c: p.z > .27 or (abs(abs(p.x) - .112) < .10 and abs(p.y - .178) < .10 and p.z > .12) or c.z > c.x * .4 and c.y < c.x * .6),
     bigFoot=bigFoot, ufo=ufo, pilot=pilot, iceBlock=iceBlock, iceCracks=iceCracks, iceCap=iceCap, shard1=shard(3), shard2=shard(11), shard3=shard(29), giftBox=giftBox, giftLid=giftLid)

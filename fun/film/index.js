@@ -14,7 +14,7 @@ import { CLIPS } from "./clips.js";
 import { decor as guests } from "./decor.js";
 import { Ink } from "./ink.js";
 import { begin } from "./life.js";
-import { tricks, bang, screen, LAMP, EYE } from "./over.js";
+import { tricks, bang, chips, screen, LAMP, EYE } from "./over.js";
 
 const ABC = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ67"; // цифры — для «Сикс севен»
 const FONT = '"Rubik", system-ui, sans-serif';
@@ -236,4 +236,4 @@ const decor = G => {
     const list = guests(G);
     return name => baked.ready && list[name] ? list[name]() : null;
 };
-export { scene, actors, moves, kit, tricks, decor, bang };
+export { scene, actors, moves, kit, tricks, decor, bang, chips };

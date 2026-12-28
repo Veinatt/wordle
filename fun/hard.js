@@ -114,18 +114,24 @@
             });
         }
 
-        // Разбитый экран: каждая трещина живёт несколько секунд и затягивается от краёв к середине
-        const CRACK_LIFE = 5.5, CRACK_HEAL = 1.8;
-        let glass = null, cracks = [];
+        // Разбитый экран: каждая трещина живёт несколько секунд и затягивается от краёв к середине.
+        // Сколы — картинки из Blender (tools/film/glass.py), не загрузились — рисуем линиями
+        const CRACK_LIFE = 5.5, CRACK_HEAL = 1.8, CRACK_GROW = .14;
+        let glass = null, cracks = [], sheet = null, panes = [];
+        function loadGlass() {
+            if (panes.length) return;
+            panes = [0, 1, 2].map(i => Object.assign(new Image(), { src: `fun/film/glass/crack${i}.webp` }));
+        }
         function crack(x, y, r) {
             if (!(active || cur) || cracks.length > 6) return;
+            loadGlass();
             if (!glass) {
                 glass = document.createElement("canvas");
                 glass.className = "hard-glass";
                 glass.setAttribute("aria-hidden", "true");
                 body.append(glass);
             }
-            const n = 9 + (Math.random() * 5 | 0), rays = [];
+            const n = 9 + (Math.random() * 5 | 0), rays = [], ready = panes.filter(p => p.complete && p.naturalWidth), last = cracks.length && cracks[cracks.length - 1].pic;
             for (let i = 0; i < n; i++) {
                 let a = (i + rand(-.3, .3)) / n * TAU, d = 0;
                 const far = r * rand(.45, 1), ray = [[0, 0]];
@@ -136,7 +142,12 @@
                 }
                 rays.push(ray);
             }
-            cracks.push({ x, y, r, rays, t: now() });
+            // Два раза подряд один и тот же скол не показываем
+            cracks.push({ x, y, r, rays, t: now(), pic: some(ready.length > 1 ? ready.filter(p => p !== last) : ready, 1)[0], turn: rand(0, TAU), flip: Math.random() < .5 ? -1 : 1 });
+            if (film.fast()) {
+                const s = Math.random() * 1000, chips = film.chips();
+                film.toy(1.35, (q, S) => chips(S, q, x, y, r, s));
+            }
             paintGlass();
             wake();
         }
@@ -147,23 +158,43 @@
             glass.height = innerHeight * dpr;
             const g = glass.getContext("2d");
             cracks.forEach(c => {
-                const k = 1 - smooth((t - c.t - CRACK_LIFE + CRACK_HEAL) / CRACK_HEAL);
+                const k = 1 - smooth((t - c.t - CRACK_LIFE + CRACK_HEAL) / CRACK_HEAL), grow = min(1, .35 + (t - c.t) / CRACK_GROW * .65);
                 if (k <= 0) return;
                 g.setTransform(dpr, 0, 0, dpr, c.x * dpr, c.y * dpr);
                 g.save();
-                D.circle(g, 0, 0, c.r * 1.3 * k);
-                g.clip();
                 g.globalAlpha = min(1, k * 1.6);
-                paintCrack(g, c);
+                if (c.pic) {
+                    g.rotate(c.turn);
+                    g.scale(c.flip, 1);
+                    const R = c.r * 1.2;
+                    g.drawImage(k * grow < 1 ? fringe(c.pic, k * grow) : c.pic, -R, -R, R * 2, R * 2);
+                } else {
+                    D.circle(g, 0, 0, c.r * 1.3 * k);
+                    g.clip();
+                    paintCrack(g, c);
+                }
                 g.restore();
             });
+        }
+        // Скол, у которого видна только середина: мягкий край радиуса k
+        function fringe(pic, k) {
+            sheet = sheet || document.createElement("canvas");
+            const n = sheet.width = sheet.height = 640, g = sheet.getContext("2d"), f = g.createRadialGradient(n / 2, n / 2, n / 2 * k * .72, n / 2, n / 2, n / 2 * k);
+            g.drawImage(pic, 0, 0, n, n);
+            f.addColorStop(0, "#000");
+            f.addColorStop(1, "rgba(0,0,0,0)");
+            g.globalCompositeOperation = "destination-in";
+            g.fillStyle = f;
+            g.fillRect(0, 0, n, n);
+            return sheet;
         }
         // Возвращает true, пока на экране есть трещины
         function heal() {
             if (!cracks.length) return false;
             const t = now(), left = cracks.filter(c => t - c.t < CRACK_LIFE);
-            if (left.some(c => t - c.t > CRACK_LIFE - CRACK_HEAL) || left.length !== cracks.length) {
+            if (left.some(c => t - c.t > CRACK_LIFE - CRACK_HEAL || !c.grown) || left.length !== cracks.length) {
                 cracks = left;
+                left.forEach(c => c.grown = t - c.t > CRACK_GROW);
                 paintGlass();
             }
             return cracks.length > 0;
@@ -206,6 +237,11 @@
             if (!cracks.length) return;
             clearGlass();
             A.crash();
+            if (film.fast()) {
+                const s = Math.random() * 1000, chips = film.chips();
+                film.toy(1.35, (q, S) => chips(S, q, innerWidth / 2, innerHeight * .4, max(innerWidth, innerHeight) * .5, s, 46, true));
+                return wake();
+            }
             const bits = Array.from({ length: 34 }, () => ({ x: Math.random(), y: Math.random() * .9, s: rand(14, 52), a: rand(0, 6), v: rand(-1, 1), k: rand(.3, 1) }));
             toy(1.3, (q, W, H) => bits.forEach(b => D.at(D.stage, b.x * W + b.v * q * 90, b.y * H + q * q * 900 * b.k + q * 40, b.a + b.v * q * 6, 1, 1, () => {
                 const g = D.stage;
@@ -598,6 +634,7 @@
             return it;
         }
         function run(name) {
+            loadGlass();
             const list = all();
             if (!list[name]) name = some(Object.keys(TROUBLES), 1)[0];
             finish();

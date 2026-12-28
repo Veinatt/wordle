@@ -2,7 +2,7 @@
    мультики от них не зависят. Файл: число вершин, число индексов, размах; вершина — 4 × int16 место и материал,
    4 × int8 нормаль и вес челюсти (только у летающей головы, fun/head3d.js), 4 × uint8 цвет (корень из четверти) и тень; дальше индексы */
 export const BAKED = ["mug", "tv", "brain", "duck", "torch", "horn", "lens", "mirror", "rock1", "rock2", "extinguisher", "roadCone", "speaker", "floppy", "suitcase", "crabExtra", "bombExtra", "catFur", "catHeadFur",
-    "bigFoot", "ufo", "pilot", "iceBlock", "iceCracks", "iceCap", "shard1", "shard2", "shard3", "giftBox", "giftLid"];
+    "bigFoot", "ufo", "pilot", "iceBlock", "iceCracks", "iceCap", "shard1", "shard2", "shard3", "splinter1", "splinter2", "splinter3", "giftBox", "giftLid"];
 
 // Не загрузились — приколы рисуют прежние модели движка
 export const baked = { ready: false };
