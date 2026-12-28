@@ -156,7 +156,7 @@ test('nobody solved it: everyone gets one division', () => {
   const room = race(), [a, b] = room.seats;
   for (const seat of room.seats) Object.assign(seat, { finishedAt: 9, finished: true });
   closeRaceRound(room);
-  assert.deepEqual([a.cards.charge, b.cards.charge], [0, 0]);
+  assert.deepEqual([a.cards.charge, b.cards.charge], [1, 1]);
 });
 
 test('debuff hits, then the target gets a breather', () => {
