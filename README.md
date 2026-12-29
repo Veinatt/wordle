@@ -23,7 +23,7 @@ When the round is over, a tyrannosaur in sunglasses acts out how it went.
 
 | Mode | Players | How it works |
 | --- | --- | --- |
-| **Race** (online) | 2–4 | One word for everybody, five rounds. The host decides what wins a round: the fewest tries or the fastest answer. If speed counts, the round ends with the first correct answer; otherwise, once somebody finishes, the others have a minute left |
+| **Race** (online) | 2–4 | One word for everybody, five rounds. The host decides what wins a round: the fewest tries or the fastest answer. If speed counts, the round ends with the first correct answer; otherwise, once somebody finishes, the others have a minute left. Empty seats can go to bots with three levels of skill; a friend who joins takes a bot's seat, even in the middle of a match |
 | **Take turns** (online) | 2 | One player sets a word, the other guesses it, then they swap |
 | **Against the bot** | 1 | Word after word, with a winning streak. Every third win in a row earns a hint |
 | **One device** | 2 | Type a word, pass the phone |

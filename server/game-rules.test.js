@@ -292,12 +292,12 @@ test('fun mode is off by default and belongs to the current host', () => {
 
 test('waiting room takes new settings one by one', () => {
   const room = { ...raceRoom(2), raceGoal: 'accuracy', cards: true };
-  assert.deepEqual(roomSettings(room), { wordLength: 5, raceGoal: 'accuracy', cards: true });
+  assert.deepEqual(roomSettings(room), { wordLength: 5, raceGoal: 'accuracy', cards: true, bots: 'off' });
 
   assert.equal(changeSettings(room, { wordLength: 7 }), '');
   assert.equal(changeSettings(room, { raceGoal: 'speed' }), '');
   assert.equal(changeSettings(room, { cards: false }), '');
-  assert.deepEqual(roomSettings(room), { wordLength: 7, raceGoal: 'speed', cards: false });
+  assert.deepEqual(roomSettings(room), { wordLength: 7, raceGoal: 'speed', cards: false, bots: 'off' });
 
   // Поля, по которым комнату рисует ещё не обновлённая страница
   const view = buildRaceState(room, 'p2');
@@ -318,7 +318,7 @@ test('bad settings change nothing', () => {
     { cards: false, wordLength: 99 }, { raceGoal: 'speed', cards: 1 }, {}
   ]) {
     assert.notEqual(changeSettings(room, bad), '', JSON.stringify(bad));
-    assert.deepEqual(roomSettings(room), { wordLength: 5, raceGoal: 'accuracy', cards: true }, JSON.stringify(bad));
+    assert.deepEqual(roomSettings(room), { wordLength: 5, raceGoal: 'accuracy', cards: true, bots: 'off' }, JSON.stringify(bad));
   }
 });
 
@@ -350,12 +350,12 @@ test('settings are locked during a match and wait for the next one after it', ()
   // Итоги показывают сыгранный матч, выбор виден отдельно
   const view = buildRaceState(room, 'p2');
   assert.deepEqual([view.wordLength, view.randomLength, view.raceGoal, view.cards], [5, false, 'accuracy', false]);
-  assert.deepEqual(view.settings, { wordLength: 'random', raceGoal: 'speed', cards: true });
+  assert.deepEqual(view.settings, { wordLength: 'random', raceGoal: 'speed', cards: true, bots: 'off' });
 
   startRaceRound(room, 'корабль', { newMatch: true, now: 0 });
   assert.deepEqual([room.wordLength, room.randomLength, room.raceGoal, room.cards], [7, true, 'speed', true]);
   assert.ok(room.seats.every(seat => seat.cards));
-  assert.deepEqual(roomSettings(room), { wordLength: 'random', raceGoal: 'speed', cards: true });
+  assert.deepEqual(roomSettings(room), { wordLength: 'random', raceGoal: 'speed', cards: true, bots: 'off' });
   assert.equal('next' in room, false);
 });
 

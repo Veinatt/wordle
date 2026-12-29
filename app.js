@@ -127,7 +127,7 @@
         maxPlayers: 4,
         hostId: null,
         raceGoal: "accuracy",
-        settings: null, // с чем начнётся матч: { wordLength, raceGoal, cards }
+        settings: null, // с чем начнётся матч: { wordLength, raceGoal, cards, bots }
         shared: false, // код или ссылку уже скопировали: друзья могут прийти
         myScore: 0,
         opponentScore: 0,
@@ -195,12 +195,16 @@
     /* ---- С чем откроется новая комната: хост меняет это уже в лобби, игра помнит последнее ---- */
     const RACE_GOAL_KEY = "wordle-race-goal-v1"; // "accuracy" — на точность, "speed" — на скорость
     const CARDS_KEY = "wordle-cards-v1"; // "on" или "off"
+    const BOTS_KEY = "wordle-bots-v1"; // "off", "easy", "normal" или "hard"
     const chosen = {
         wordLength: loadWordLength(),
         raceGoal: "accuracy",
-        cards: true
+        cards: true,
+        bots: "off"
     };
     try {
+        const bots = localStorage.getItem(BOTS_KEY);
+        if (["easy", "normal", "hard"].includes(bots)) chosen.bots = bots;
         if (localStorage.getItem(RACE_GOAL_KEY) === "speed") chosen.raceGoal = "speed";
         chosen.cards = localStorage.getItem(CARDS_KEY) !== "off";
     } catch (e) {}
@@ -211,6 +215,7 @@
             localStorage.setItem(WORD_LENGTH_KEY, String(chosen.wordLength));
             localStorage.setItem(RACE_GOAL_KEY, chosen.raceGoal);
             localStorage.setItem(CARDS_KEY, chosen.cards ? "on" : "off");
+            localStorage.setItem(BOTS_KEY, chosen.bots);
         } catch (e) {}
         renderChosen();
     }
@@ -970,7 +975,7 @@
             time: race && me ? (lastRoundResult(me) || {}).time ?? null : null,
             took: race && state.winner === state.role,
             matchOver: race && state.matchOver,
-            players: activePlayers().length,
+            players: people().length, // боты достижений за победу над людьми не дают
             sweep: !!me && me.score === state.totalRounds,
             comeback: wins.slice(0, 2).every(id => id !== state.role && id !== "draw")
         };
@@ -1427,6 +1432,10 @@
             } else if (mine.to === me && mine.outcome !== "hit") award(mine.outcome);
             if (mine.victim === me) suffer(e.kind);
             else if (mine.outcome === "blocked" && mine.to === me) fun("blocked");
+            // Отвечает тот, чьим именем подписана карта: настоящего бросавшего бот не выдаст
+            const seat = id => state.players.find(p => p.id === id), hurt = hits.map(h => seat(h.victim)).find(p => p && p.bot);
+            if (mine.victim === me) botSays(seat(e.from), "attack");
+            else if (hurt) botSays(hurt, "hurt");
         }
     }
 
@@ -1882,6 +1891,7 @@
         const prevHost = state.hostId;
         const prevRound = state.round;
         const prevGuessCount = state.guesses.length;
+        const prevPlayers = state.roomId === s.roomId ? state.players : [];
         const wasCrab = cursed("crab"), swaps = (state.my && state.my.swaps) || 0;
 
         state.serverState = s.state;
@@ -1966,6 +1976,7 @@
         }
 
         updateScreen();
+        if (state.mode === "network" && prevState === "playing" && s.state === "playing" && prevRound === state.round) watchBots(prevPlayers);
 
         /* ---- Лобби ---- */
         if (state.serverState === "waiting") renderLobby(prevState !== "waiting");
@@ -2064,6 +2075,10 @@
         return state.players.filter(p => p.id !== state.role);
     }
 
+    function people() {
+        return activePlayers().filter(p => !p.bot);
+    }
+
     // Без имени: вдвоём — «Соперник», в большой комнате — «Игрок N»
     function playerName(p) {
         if (p.id === state.role) return "Вы";
@@ -2106,9 +2121,9 @@
         panel.show({
             title,
             settings: state.settings,
-            keys: race ? ["wordLength", "raceGoal", "cards"] : ["cards"],
+            keys: race ? ["wordLength", "raceGoal", "cards", ...("bots" in state.settings ? ["bots"] : [])] : ["cards"],
             mine: amHost(),
-            crowd: race && activePlayers().length > 1
+            crowd: race && people().length > 1
         });
     }
 
@@ -2123,7 +2138,8 @@
         }
     }
 
-    let lobbySeats = {}; // кто сидел на местах при прошлой отрисовке: номер → id
+    let lobbySeats = {}; // кто сидел на местах при прошлой отрисовке: номер → кто
+    const seatKey = p => p.id + (p.bot || ""); // на месте бота может оказаться человек
 
     function renderLobby(entered) {
         const race = state.gameMode === "race", host = amHost(), others = activePlayers().filter(p => p.id !== state.role);
@@ -2172,12 +2188,16 @@
                 seat.textContent = "Свободно";
                 return seat;
             }
-            seats[p.number] = p.id;
+            seats[p.number] = seatKey(p);
             const notes = [me && "вы", p.id === state.hostId && "хост", !p.online && "не в сети"].filter(Boolean);
-            seat.append(el("b", "", p.name || `Игрок ${p.number}`), el("small", "", notes.join(", ") || "на месте"));
-            if (known && lobbySeats[p.number] !== p.id) {
+            seat.append(el("b", "", p.name || `Игрок ${p.number}`), el("small", "", p.bot ? "бот" : notes.join(", ") || "на месте"));
+            if (p.bot) {
+                seat.classList.add("bot");
+                seat.prepend(window.WordleBots.face(p.bot));
+            }
+            if (known && lobbySeats[p.number] !== seatKey(p)) {
                 turnOver(seat);
-                hear(`Новый игрок: ${playerName(p)}`);
+                if (!p.bot) hear(`Новый игрок: ${playerName(p)}`);
             }
             return seat;
         }));
@@ -2226,7 +2246,7 @@
         } else if (state.gameMode === "turn") {
             label = isNetworkSetter() ? "Следующий раунд" : "Следующий раунд — загадать слово";
         } else {
-            const active = activePlayers(), count = active.filter(p => p.ready).length;
+            const active = people(), count = active.filter(p => p.ready).length; // боты готовы всегда
             label = ready ? "Вы готовы" : state.matchOver ? "Сыграть ещё раз" : "Следующий раунд";
             if (active.length === 2) label += ready ? ", ждём соперника…" : count ? " (соперник готов)" : "";
             else if (count) label += ready ? `, ждём остальных: ${count} из ${active.length}` : ` (готовы ${count} из ${active.length})`;
@@ -2239,9 +2259,9 @@
         nextRoundBtn.replaceChildren(text, ...(leftAlone() ? [] : [el("kbd", "", "Пробел")]));
     }
 
-    // Матч кончился, и все остальные вышли: играть дальше не с кем
+    // Матч кончился, и все остальные вышли: играть дальше не с кем. С ботами можно и одному
     function leftAlone() {
-        return state.gameMode === "race" && state.matchOver && activePlayers().length < 2;
+        return state.gameMode === "race" && state.matchOver && people().length < 2 && (state.settings.bots || "off") === "off";
     }
 
     // Готовность к следующему раунду гонки
@@ -2380,7 +2400,7 @@
       <h2 class="ms-title ${titleClass}">${title}</h2>
       <div class="ms-subtitle">${subtitle}</div>
       <div class="ms-table-wrap">
-        <table class="ms-table" aria-label="Раунды матча">
+        <table class="ms-table${columns.length > 2 ? " many" : ""}" aria-label="Раунды матча">
           <thead><tr><th>Раунд</th>${headHtml}</tr></thead>
           <tbody>${rowsHtml}<tr class="ms-total"><td class="ms-round" role="rowheader">Побед</td>${totalHtml}</tr></tbody>
         </table>
@@ -2504,6 +2524,7 @@
                 (isRoundOver() && state.winner === p.id ? " winner" : ""));
             wrap.setAttribute("aria-label", `${playerName(p)}: ${status}`);
             const label = el("div", "opponent-board-label");
+            if (p.bot) label.append(window.WordleBots.face(p.bot));
             label.append(el("span", "opp-name", playerName(p)),
                 ...(state.cards && !p.left ? [rivalHand(p.cards)] : []), el("span", "opp-status", status));
             const board = el("div", "opponent-board");
@@ -2515,8 +2536,38 @@
                 board.append(rowEl);
             }
             wrap.append(label, board);
+            if (botTalk[p.id]) wrap.append(el("div", "bot-talk", botTalk[p.id].text));
             opponentBoardsEl.append(wrap);
         });
+    }
+
+    /* ---- Реплики ботов: облачко на доске и голос. Говорит один за раз и не чаще, чем раз в несколько секунд ---- */
+    const TALK_LIFE = 2600, TALK_PAUSE = 6000;
+    let botTalk = {}, talkedAt = 0;
+
+    function botSays(p, what, options) {
+        if (!p || !p.bot || state.serverState !== "playing" || Date.now() - talkedAt < TALK_PAUSE) return;
+        const text = window.WordleBots.say(p.bot, what, options);
+        if (!text) return;
+        talkedAt = Date.now();
+        const talk = botTalk[p.id] = { text };
+        renderOpponentBoards();
+        setTimeout(() => {
+            if (botTalk[p.id] !== talk) return;
+            delete botTalk[p.id];
+            if (inGameState()) renderOpponentBoards();
+        }, TALK_LIFE);
+    }
+
+    // Что изменилось у соперников с прошлого состояния: бот закончил, человек сел за бота или ушёл
+    function watchBots(before) {
+        for (const p of opponents()) {
+            const was = before.find(q => q.id === p.id);
+            if (!was || p.left) continue;
+            if (was.bot && !p.bot) note(`${playerName(p)} теперь вместо бота`, 3600);
+            else if (!was.bot && p.bot) note(`Вместо ${was.name || "игрока"} играет ${p.name}`, 3600);
+            else if (p.finished && !was.finished) botSays(p, p.solved ? "solved" : "failed", { first: !state.players.some(q => q !== p && q.solved) });
+        }
     }
 
     // Сколько карт у соперника: три прямоугольника, полные — занятые

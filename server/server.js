@@ -17,6 +17,7 @@ import {
   validateWord,
   parseWordLength,
   parseRaceGoal,
+  parseBots,
   roomSettings,
   changeSettings,
   seatById,
@@ -28,6 +29,10 @@ import {
   PRANKS,
   PRANK_PAUSE_MS,
   removeRaceSeat,
+  humanSeats,
+  seatBots,
+  sitDown,
+  botTakesSeat,
   isRaceDecided,
   addRaceGuess,
   allRaceReady,
@@ -47,6 +52,9 @@ import {
   rewardGuess,
   playCard
 } from './cards.js';
+import {
+  stepBot
+} from './bots.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -76,6 +84,7 @@ const httpServer = createServer(app);
 const ALLOWED_ORIGIN = (process.env.FRONTEND_URL || '').replace(/\/+$/, '') || '*'; // адрес из браузера копируют с чертой на конце
 const DISCONNECT_GRACE_MS = Number(process.env.DISCONNECT_GRACE_MS) || 25000;
 const RACE_FINISH_LIMIT_MS = Number(process.env.RACE_FINISH_LIMIT_MS) || 60 * 1000;
+const BOT_SPEED = Number(process.env.BOT_SPEED) || 1; // во сколько раз боты быстрее обычного: для проверок
 const ROOMS_FILE = process.env.ROOMS_FILE || path.join(__dirname, 'data', 'rooms.json');
 // Без O и 0, I и 1: на слух и на глаз их путают
 const ROOM_ID_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -184,7 +193,7 @@ function restoreRooms() {
         scheduleRaceFinish(room);
       }
       // Кто не вернётся после перезапуска, не должен держать остальных
-      for (const seat of activeSeats(room)) scheduleSeatRemoval(room, seat);
+      for (const seat of humanSeats(room)) scheduleSeatRemoval(room, seat);
     }
     if (rooms.size) console.log(`Восстановлено комнат: ${rooms.size}`);
   } catch (e) {
@@ -214,12 +223,13 @@ function isSocketConnected(socketId) {
 }
 
 function isSeatOnline(seat) {
-  return isSocketConnected(seat.socket);
+  return !!seat.bot || isSocketConnected(seat.socket);
 }
 
+// Хватает ли игроков в соревновании, решает allRaceReady: после матча ботов может ещё не быть за столом
 function everyoneOnline(room) {
   const seats = activeSeats(room);
-  return seats.length >= 2 && seats.every(isSeatOnline);
+  return (room.mode === 'race' || seats.length >= 2) && seats.every(isSeatOnline);
 }
 
 function otherSeats(room, seat) {
@@ -310,11 +320,12 @@ function deleteRoom(room) {
 
 function removePlayer(room, seat) {
   clearDisconnectTimer(room, seat.id);
-  if (room.mode === 'race') removeRaceSeat(room, seat.id);
-  else room.seats = room.seats.filter(s => s !== seat);
+  if (room.mode !== 'race') room.seats = room.seats.filter(s => s !== seat);
+  else if (!botTakesSeat(room, seat)) removeRaceSeat(room, seat.id);
 
+  // Без людей боты комнату не держат
   const rest = activeSeats(room);
-  if (!rest.length) {
+  if (!rest.some(s => !s.bot)) {
     deleteRoom(room);
     persistRooms();
     return;
@@ -382,6 +393,68 @@ function emitState(room) {
   else emitTurnState(room);
   persistRooms();
 }
+
+// Засчитывает попытку и смотрит, не кончился ли раунд. Первый закончивший запускает остальным минуту
+function raceGuess(room, seat, word, by) {
+  addRaceGuess(room, seat, word, {
+    by
+  });
+  if (isRaceDecided(room)) {
+    finishRaceRound(room);
+  } else if (seat.finished && !room.raceFinishDeadline) {
+    room.raceFinishDeadline = Date.now() + RACE_FINISH_LIMIT_MS;
+    scheduleRaceFinish(room);
+  }
+}
+
+// own — карта твоя, даже если подписана чужим именем
+function announceCard(room, seat, event) {
+  // Кому вернул бумеранг, остальным не говорим: под чужим именем это выдало бы бросавшего
+  const hide = e => e.outcome === 'returned' ? { ...e, victim: null } : e;
+  emitToSeats(otherSeats(room, seat), 'card', event.hits ? { ...event, hits: event.hits.map(hide) } : hide(event));
+  emitToSeats([seat], 'card', {
+    ...event,
+    own: true
+  });
+}
+
+/* ---- Боты: раз в полсекунды каждый решает, не пора ли что-то сделать. Ходят по тем же правилам, что и люди ---- */
+const BOT_TICK_MS = 500;
+
+function moveBot(room, seat) {
+  const move = stepBot(room, seat, {
+    words: answersByLength[room.wordLength],
+    speed: BOT_SPEED
+  });
+  if (!move) return;
+  if (move.do === 'guess') {
+    if (!move.word) return;
+    raceGuess(room, seat, move.word);
+    emitState(room);
+  } else if (move.do === 'catch') {
+    if (!catchCard(room, seat, move.drop, move.kind).error) emitState(room);
+  } else {
+    const { error, event, gift } = playCard(room, seat, move.card, move.target, move);
+    if (error) return; // не вышло — попробует в другой раз
+    if (gift) raceGuess(room, seatById(room, gift.to), gift.word, event.from);
+    emitState(room);
+    if (event) announceCard(room, seat, event);
+  }
+}
+
+setInterval(() => {
+  for (const room of rooms.values()) {
+    if (room.mode !== 'race' || room.closed) continue;
+    for (const seat of room.seats) {
+      if (!seat.bot || seat.left || room.state !== 'playing') continue;
+      try {
+        moveBot(room, seat);
+      } catch (e) {
+        console.error('[bot]', e);
+      }
+    }
+  }
+}, BOT_TICK_MS);
 
 restoreRooms();
 
@@ -467,6 +540,13 @@ io.on('connection', (socket) => {
         error: 'Некорректный режим соревнования'
       });
     }
+    const bots = parseBots(payload.bots);
+    if (!bots) {
+      logReject('create-race-room', 'bad bots');
+      return cb({
+        error: 'Некорректный запрос'
+      });
+    }
     const randomLength = wordLength === 'random';
     if (!pickAnswer(randomLength ? MIN_WORD_LENGTH : wordLength)) {
       return cb({
@@ -486,6 +566,7 @@ io.on('connection', (socket) => {
       wordLength: randomLength ? null : wordLength,
       randomLength,
       raceGoal,
+      bots,
       maxTries: MAX_TRIES,
       state: 'waiting',
       round: 1,
@@ -499,6 +580,7 @@ io.on('connection', (socket) => {
     };
     const seat = addRaceSeat(room, token, socket.id, payload.name);
     room.hostId = seat.id;
+    seatBots(room);
     rooms.set(room.id, room);
     enterRoom(socket, room, token);
     cb({
@@ -530,10 +612,11 @@ io.on('connection', (socket) => {
     const own = seatBySocket(room, socket.id);
     if (own) return cb({ ok: true, roomId, role: own.id, token: own.token });
     const maxPlayers = room.mode === 'race' ? MAX_RACE_PLAYERS : 2;
-    if (activeSeats(room).length >= maxPlayers) return cb({
+    if ((room.mode === 'race' ? humanSeats(room) : activeSeats(room)).length >= maxPlayers) return cb({
       error: 'Комната уже заполнена'
     });
-    if (room.state !== 'waiting') return cb({
+    // За бота можно сесть и посреди матча
+    if (room.state !== 'waiting' && !activeSeats(room).some(s => s.bot)) return cb({
       error: 'Игра уже идёт'
     });
     // Прежнее место отдаём, только когда новое точно есть
@@ -542,7 +625,7 @@ io.on('connection', (socket) => {
     const token = genToken();
     let seat;
     if (room.mode === 'race') {
-      seat = addRaceSeat(room, token, socket.id, payload.name);
+      seat = sitDown(room, token, socket.id, payload.name);
     } else {
       seat = {
         id: 'guest',
@@ -736,19 +819,6 @@ io.on('connection', (socket) => {
     emitState(room);
   }
 
-  // Засчитывает попытку и смотрит, не кончился ли раунд. Первый закончивший запускает остальным минуту
-  function raceGuess(room, seat, word, by) {
-    addRaceGuess(room, seat, word, {
-      by
-    });
-    if (isRaceDecided(room)) {
-      finishRaceRound(room);
-    } else if (seat.finished && !room.raceFinishDeadline) {
-      room.raceFinishDeadline = Date.now() + RACE_FINISH_LIMIT_MS;
-      scheduleRaceFinish(room);
-    }
-  }
-
   function handleRaceGuess(room, seat, word, cb) {
     if (room.state !== 'playing') {
       return cb({
@@ -788,7 +858,7 @@ io.on('connection', (socket) => {
     emitState(room);
   }
 
-  // Настройки комнаты: { wordLength?, raceGoal?, cards? } — что прислали, то и меняем
+  // Настройки комнаты: { wordLength?, raceGoal?, cards?, bots? } — что прислали, то и меняем
   on('set-room-settings', (data, cb) => {
     if (typeof cb !== 'function') return;
     const payload = asPayload(data);
@@ -888,16 +958,7 @@ io.on('connection', (socket) => {
       ok: true,
       ...result
     });
-    // own — карта твоя, даже если подписана чужим именем
-    if (event) {
-      // Кому вернул бумеранг, остальным не говорим: под чужим именем это выдало бы бросавшего
-      const hide = e => e.outcome === 'returned' ? { ...e, victim: null } : e;
-      emitToSeats(otherSeats(room, seat), 'card', event.hits ? { ...event, hits: event.hits.map(hide) } : hide(event));
-      socket.emit('card', {
-        ...event,
-        own: true
-      });
-    }
+    if (event) announceCard(room, seat, event);
   });
 
   // Разовый прикол от хоста. Кто его устроил, остальным не сообщаем
@@ -1061,7 +1122,7 @@ setInterval(() => {
     const lastActivity = room.lastActivity || room.createdAt;
     const idle = now - lastActivity;
     // Пока хоть кто-то на связи, комната ждёт друзей сколько угодно
-    if (!room.seats.some(isSeatOnline) && idle > 10 * 60 * 1000) deleteRoom(room);
+    if (!room.seats.some(s => !s.bot && isSeatOnline(s)) && idle > 10 * 60 * 1000) deleteRoom(room);
   }
   persistRooms();
 }, 60 * 1000);
