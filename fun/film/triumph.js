@@ -97,7 +97,7 @@ export const arrest = {
         g.restore();
     },
     cues: [
-        [.05, s => s.heli(4.6)], [.1, s => s.spy(1.6)], [1.74, s => s.gasp()], [1.85, s => s.siren(5)], [1.95, s => s.say("Стоять! Полиция слов!")], [2.7, s => s.chase(1.6)], [4.32, s => s.skid(.45)], [4.95, s => s.clink()], [5.5, s => s.clink()], [5.8, s => s.clink()], [6.3, s => s.clatter()],
+        [.05, s => s.heli(4.6)], [.1, s => s.spy(1.6)], [1.74, s => s.gasp()], [1.85, s => s.siren(5)], [1.95, s => s.police()], [2.7, s => s.chase(1.6)], [4.32, s => s.skid(.45)], [4.95, s => s.clink()], [5.5, s => s.clink()], [5.8, s => s.clink()], [6.3, s => s.clatter()],
         [7.3, s => s.shutter()], [7.9, s => s.shutter()], [8.5, s => s.shutter()], [8.95, s => s.stamp()]
     ],
     draw(t, k) {

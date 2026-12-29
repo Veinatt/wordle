@@ -85,7 +85,7 @@
     }
 
     // Титр перед мультиком, как в немом кино
-    const CARD = 1.5;
+    const CARD = 1.5, PATIENCE = 2.5; // титр и сколько ещё он готов ждать видео
     function drawCard(text, t, W, H, u) {
         const w = Math.min(W - 32, 92 * u), h = Math.min(H * .5, 58 * u), k = seg(t, 0, .15) * (1 - seg(t, CARD - .12, CARD)), x = Math.sin(t * 61) * .12 * u, y = Math.sin(t * 47) * .16 * u;
         g.fillStyle = "#0c0b0a";
@@ -180,6 +180,8 @@
                     scene.shownAt = t;
                     scene.start = t + (scene.card ? CARD : 0);
                 } else if (gap > .25) scene.start += gap - .05;
+                // Видео ещё грузится — титр стоит. Не дождались — мультик нарисует движок
+                if (scene.card && Film.loading && t > scene.start - .2 && t < scene.shownAt + CARD + PATIENCE) scene.start = t + .2;
                 const q = t - scene.start, S = scene.S;
                 // Засчитываем, когда мультик начался: пропущенный титр не в счёт
                 if (q >= 0 && scene.id && !scene.shown) {
@@ -227,7 +229,8 @@
         const solid = Film.ready;
         hold = null;
         held = 0;
-        scene = { id: solid ? id : "", S: solid ? Film.start(id, info) : finale(info.won, info.word), start: null, cue: 0, shown: false, card: solid ? card : "" };
+        scene = { id: solid ? id : "", S: solid ? Film.start(id, info) : finale(info.won, info.word), start: null, cue: 0, shown: false, card: solid ? card || (Film.clip ? Film.names[id] : "") : "" };
+        A.prepare(scene.S.cues || []);
         canvas.classList.add("on");
         if (scene.card) A.shutter();
         loop();
@@ -572,7 +575,7 @@
         // Карта соперника действует всегда: выключателем от неё не спрятаться.
         // Кому движение вредно, тому вместо тряски забываются цвета.
         // Пока грузится трёхмерный движок, карта ждёт его: иначе вместо неё выпала бы случайная неприятность
-        debuff(kind, patience = 30) {
+        debuff(kind, patience = 45) {
             stop();
             clearTimeout(waiting);
             // Краб, чёрная дыра и подарок работают и без движения: их показывает сама игра

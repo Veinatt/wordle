@@ -39,7 +39,7 @@ Words have 4 to 7 letters, and the length can be random every round. A room is o
 
 ## Cards
 
-Most of the shouting happens because of these. New letters fill your charge meter: half a point for a yellow one, a point for a green one. Three points send two cards flying over the board, and you can catch only one of them. A card either helps you or spoils somebody else's round.
+Most of the shouting happens because of these. New letters fill your charge meter: half a point for a yellow one, a point for a green one. Winning a race round fills the meter, losing one gives a point. Three points send two cards flying over the board, and you can catch only one of them. A card either helps you or spoils somebody else's round.
 
 <table>
 <tr>

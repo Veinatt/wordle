@@ -1,5 +1,5 @@
 import { normalize, evaluate } from './evaluate.js';
-import { dealCards, nextRoundCards, fillCharge, rewardGuess, dropMasks, viewCards, countCards } from './cards.js';
+import { dealCards, nextRoundCards, rewardRound, rewardGuess, dropMasks, viewCards, countCards } from './cards.js';
 
 export { normalize, evaluate } from './evaluate.js';
 
@@ -266,8 +266,8 @@ export function closeRaceRound(room) {
     const best = Math.max(...seats.map(s => s.score));
     room.matchOver = true;
     room.matchWinners = seats.filter(s => s.score === best).map(s => s.id);
-  } else if (winnerSeat) {
-    fillCharge(room, winnerSeat); // награда за раунд: в начале следующего вылетят две карты
+  } else {
+    rewardRound(room, activeSeats(room), winnerSeat); // у победителя в начале следующего раунда вылетят две карты
   }
 }
 
