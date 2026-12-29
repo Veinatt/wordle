@@ -791,7 +791,7 @@ function gym(t) {
         for (const d of [-1.2, 0, 1.2]) put("box", box(-10 + i * 4.4 + d, 5.2, -4.84, .10, 1.6, .08), C.white, MAT.gloss);
     }
     for (const x of [-4.6, 6.4]) sign(box(x, 3.1, -4.86, 5.0, 1.25, 1), [0, 0, 1024, 256]);
-    for (let i = 0; i < 9; i++) put("limb", box(-8 + i * .3, 1.5, -4.75, .03, 2.4, .03), C.wood, MAT.wood);
+    for (let i = 0; i < 9; i++) put("limb", box(-10.2 + i * .3, 1.5, -4.75, .03, 2.4, .03), C.wood, MAT.wood);
 }
 export const domino = {
     name: "Не сложилось", T: 10.6, cuts: [2.6, 5.15, 7.6],

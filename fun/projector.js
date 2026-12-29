@@ -71,6 +71,14 @@
             movie.frame(t, W, H);
             movie.ink(g, t, W, H);
         },
+        // У мультика есть готовое видео; loading — оно ещё не готово играть без остановок
+        get clip() {
+            return !!(movie && movie.clip);
+        },
+        get loading() {
+            const v = this.clip && movie.clip.v;
+            return !!v && !v.error && v.readyState < 4;
+        },
         hide() {
             show(false);
             if (movie) movie.stop();
