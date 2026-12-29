@@ -97,7 +97,7 @@ export const arrest = {
         g.restore();
     },
     cues: [
-        [.05, s => s.heli(4.6)], [.1, s => s.spy(1.6)], [1.74, s => s.gasp()], [1.85, s => s.siren(5)], [1.95, s => s.police()], [2.7, s => s.chase(1.6)], [4.32, s => s.skid(.45)], [4.95, s => s.clink()], [5.5, s => s.clink()], [5.8, s => s.clink()], [6.3, s => s.clatter()],
+        [.05, s => s.heli(4.6)], [.1, s => s.spy(1.6)], [1.85, s => s.siren(5)], [2.7, s => s.chase(1.6)], [4.32, s => s.skid(.45)], [4.95, s => s.clink()], [5.5, s => s.clink()], [5.8, s => s.clink()], [6.3, s => s.clatter()],
         [7.3, s => s.shutter()], [7.9, s => s.shutter()], [8.5, s => s.shutter()], [8.95, s => s.stamp()]
     ],
     draw(t, k) {
@@ -234,7 +234,7 @@ export const champion = {
         ["1", "2", "3"].forEach((n, i) => text(g, n, 128 + i * 256, 128, 210, "#ffe9a8", { line: "#5b1016", width: 18 }));
     },
     cues: [
-        [.05, s => { s.cheer(2.4); s.epic(2.1); }], [2.2, s => s.grunt()], [2.72, s => s.grunt()], [2.98, s => s.clunk()], [3.52, s => s.chomp()], [3.98, s => s.whoosh()], [4.42, s => s.clunk()], [4.8, s => s.fanfare()], [4.85, s => s.cheer(1.6)], [5.1, s => s.firework()], [6.0, s => { s.whoosh(); s.whistleUp(.6); }], [6.9, s => s.whistleDown(.5)], [7.4, s => { s.boom(.8); s.thud(); }],
+        [.05, s => { s.cheer(2.4); s.epic(2.1); }], [2.98, s => s.clunk()], [3.52, s => s.chomp()], [3.98, s => s.whoosh()], [4.42, s => s.clunk()], [4.8, s => s.fanfare()], [4.85, s => s.cheer(1.6)], [5.1, s => s.firework()], [6.0, s => { s.whoosh(); s.whistleUp(.6); }], [6.9, s => s.whistleDown(.5)], [7.4, s => { s.boom(.8); s.thud(); }],
         [8.2, s => s.epic(2.3)], [8.5, s => s.firework()], [9.2, s => s.firework()], [9.72, s => s.clunk()]
     ],
     draw(t, k) {
@@ -670,7 +670,7 @@ export const knockout = {
         text(g, "БОКС", 256, 324, 84, "#e8dcb4", { fit: 300 });
     },
     cues: [
-        [.05, s => s.cheer(2)], [.2, s => s.bell(1)], [2.35, s => s.whoosh()], [2.7, s => s.whoosh()], [3.05, s => s.whoosh()], [4.42, s => s.whoosh()], [5.0, s => s.creak(.5)], [5.62, s => { s.boing(); s.punch(); s.bass(); s.slow(1); }], [6.0, s => s.scream()],
+        [.05, s => s.cheer(2)], [.2, s => s.bell(1)], [2.35, s => s.whoosh()], [2.7, s => s.whoosh()], [3.05, s => s.whoosh()], [4.42, s => s.whoosh()], [5.0, s => s.creak(.5)], [5.62, s => { s.boing(); s.punch(); s.bass(); s.slow(1); }], 
         [6.95, s => s.thud()], [7.0, s => s.crowd(2.4)], [7.2, s => s.bell(1)], [7.55, s => s.bell(1)], [7.9, s => s.bell(3)], [8.1, s => s.fanfare()], [9.18, s => { s.boing(); s.punch(); }], [9.68, s => { s.thud(); s.boom(.4); }]
     ],
     draw(t, k) {

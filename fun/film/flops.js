@@ -57,7 +57,7 @@ export const duel = {
         text(g, "БАХ!", 704, 136, 160, "#d42a22", { fit: 340 });
     },
     cues: [
-        [.05, s => s.wind(2.4)], [.45, s => s.whistling()], [2.55, s => s.bell()], [3.6, s => s.bell()], [4.65, s => s.bass()], [4.85, s => s.grunt()], [5.42, s => s.grunt()], [5.85, s => s.hm()], [6.25, s => s.whoosh()], [6.6, s => s.whoosh()], [SHOT, s => { s.pop(); s.whoosh(); }], [STUCK, s => s.slurp()],
+        [.05, s => s.wind(2.4)], [.45, s => s.whistling()], [2.55, s => s.bell()], [3.6, s => s.bell()], [4.65, s => s.bass()], [6.25, s => s.whoosh()], [6.6, s => s.whoosh()], [SHOT, s => { s.pop(); s.whoosh(); }], [STUCK, s => s.slurp()],
         [8.2, s => s.whistleDown(.35)], [SAT, s => { s.thud(); s.stomp(); }], [9.2, s => s.clink()], [BANG - .12, s => s.tick()], [BANG, s => s.squeak(1)], [BANG + .3, s => s.womp()]
     ],
     draw(t, k) {
@@ -197,7 +197,7 @@ export const titanic = {
         text(g, "МЕСТ НЕТ", 256, 68, 84, "#8f1d12", { fit: 460 });
     },
     cues: [
-        [.05, s => { s.wind(2.6); s.epic(2.6); }], [.75, s => s.yeehaw()], [1.75, s => s.squeak(1.2)], [2.75, s => s.bass()], [3.1, s => s.bell()], [3.35, s => s.bell()], [4.02, s => s.scream()], [CRASH, s => { s.boom(1.2); s.crash(); }], [5.3, s => s.crumble(1.3)], [5.8, s => s.screamCrowd(1)], [6.1, s => s.splash()],
+        [.05, s => { s.wind(2.6); s.epic(2.6); }], [1.75, s => s.squeak(1.2)], [2.75, s => s.bass()], [3.1, s => s.bell()], [3.35, s => s.bell()], [CRASH, s => { s.boom(1.2); s.crash(); }], [5.3, s => s.crumble(1.3)], [5.8, s => s.screamCrowd(1)], [6.1, s => s.splash()],
         [6.8, s => s.dirge(2.4)], [7.42, s => s.clunk()], [8.3, s => s.bubble(.9)], [9.0, s => s.drip()], [RISE, s => { s.splash(); s.scratch(); }], [10.1, s => s.drip()]
     ],
     draw(t, k) {
@@ -413,8 +413,8 @@ const BONK = 8.55, AGAIN = 9.45;
 export const tower = {
     name: "Башня", T: 10.8, cuts: [2.6, 4.2, SNEEZE - .12, 7.8],
     cues: [
-        [.05, s => s.bossa(2.4)], [.55, s => s.creak(.7)], [1.55, s => s.tick()], [1.85, s => s.tick(true)], [2.08, s => s.clink()], [2.65, s => s.cheer(1.2)], [3.1, s => s.wow()], [4.35, s => s.hm()], [4.72, s => s.gasp()], [5.12, s => s.gasp()], [5.5, s => s.puff()], [5.88, s => s.gasp()],
-        [SNEEZE, s => { s.boom(1); s.whoosh(); s.splash(); }], [6.4, s => { s.clatter(); s.crash(); }], [6.95, s => s.clatter()], [7.9, s => s.crumble(.5)], [8.1, s => s.whistleDown(.42)], [BONK, s => s.bonk()], [8.85, s => s.womp()], [9.9, s => s.gasp()], [10.3, s => s.gasp()]
+        [.05, s => s.bossa(2.4)], [.55, s => s.creak(.7)], [1.55, s => s.tick()], [1.85, s => s.tick(true)], [2.08, s => s.clink()], [2.65, s => s.cheer(1.2)], [5.5, s => s.puff()], 
+        [SNEEZE, s => { s.boom(1); s.whoosh(); s.splash(); }], [6.4, s => { s.clatter(); s.crash(); }], [6.95, s => s.clatter()], [7.9, s => s.crumble(.5)], [8.1, s => s.whistleDown(.42)], [BONK, s => s.bonk()], [8.85, s => s.womp()]
     ],
     draw(t, k) {
         const L = k.chars, n = L.length, m0 = probe(() => at(rex(trs(0, 0, 0, 0, -PI / 2), { ...CALM, t: 0, ...HOLD }).jaw, [0, .08, .80]));

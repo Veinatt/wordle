@@ -188,7 +188,7 @@
                     scene.shown = true;
                     remember(scene.id);
                 }
-                while (scene.cue < S.cues.length && S.cues[scene.cue][0] <= q) S.cues[scene.cue++][1](A);
+                while (scene.cue < scene.cues.length && scene.cues[scene.cue][0] <= q) scene.cues[scene.cue++][1](A);
                 if (q >= S.T) endScene();
                 else drawScene(q, gap, W, H);
                 busy = true;
@@ -230,7 +230,7 @@
         hold = null;
         held = 0;
         scene = { id: solid ? id : "", S: solid ? Film.start(id, info) : finale(info.won, info.word), start: null, cue: 0, shown: false, card: solid ? card || (Film.clip ? Film.names[id] : "") : "" };
-        A.prepare(scene.S.cues || []);
+        scene.cues = A.prepare(scene.S.cues || []);
         canvas.classList.add("on");
         if (scene.card) A.shutter();
         loop();

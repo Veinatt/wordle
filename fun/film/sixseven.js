@@ -160,8 +160,8 @@ export const sixseven = {
         text(g, "6", 64, 956, 110, "#d42a22");
     },
     cues: [
-        [.1, s => s.mumble(1.7)], [.3, s => s.tick()], [.9, s => s.tick()], [1.5, s => s.tick()], [2.1, s => s.tick()], [2.4, s => s.hm()], [2.74, s => s.gasp()], [3.05, s => s.hype(1.7)], [3.2, s => s.creak(1.3)], [4.12, s => s.ding(3)], [4.36, s => s.ding(5)],
-        [YELL, s => { s.sixseven(2.0); s.sixBeat(5.9); s.boom(.8); }], [YELL + .1, s => s.paper()], [5.4, s => s.crash()], [ALL, s => s.sixCrowd(5)], [8.2, s => s.mumble(.5)], [TWITCH, s => s.boing()], [9.35, s => s.boing()], [9.66, s => { s.sixCrowd(8); s.cheer(1.2); }]
+        [.3, s => s.tick()], [.9, s => s.tick()], [1.5, s => s.tick()], [2.1, s => s.tick()], [3.05, s => s.hype(1.7)], [3.2, s => s.creak(1.3)], [4.12, s => s.ding(3)], [4.36, s => s.ding(5)],
+        [YELL, s => { s.sixBeat(5.9); s.boom(.8); }], [YELL + .1, s => s.paper()], [5.4, s => s.crash()], [ALL, s => s.sixCrowd(5)], [TWITCH, s => s.boing()], [9.35, s => s.boing()], [9.66, s => { s.sixCrowd(8); s.cheer(1.2); }]
     ],
     draw(t, k) {
         const L = k.chars, n = L.length, w = K.view.w;

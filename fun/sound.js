@@ -7,6 +7,9 @@
 
     const KEY = "wordle-fun-sound-v1";
     let ctx = null, master = null, bus = null, drive = null, hall = null, echo = null, noiseBuf = null, test = false;
+    // Три дорожки: голоса, эффекты, музыка. bus, drive и echo — выходы той, что звучит сейчас. clock — сдвиг времени при записи для проверки
+    let desk = null, stage = null, clock = 0;
+    const now = () => ctx.currentTime + clock;
     let on = true;
     try {
         on = localStorage.getItem(KEY) !== "0";
@@ -31,14 +34,13 @@
         return ctx.state === "running";
     }
 
-    // Звук → общая шина → компрессор → колонки. Параллельно — эхо зала
+    // Голоса → свой компрессор ┐
+    // Эффекты и музыка → притихают под речь → свой компрессор ┴→ ограничитель → колонки. Параллельно — эхо зала
     function wire(context) {
         ctx = context;
-        const comp = ctx.createDynamicsCompressor(), rate = ctx.sampleRate;
-        comp.threshold.value = -14;
-        comp.ratio.value = 8;
-        master = gain(.5);
-        master.connect(comp).connect(ctx.destination);
+        const rate = ctx.sampleRate, limit = press(-4, 20, .002, .12);
+        master = gain(.62);
+        master.connect(limit).connect(ctx.destination);
         noiseBuf = ctx.createBuffer(1, rate * 2, rate);
         const d = noiseBuf.getChannelData(0);
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -51,23 +53,57 @@
         hall = ctx.createConvolver();
         hall.buffer = tail;
         hall.connect(gain(.9)).connect(master);
-        newBus();
+        // Голосу убираем гул и добавляем разборчивости, фон сжимаем отдельно: удар не должен проглатывать слово
+        const low = ctx.createBiquadFilter(), clear = ctx.createBiquadFilter(), speech = press(-20, 3, .004, .16), back = press(-20, 8, .003, .2);
+        low.type = "highpass";
+        low.frequency.value = 110;
+        clear.type = "peaking";
+        clear.frequency.value = 2900;
+        clear.gain.value = 3.5;
+        low.connect(clear).connect(speech).connect(gain(1.15)).connect(master);
+        back.connect(gain(.8)).connect(master);
+        stage = { voice: low, back };
+        newDesk();
+    }
+
+    function press(threshold, ratio, attack, release) {
+        const c = ctx.createDynamicsCompressor();
+        Object.entries({ threshold, ratio, attack, release }).forEach(([k, v]) => c[k].value = v);
+        return c;
     }
 
     const CURVE = Float32Array.from({ length: 1024 }, (_, i) => Math.tanh((i / 511.5 - 1) * 5));
-    function newBus() {
-        bus = gain(1);
-        bus.connect(master);
-        echo = gain(1);
-        echo.connect(hall);
-        // Гитарный усилитель: перегруз и глухая колонка
-        drive = gain(1.6);
-        const amp = ctx.createWaveShaper(), box = ctx.createBiquadFilter(), low = ctx.createBiquadFilter();
-        amp.curve = CURVE;
-        box.frequency.value = 3600;
-        low.type = "highpass";
-        low.frequency.value = 70;
-        drive.connect(amp).connect(box).connect(low).connect(gain(.24)).connect(bus);
+    // Громкость дорожки и до какой доли она падает, пока говорят
+    const TRACKS = { voice: { vol: 1 }, fx: { vol: .85, under: .3 }, music: { vol: .6, under: .3 } };
+    function newDesk() {
+        desk = {};
+        for (const kind in TRACKS) {
+            const side = kind === "voice" ? stage.voice : stage.back, vol = gain(TRACKS[kind].vol), out = gain(1), echoIn = gain(TRACKS[kind].vol), echoOut = gain(1);
+            vol.connect(out).connect(side);
+            echoIn.connect(echoOut).connect(hall);
+            // Гитарный усилитель: перегруз и глухая колонка
+            const amp = ctx.createWaveShaper(), box = ctx.createBiquadFilter(), low = ctx.createBiquadFilter(), into = gain(1.6);
+            amp.curve = CURVE;
+            box.frequency.value = 3600;
+            low.type = "highpass";
+            low.frequency.value = 70;
+            into.connect(amp).connect(box).connect(low).connect(gain(.24)).connect(vol);
+            desk[kind] = { bus: vol, echo: echoIn, drive: into, faders: [out.gain, echoOut.gain] };
+        }
+        talkEnd = 0;
+        use("fx");
+    }
+    function use(kind) {
+        ({ bus, echo, drive } = desk[kind]);
+        return kind;
+    }
+    // Всё, кроме голоса, притихает на время реплики
+    function duck(t, dur) {
+        for (const kind of ["fx", "music"]) desk[kind].faders.forEach(p => {
+            p.cancelScheduledValues(t);
+            p.setTargetAtTime(TRACKS[kind].under, t, .025);
+            p.setTargetAtTime(1, t + dur, .14);
+        });
     }
 
     // Браузер разрешает звук только после первого нажатия
@@ -123,7 +159,7 @@
     // f — частота или точки [[время, частота], …]; filter — так же
     function tone(f, dur, o = {}) {
         if (!ready()) return;
-        const t = ctx.currentTime + (o.at || 0), osc = ctx.createOscillator();
+        const t = now() + (o.at || 0), osc = ctx.createOscillator();
         osc.type = o.type || "sine";
         osc.detune.value = o.detune || 0;
         glide(osc.frequency, list(f), t);
@@ -141,7 +177,7 @@
 
     function noise(dur, o = {}) {
         if (!ready()) return;
-        const t = ctx.currentTime + (o.at || 0), src = ctx.createBufferSource();
+        const t = now() + (o.at || 0), src = ctx.createBufferSource();
         src.buffer = noiseBuf;
         src.loop = true;
         const points = o.path || [[0, o.from || 1000], [dur, o.to || o.from || 1000]];
@@ -154,7 +190,7 @@
     const A = [760, 1250], O = [480, 880], U = [320, 720], I = [310, 2300], E = [560, 1850];
     function voice(f, dur, o = {}) {
         if (!ready()) return;
-        const t = ctx.currentTime + (o.at || 0), osc = ctx.createOscillator(), out = env(t, dur, { attack: .03, trem: o.rough, ...o });
+        const t = now() + (o.at || 0), osc = ctx.createOscillator(), out = env(t, dur, { attack: .03, trem: o.rough, ...o });
         osc.type = "sawtooth";
         glide(osc.frequency, list(f), t);
         if (o.vib) lfo(osc.frequency, o.vib, t, dur);
@@ -165,7 +201,7 @@
     }
 
     /* ---- Записанные голоса. Все записи лежат в одном файле, list.json говорит, где какая: [начало, длина].
-       Имя — «rex:ой», «man:привет», «laugh». Записей под одним именем несколько, звучит случайная.
+       Имя — «fan:Удар!», «rex:ой», «laugh». Записей под одним именем несколько, звучит случайная.
        Не загрузились — вместо голоса тишина ---- */
     let pack = null, list_ = null, asked = false;
     const takes = new Map(), last = {};
@@ -190,27 +226,96 @@
         }
         return takes.get(name);
     }
+    /* Говорит кто-то один. Мультик заранее знает, кому уступить (см. cast), а в игре второй ждёт до WAIT секунд или молчит.
+       turn — что решено для этой реплики: { late, cut } или { mute } */
+    const WAIT = .3, SOLO = ["laugh", "giggle", "scream", "gasp", "wow", "hm", "grunt", "burp", "mumble", "roar", "snore", "cough", "yeehaw", "meow"];
+    const talks = name => name.includes(":") || SOLO.includes(name);
+    const length = name => list_ && list_[name] ? Math.max(...list_[name].map(([, bytes]) => bytes)) * 8 / 56000 : 0; // записи по 56 кбит/с
+    let turn = null, talkEnd = 0;
+
     // o: at, vol, rate — скорость и высота, wet — эхо, from — с какой записи начать хор
     function speak(name, o = {}) {
-        const all = open(name), asap = ctx.currentTime + (o.at || 0);
+        const all = open(name), leads = talks(name);
         if (!all) return;
+        let asap = now() + (o.at || 0), cut = 0;
+        if (turn) {
+            if (turn.mute && talks(name)) return;
+            if (talks(name)) asap += turn.late || 0;
+            cut = leads && turn.cut || 0;
+        } else if (leads) {
+            const wait = talkEnd - asap;
+            if (wait > WAIT) return;
+            asap += Math.max(0, wait);
+        }
+        const dur = cut || length(name) / (o.rate || 1), { bus: out, echo: hallIn } = desk[talks(name) ? "voice" : "fx"];
+        if (leads) {
+            talkEnd = asap + dur;
+            duck(Math.max(now(), asap - .04), dur);
+        }
         const go = bufs => {
-            if (!bufs.length || ctx.currentTime > asap + .4) return; // распаковалась слишком поздно
+            if (!bufs.length || now() > asap + .4) return; // распаковалась слишком поздно
             let k = o.from === undefined ? Math.floor(Math.random() * bufs.length) : o.from % bufs.length;
             if (o.from === undefined && bufs.length > 1 && k === last[name]) k = (k + 1) % bufs.length;
             last[name] = k;
-            const src = ctx.createBufferSource(), g = gain(o.vol ?? 1);
+            const src = ctx.createBufferSource(), g = gain(o.vol ?? 1), t = Math.max(now(), asap);
             src.buffer = bufs[k];
             src.playbackRate.value = o.rate || 1;
-            src.connect(g).connect(bus);
-            if (o.wet) g.connect(gain(o.wet)).connect(echo);
-            src.start(Math.max(ctx.currentTime, asap));
+            src.connect(g).connect(out);
+            if (o.wet) g.connect(gain(o.wet)).connect(hallIn);
+            src.start(t);
+            if (!cut) return;
+            g.gain.setTargetAtTime(0, t + cut - .08, .025);
+            src.stop(t + cut + .05);
         };
         if (all.ready) go(all.ready);
         else all.then(go);
     }
-    const line = (who, text, o = {}, base) => ready() && speak(who + ":" + text, { wet: .1, ...o, vol: base * (o.vol === undefined ? 1 : Math.min(1, o.vol * 1.3)), rate: o.rate || 1 });
+    const line = (who, text, o = {}, base = 1) => ready() && speak(who + ":" + text, { wet: .05, ...o, vol: base * (o.vol === undefined ? 1 : Math.max(.6, Math.min(1, o.vol * 1.3))), rate: o.rate || 1 });
     const act = (name, o) => ready() && speak(name, o);
+
+    /* ---- Кто когда звучит в мультике. Комментатор важнее всех: его реплика ждёт прошлую, а рык, храп и кот
+       звучат там, где он молчит, — короче обычного или вовсе никак ---- */
+    const CAST = name => name === "talk" || SOLO.includes(name);
+    function cast(cues) {
+        const parts = [], plan = cues.map(([at, fn]) => {
+            const mine = [];
+            const ear = new Proxy({}, { get: (_, who) => text => {
+                if (!CAST(who)) return;
+                const name = who === "talk" ? "fan:" + text : who, part = { name, at, dur: length(name), words: who === "talk", turn: { mute: true } };
+                mine.push(part.turn);
+                parts.push(part);
+            } });
+            try {
+                fn(ear);
+            } catch (e) {}
+            return mine;
+        });
+        const taken = [], GAP = .04;
+        parts.sort((a, b) => b.words - a.words || a.at - b.at).forEach(p => {
+            for (let late = 0; late <= .6; late += .05) {
+                const from = p.at + late;
+                if (taken.some(q => from >= q.from - GAP && from < q.to + GAP)) continue;
+                const room = Math.min(9, ...taken.filter(q => q.from > from).map(q => q.from - GAP - from));
+                const cut = room < p.dur && !p.words && room >= Math.min(.45, p.dur * .7) ? room : 0;
+                if (room < p.dur - .12 && !cut) continue; // в конце записи тихий хвост
+                Object.assign(p.turn, { mute: false, late, cut });
+                taken.push({ from, to: from + (cut || p.dur) });
+                return;
+            }
+        });
+        // Мультик зовёт те же звуки, но у каждого голоса уже есть решение
+        return { parts, cues: cues.map(([t, fn], i) => [t, s => {
+            const turns = plan[i].slice();
+            fn(new Proxy(s, { get: (_, who) => !CAST(who) ? s[who] : (...args) => {
+                turn = turns.shift() || null;
+                try {
+                    s[who](...args);
+                } finally {
+                    turn = null;
+                }
+            } }));
+        }]) };
+    }
 
     /* ---- Маленький оркестр. Шаг дорожки — шестнадцатая ---- */
     function track(len, bpm, pattern, fn, at = 0) {
@@ -388,15 +493,10 @@
         laugh: (n = 7, pitch = 1) => act(n < 5 ? "giggle" : "laugh", { vol: .85, rate: clampRate(pitch) }),
         yeehaw: () => act("yeehaw", { vol: .85, wet: .2 }),
         mumble: () => act("mumble", { vol: .8 }), // слов не разобрать
-        // Крик «СИКС СЕВЕЕЕН»
-        sixseven: () => {
-            act("six", { vol: 1, wet: .15 });
-            act("crowdsix", { at: .02, vol: .4 });
-        },
+        // Толпа кричит «сикс севен»
         sixCrowd: (n = 5) => {
             for (let i = 0; i < n; i++) act("crowdsix", { from: i, at: rnd(0, .09), vol: 1.6 / (n + 1), rate: rnd(.94, 1.08) });
         },
-        cry: () => act("cry", { vol: .8, wet: .15 }),
         cough: () => act("cough", { vol: .85 }),
         burp: () => act("burp", { vol: 1, wet: .15 }),
         fart: () => {
@@ -558,10 +658,8 @@
         /* ---- Музыка ---- */
         /* ---- Реплики и комические звуки мультиков ---- */
         rex: (text, o) => line("rex", text, o, 1),
-        man: (text, o = {}) => line("man", text, { ...o, rate: o.sing ? 1.45 : 1 }, .95), // sing — инопланетяне пищат
-        // Плитки говорят хором, каждая своим голоском
-        tiles: (text, o = {}) => [1, 1.13, .92, 1.22].slice(0, o.n || 4).forEach((rate, i, all) => line("tiles", text, { ...o, rate, at: i * (o.spread ?? .05) }, .95 / Math.sqrt(all.length))),
-        police: () => act("police", { vol: 1, wet: .25 }),
+        man: (text, o) => line("man", text, o, .95),
+        talk: text => line("fan", text), // комментатор
         // Одна плитка подпрыгнула: нота от её места в слове
         hop: (i = 0, k = 1) => {
             const f = midi(72 + [0, 2, 4, 7, 9, 12, 14][i % 7]);
@@ -619,10 +717,6 @@
             for (let i = 0; i < n; i++) [0, .17].forEach((d, j) => tone([[0, 78], [.1, 44]], .15, { at: i * .52 + d, vol: j ? .5 : .8 }));
         },
         horn: () => [0, .13, .26].forEach((at, i) => [466, 587, 698].forEach(f => tone([[0, f * 1.02], [.5, f * .97]], i === 2 ? .7 : .1, { at, type: "sawtooth", dirty: true, vol: .13, hold: .85 }))),
-        sneeze: () => {
-            act("sneeze", { vol: 1, wet: .3 });
-            noise(.3, { at: .55, type: "bandpass", from: 4200, to: 700, q: .8, vol: .7, wet: .3 });
-        },
         womp: () => [[0, 58, .3], [.32, 57, .3], [.64, 56, .3], [.96, 55, 1.2]].forEach(([at, n, d], i) =>
             [0, -12].forEach(k => tone([[0, midi(n + k)], [d, midi(n + k) * (i === 3 ? .88 : .98)]], d, {
                 at, type: "sawtooth", vol: .2, hold: .5, filter: [[0, 400], [.08, 1300], [d, 500]], vib: i === 3 ? [6, 9] : null, wet: .25
@@ -733,18 +827,34 @@
         ], 196, { bass: [45, 52, 45, 52, 40, 47, 45, 52] })
     };
 
+    // Музыка идёт по своей дорожке, остальное — по дорожке эффектов
+    const MUSIC = ["kazoo", "tada", "sadKazoo", "tiptoe", "choir", "bongos", "womp", "fanfare", "epic", "hype", "sixBeat", "cool", "metal", "synth", "chase", "spy", "dirge", "bossa", "space", "korobeiniki", "theremin", "whistling"];
+    MUSIC.filter(name => S[name]).forEach(name => {
+        const play = S[name];
+        S[name] = (...args) => {
+            if (!ready()) return;
+            use("music");
+            try {
+                play(...args);
+            } finally {
+                use("fx");
+            }
+        };
+    });
+
     window.FunSound = {
         ...S,
-        // Перед мультиком распаковывает его реплики, чтобы первая не опоздала
+        // Перед мультиком распаковывает его реплики, чтобы первая не опоздала, и возвращает звуки, где никто никого не перебивает
         prepare(cues) {
-            if (!ready()) return;
-            const deaf = new Proxy({}, { get: (_, who) => text => ["rex", "man", "tiles"].includes(who) ? open(who + ":" + text) : open(who === "sixseven" ? "six" : who) });
+            if (!ready()) return cues;
+            const deaf = new Proxy({}, { get: (_, who) => text => open(who === "talk" ? "fan:" + text : who) });
             cues.forEach(([, fn]) => {
                 try {
                     fn(deaf);
                 } catch (e) {}
             });
             ["applause", "crowdhooray", "crowdooh", "crowdaah", "crowdsix"].forEach(open);
+            return list_ ? cast(cues).cues : cues;
         },
         get on() {
             return on;
@@ -759,19 +869,25 @@
         // Обрывает всё, что звучит
         stop() {
             if (!ctx) return;
-            const old = [bus, echo];
+            const old = Object.values(desk).flatMap(d => [d.bus, d.echo]);
             old.forEach(b => b.gain.setTargetAtTime(0, ctx.currentTime, 0.04));
             setTimeout(() => old.forEach(b => b.disconnect()), 300);
-            newBus();
+            newDesk();
         },
-        // Для проверки: записывает звуки в память вместо колонок
-        async _record(seconds, fn) {
-            const keep = [ctx, master, bus, drive, hall, echo, noiseBuf], off = new OfflineAudioContext(1, 32000 * seconds, 32000);
+        // Для проверки: записывает мультик в память вместо колонок. only — «voice» или «back»: одни голоса или один фон
+        _cast: cues => cast(cues).parts,
+        async _record(seconds, cues, only) {
+            const keep = [ctx, master, bus, drive, hall, echo, noiseBuf, desk, stage, talkEnd], off = new OfflineAudioContext(1, 32000 * seconds, 32000);
             test = true;
             wire(off);
-            fn(S);
+            if (only) for (const kind in desk) if ((kind === "voice") !== (only === "voice")) [desk[kind].bus, desk[kind].echo].forEach(n => n.gain.value = 0);
+            for (const [t, fn] of cues) {
+                clock = t;
+                fn(S);
+            }
+            clock = 0;
             test = false;
-            [ctx, master, bus, drive, hall, echo, noiseBuf] = keep;
+            [ctx, master, bus, drive, hall, echo, noiseBuf, desk, stage, talkEnd] = keep;
             return (await off.startRendering()).getChannelData(0);
         }
     };
