@@ -9,7 +9,6 @@
 <link rel="preload" href="fonts/rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" type="image/jpeg" href="/icon.jpg">
 <link rel="apple-touch-icon" href="/icon.jpg">
-<link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="design.css">
 <link rel="stylesheet" href="fun/fun.css">
 </head>
@@ -17,211 +16,244 @@
 <!-- Рисунки для кнопок и плиток настроек: <use href="#i-имя"> -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
-  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/></symbol>
-  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-go" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.6 2.4c-.8.4-1.1.9-1.1 1.7M12 16.8h.01"/></symbol>
+  <symbol id="i-set" viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4L16 5l3 3L8 19z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-hit" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 9h15M15 5l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-feed" viewBox="0 0 24 24"><rect x="3" y="7" width="11" height="14" rx="2.5"/><path d="M8 3.5h9.5A2.5 2.5 0 0 1 20 6v11"/></symbol>
   <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01" stroke-width="2.6"/></symbol>
-  <symbol id="i-target" viewBox="0 0 28 28"><circle cx="14" cy="14" r="11"/><circle cx="14" cy="14" r="6"/><circle cx="14" cy="14" r="2.2" style="fill:var(--design-accent);stroke:var(--design-accent)"/></symbol>
-  <symbol id="i-bolt" viewBox="0 0 28 28"><path d="M15.5 3 5.5 16h7.2L11.5 25l10-13h-7.2z" style="fill:var(--design-present);stroke:var(--design-present)"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.5 2.5 5 13.7h6L10.5 21.5 19 10.3h-6z"/></symbol>
 </svg>
 
 <div class="layout">
-<aside class="side side-left" aria-label="Сведения об игре">
+<!-- Шапка одна на все экраны: что в ней стоит, решает renderHead в app.js. Кнопку настроек справа ставит fun/fun.js -->
+<header class="game-header head">
+  <button class="icon-btn" id="helpBtn" type="button" aria-label="Как играть" data-tip="Как играть"><svg class="ico" aria-hidden="true"><use href="#i-help"/></svg></button>
+  <button class="icon-btn" id="backBtn" type="button" aria-label="Назад" data-tip="Назад" hidden><svg class="ico" aria-hidden="true"><use href="#i-back"/></svg></button>
+  <div class="head-mid">
+    <button class="who" id="whoBtn" type="button"><span id="whoFace"></span><b id="whoName"></b><svg class="ico" aria-hidden="true"><use href="#i-pen"/></svg></button>
+    <div id="roundBadge" class="round-badge" hidden></div>
+  </div>
+  <div id="raceTimer" class="race-timer" role="timer" data-tip-title="Последняя минута" data-tip="Кто-то уже закончил. Когда время выйдет, раунд завершится для всех" data-tip-tap hidden></div>
+</header>
+
+<aside class="side side-left" aria-label="Соперники и счёт">
+  <div id="sideOpponents" hidden></div>
   <div id="sideInfo" class="side-stack"></div>
 </aside>
 
 <div id="app" class="app" data-screen="landing">
   <h1 class="wordmark" aria-label="Вордли">
-    <span class="correct">В</span><span class="absent">О</span><span class="present">Р</span><span class="absent">Д</span><span class="correct">Л</span><span class="correct">И</span>
+    <span class="tile correct">В</span><span class="tile absent">О</span><span class="tile present">Р</span><span class="tile absent">Д</span><span class="tile correct">Л</span><span class="tile correct">И</span>
   </h1>
 
-    <section class="screen s-landing">
-    <p class="lead">Угадайте слово за 6 попыток</p>
-    <div class="cards-grid">
-      <button class="mode-card" id="localBtn" type="button">
-        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="4.8"><path class="art-x" d="M30.4 3.9h5.2v5.2h-5.2zM56.4 3.9h5.2v5.2h-5.2zM69.4 3.9h5.2v5.2h-5.2zM43.4 16.9h5.2v5.2h-5.2zM69.4 16.9h5.2v5.2h-5.2z"/><path class="art-y" d="M43.4 3.9h5.2v5.2h-5.2zM56.4 16.9h5.2v5.2h-5.2z"/><path class="art-g" d="M82.4 3.9h5.2v5.2h-5.2zM30.4 16.9h5.2v5.2h-5.2zM82.4 16.9h5.2v5.2h-5.2zM30.4 29.9h5.2v5.2h-5.2zM43.4 29.9h5.2v5.2h-5.2zM56.4 29.9h5.2v5.2h-5.2zM69.4 29.9h5.2v5.2h-5.2zM82.4 29.9h5.2v5.2h-5.2z"/><path class="art-e" d="M30.4 42.9h5.2v5.2h-5.2zM43.4 42.9h5.2v5.2h-5.2zM56.4 42.9h5.2v5.2h-5.2zM69.4 42.9h5.2v5.2h-5.2zM82.4 42.9h5.2v5.2h-5.2z"/></svg>
-        <span class="mode-card-title">Играть локально</span>
-        <span class="mode-card-desc">На одном устройстве: против бота или друг с другом</span>
-      </button>
-
-      <button class="mode-card" id="networkBtn" type="button">
-        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="4.8"><path class="art-x" d="M4.4 3.9h5.2v5.2h-5.2zM30.4 3.9h5.2v5.2h-5.2zM43.4 3.9h5.2v5.2h-5.2zM17.4 16.9h5.2v5.2h-5.2zM30.4 16.9h5.2v5.2h-5.2zM82.4 3.9h5.2v5.2h-5.2zM95.4 3.9h5.2v5.2h-5.2zM108.4 3.9h5.2v5.2h-5.2zM69.4 16.9h5.2v5.2h-5.2zM95.4 16.9h5.2v5.2h-5.2zM82.4 29.9h5.2v5.2h-5.2zM95.4 29.9h5.2v5.2h-5.2z"/><path class="art-y" d="M17.4 3.9h5.2v5.2h-5.2zM43.4 16.9h5.2v5.2h-5.2zM69.4 3.9h5.2v5.2h-5.2zM82.4 16.9h5.2v5.2h-5.2z"/><path class="art-g" d="M4.4 16.9h5.2v5.2h-5.2zM4.4 29.9h5.2v5.2h-5.2zM17.4 29.9h5.2v5.2h-5.2zM30.4 29.9h5.2v5.2h-5.2zM43.4 29.9h5.2v5.2h-5.2zM108.4 16.9h5.2v5.2h-5.2zM69.4 29.9h5.2v5.2h-5.2zM108.4 29.9h5.2v5.2h-5.2z"/><path class="art-e" d="M4.4 42.9h5.2v5.2h-5.2zM17.4 42.9h5.2v5.2h-5.2zM30.4 42.9h5.2v5.2h-5.2zM43.4 42.9h5.2v5.2h-5.2zM69.4 42.9h5.2v5.2h-5.2zM82.4 42.9h5.2v5.2h-5.2zM95.4 42.9h5.2v5.2h-5.2zM108.4 42.9h5.2v5.2h-5.2z"/></svg>
-        <span class="mode-card-title">Играть по сети</span>
-        <span class="mode-card-desc">Соревнование до 4 игроков или загадывайте слова по очереди</span>
-      </button>
-    </div>
-    <button class="ghost awards-link" id="awardsBtn" type="button"><span>Достижения</span><small id="awardsCount"></small></button>
-  </section>
-
-    <section class="screen s-awards">
-    <div class="menu-head">
-      <button class="icon-btn" id="awardsBackBtn" type="button" aria-label="Назад" data-tip="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <h2>Достижения</h2>
-    </div>
-    <div class="awards-total"><span id="awardsTotal"></span><div class="award-bar"><s id="awardsBar"></s></div></div>
-    <div id="awardsList" class="awards"></div>
-  </section>
-
-    <section class="screen s-menu-local">
-    <div class="menu-head">
-      <button class="icon-btn" id="localBackBtn" type="button" aria-label="Назад" data-tip="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <h2>Локально</h2>
-    </div>
-    <div class="length-row">
-      <span id="soloLengthLabel">Длина слова против бота</span>
-      <div class="length-picker" role="group" aria-labelledby="soloLengthLabel"></div>
-    </div>
-    <div class="cards-grid">
-      <button class="mode-card" id="soloBtn" type="button">
-        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="4.8"><path class="art-x" d="M30.4 3.9h5.2v5.2h-5.2zM43.4 3.9h5.2v5.2h-5.2zM69.4 3.9h5.2v5.2h-5.2zM82.4 3.9h5.2v5.2h-5.2zM43.4 16.9h5.2v5.2h-5.2zM56.4 16.9h5.2v5.2h-5.2zM82.4 16.9h5.2v5.2h-5.2zM43.4 29.9h5.2v5.2h-5.2zM56.4 29.9h5.2v5.2h-5.2z"/><path class="art-y" d="M56.4 3.9h5.2v5.2h-5.2zM30.4 16.9h5.2v5.2h-5.2z"/><path class="art-g" d="M69.4 16.9h5.2v5.2h-5.2zM30.4 29.9h5.2v5.2h-5.2zM69.4 29.9h5.2v5.2h-5.2zM82.4 29.9h5.2v5.2h-5.2zM30.4 42.9h5.2v5.2h-5.2zM43.4 42.9h5.2v5.2h-5.2zM56.4 42.9h5.2v5.2h-5.2zM69.4 42.9h5.2v5.2h-5.2zM82.4 42.9h5.2v5.2h-5.2z"/></svg>
-        <span class="mode-card-title">Против бота</span>
-        <span class="mode-card-desc">Компьютер загадывает слово, а вы угадываете — без таймера</span>
-        <span class="mode-card-stats" id="soloStatsLine" hidden></span>
-      </button>
-
-      <button class="mode-card" id="hotseatBtn" type="button">
-        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="4.8"><path class="art-x" d="M30.4 3.9h5.2v5.2h-5.2zM43.4 3.9h5.2v5.2h-5.2zM56.4 3.9h5.2v5.2h-5.2zM69.4 3.9h5.2v5.2h-5.2zM82.4 3.9h5.2v5.2h-5.2zM30.4 16.9h5.2v5.2h-5.2zM56.4 16.9h5.2v5.2h-5.2zM69.4 16.9h5.2v5.2h-5.2zM82.4 16.9h5.2v5.2h-5.2zM43.4 29.9h5.2v5.2h-5.2zM69.4 29.9h5.2v5.2h-5.2z"/><path class="art-y" d="M43.4 16.9h5.2v5.2h-5.2zM56.4 29.9h5.2v5.2h-5.2z"/><path class="art-g" d="M30.4 29.9h5.2v5.2h-5.2zM82.4 29.9h5.2v5.2h-5.2z"/><path class="art-e" d="M30.4 42.9h5.2v5.2h-5.2zM43.4 42.9h5.2v5.2h-5.2zM56.4 42.9h5.2v5.2h-5.2zM69.4 42.9h5.2v5.2h-5.2zM82.4 42.9h5.2v5.2h-5.2z"/><path class="art-dot" d="M33 6.5h0M46 6.5h0M59 6.5h0M72 6.5h0M85 6.5h0"/></svg>
-        <span class="mode-card-title">Друг с другом</span>
-        <span class="mode-card-desc">По очереди загадывайте слова на одном устройстве</span>
-      </button>
-    </div>
-    <div class="error" id="localMenuError" hidden></div>
-  </section>
-
-    <section class="screen s-menu-network">
-    <div class="menu-head">
-      <button class="icon-btn" id="networkBackBtn" type="button" aria-label="Назад" data-tip="Назад"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-      <h2>По сети</h2>
-    </div>
-    <div class="error" id="menuError" role="alert"></div>
-
-    <div class="net-row">
-      <label for="nameInput">Ваше имя</label>
-      <div class="name-field">
-        <input id="nameInput" type="text" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false">
-        <button class="ghost" id="randomNameBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-dice"/></svg>Случайное</button>
-      </div>
-    </div>
-
-    <div class="net-row net-create" role="group" aria-labelledby="createLabel">
-      <h3 id="createLabel">Создать комнату</h3>
-      <button class="mode-card create-card" id="createRaceBtn" type="button">
-        <span class="create-plus"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></span>
-        <span class="mode-card-title">Соревнование</span>
-        <span class="mode-card-desc">От 2 до 4 игроков, одно слово на всех. Матч из 5 раундов</span>
-        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="2.4"><path class="art-x" d="M1.5 11.9h2.5v2.5h-2.5zM14.3 11.9h2.5v2.5h-2.5zM20.7 11.9h2.5v2.5h-2.5zM7.9 18.3h2.5v2.5h-2.5zM20.7 18.3h2.5v2.5h-2.5zM32.6 11.9h2.5v2.5h-2.5zM39 11.9h2.5v2.5h-2.5zM51.8 11.9h2.5v2.5h-2.5zM39 18.3h2.5v2.5h-2.5zM45.4 18.3h2.5v2.5h-2.5zM51.8 18.3h2.5v2.5h-2.5zM63.7 11.9h2.5v2.5h-2.5zM70.1 11.9h2.5v2.5h-2.5zM76.5 11.9h2.5v2.5h-2.5zM82.9 11.9h2.5v2.5h-2.5zM63.7 18.3h2.5v2.5h-2.5zM76.5 18.3h2.5v2.5h-2.5zM82.9 18.3h2.5v2.5h-2.5zM63.7 24.7h2.5v2.5h-2.5zM76.5 24.7h2.5v2.5h-2.5zM101.2 11.9h2.5v2.5h-2.5zM107.6 11.9h2.5v2.5h-2.5zM114 11.9h2.5v2.5h-2.5z"/><path class="art-y" d="M7.9 11.9h2.5v2.5h-2.5zM14.3 18.3h2.5v2.5h-2.5zM45.4 11.9h2.5v2.5h-2.5zM32.6 18.3h2.5v2.5h-2.5zM82.9 24.7h2.5v2.5h-2.5zM94.8 11.9h2.5v2.5h-2.5z"/><path class="art-g" d="M1.5 18.3h2.5v2.5h-2.5zM1.5 24.7h2.5v2.5h-2.5zM7.9 24.7h2.5v2.5h-2.5zM14.3 24.7h2.5v2.5h-2.5zM20.7 24.7h2.5v2.5h-2.5zM70.1 18.3h2.5v2.5h-2.5zM70.1 24.7h2.5v2.5h-2.5z"/><path class="art-e" d="M1.5 31.1h2.5v2.5h-2.5zM7.9 31.1h2.5v2.5h-2.5zM14.3 31.1h2.5v2.5h-2.5zM20.7 31.1h2.5v2.5h-2.5zM1.5 37.5h2.5v2.5h-2.5zM7.9 37.5h2.5v2.5h-2.5zM14.3 37.5h2.5v2.5h-2.5zM20.7 37.5h2.5v2.5h-2.5zM32.6 24.7h2.5v2.5h-2.5zM39 24.7h2.5v2.5h-2.5zM45.4 24.7h2.5v2.5h-2.5zM51.8 24.7h2.5v2.5h-2.5zM32.6 31.1h2.5v2.5h-2.5zM39 31.1h2.5v2.5h-2.5zM45.4 31.1h2.5v2.5h-2.5zM51.8 31.1h2.5v2.5h-2.5zM32.6 37.5h2.5v2.5h-2.5zM39 37.5h2.5v2.5h-2.5zM45.4 37.5h2.5v2.5h-2.5zM51.8 37.5h2.5v2.5h-2.5zM63.7 31.1h2.5v2.5h-2.5zM70.1 31.1h2.5v2.5h-2.5zM76.5 31.1h2.5v2.5h-2.5zM82.9 31.1h2.5v2.5h-2.5zM63.7 37.5h2.5v2.5h-2.5zM70.1 37.5h2.5v2.5h-2.5zM76.5 37.5h2.5v2.5h-2.5zM82.9 37.5h2.5v2.5h-2.5zM94.8 18.3h2.5v2.5h-2.5zM101.2 18.3h2.5v2.5h-2.5zM107.6 18.3h2.5v2.5h-2.5zM114 18.3h2.5v2.5h-2.5zM94.8 24.7h2.5v2.5h-2.5zM101.2 24.7h2.5v2.5h-2.5zM107.6 24.7h2.5v2.5h-2.5zM114 24.7h2.5v2.5h-2.5zM94.8 31.1h2.5v2.5h-2.5zM101.2 31.1h2.5v2.5h-2.5zM107.6 31.1h2.5v2.5h-2.5zM114 31.1h2.5v2.5h-2.5zM94.8 37.5h2.5v2.5h-2.5zM101.2 37.5h2.5v2.5h-2.5zM107.6 37.5h2.5v2.5h-2.5zM114 37.5h2.5v2.5h-2.5z"/></svg>
-      </button>
-      <button class="mode-card create-card" id="createBtn" type="button">
-        <span class="create-plus"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></span>
-        <span class="mode-card-title">Друг с другом</span>
-        <span class="mode-card-desc">Вдвоём: загадывайте слова друг другу по очереди</span>
-        <svg class="mode-art" viewBox="0 0 118 52" aria-hidden="true" stroke-width="4.8"><path class="art-x" d="M4.4 23.4h5.2v5.2h-5.2zM17.4 23.4h5.2v5.2h-5.2zM30.4 23.4h5.2v5.2h-5.2zM43.4 23.4h5.2v5.2h-5.2zM69.4 10.4h5.2v5.2h-5.2zM95.4 10.4h5.2v5.2h-5.2zM108.4 10.4h5.2v5.2h-5.2zM82.4 23.4h5.2v5.2h-5.2zM95.4 23.4h5.2v5.2h-5.2z"/><path class="art-y" d="M82.4 10.4h5.2v5.2h-5.2zM108.4 23.4h5.2v5.2h-5.2z"/><path class="art-g" d="M69.4 23.4h5.2v5.2h-5.2z"/><path class="art-e" d="M69.4 36.4h5.2v5.2h-5.2zM82.4 36.4h5.2v5.2h-5.2zM95.4 36.4h5.2v5.2h-5.2zM108.4 36.4h5.2v5.2h-5.2z"/><path class="art-dot" d="M7 26h0M20 26h0M33 26h0M46 26h0"/></svg>
-      </button>
-      <p id="settingsNote" class="net-note"></p>
-    </div>
-
-    <div class="net-row net-join">
-      <label for="joinCodeInput" id="joinLabel">Войти по коду</label>
-      <div class="error" id="joinError" role="alert"></div>
-      <div class="code-line">
-        <div class="code-field" id="codeField">
-          <span></span><span></span><span></span><span></span>
-          <input id="joinCodeInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">
+  <section class="screen s-landing">
+    <div class="error notice" id="menuError" role="alert"></div>
+    <div class="modes">
+      <div class="panel mode hero">
+        <div class="mode-top">
+          <div><h2>Против бота</h2><p id="soloStatsLine">Обычный Вордли: бот загадал слово, у вас 6 попыток</p></div>
+          <div class="mode-art" aria-hidden="true">
+            <span class="row"><i class="tile absent">К</i><i class="tile present">Н</i><i class="tile absent">И</i><i class="tile absent">Г</i><i class="tile correct">А</i></span>
+            <span class="row"><i class="tile present">С</i><i class="tile absent">Т</i><i class="tile present">Е</i><i class="tile correct">Н</i><i class="tile correct">А</i></span>
+            <span class="row"><i class="tile correct">В</i><i class="tile correct">Е</i><i class="tile correct">С</i><i class="tile correct">Н</i><i class="tile correct">А</i></span>
+          </div>
         </div>
-        <button class="ghost" id="joinBtn" type="button">Войти</button>
+        <div class="length-picker" role="group" aria-label="Длина слова"></div>
+        <button class="primary" id="soloBtn" type="button">Играть</button>
+        <div class="error" id="localMenuError" hidden></div>
+      </div>
+
+      <div class="panel mode">
+        <div class="mode-top">
+          <div><h2>Соревнование</h2><p>До 4 игроков, одно слово, можно с картами</p></div>
+          <div class="mode-art fan" id="raceArt" aria-hidden="true"></div>
+        </div>
+        <button class="ghost" id="createRaceBtn" type="button">Создать комнату</button>
+        <div class="join">
+          <label for="joinCodeInput">Есть код?</label>
+          <div class="code-field" id="codeField">
+            <span class="tile"></span><span class="tile"></span><span class="tile"></span><span class="tile"></span>
+            <input id="joinCodeInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">
+          </div>
+          <button class="ghost" id="joinBtn" type="button" aria-label="Войти"><svg class="ico" aria-hidden="true"><use href="#i-go"/></svg></button>
+          <div class="error" id="joinError" role="alert"></div>
+        </div>
+      </div>
+
+      <div class="more-modes">
+        <button class="panel mode small" id="createBtn" type="button">
+          <span class="mode-art" aria-hidden="true"><i class="tile filled">•</i><i class="tile filled">•</i><i class="tile filled">•</i></span>
+          <span><b>Загадать другу</b><small>По сети, по очереди</small></span>
+        </button>
+        <button class="panel mode small" id="hotseatBtn" type="button">
+          <span class="mode-art" aria-hidden="true"><svg class="ico"><use href="#i-phone"/></svg></span>
+          <span><b>На одном устройстве</b><small>Вдвоём, по очереди</small></span>
+        </button>
+        <button class="panel mode small awards-link" id="awardsBtn" type="button">
+          <span class="mode-art" id="awardsArt" aria-hidden="true"></span>
+          <span><b>Достижения</b><small id="awardsCount"></small></span>
+        </button>
       </div>
     </div>
-    <button class="ghost" id="ownRoomBtn" type="button">Создать свою комнату</button>
+  </section>
+
+  <!-- Пришли по ссылке друга -->
+  <section class="screen s-invite">
+    <div class="grow">
+      <div><h2>Вас зовут играть в Вордли</h2><p>Угадывайте слова по буквам с друзьями</p></div>
+      <div class="code-tiles" id="inviteCode"></div>
+      <div class="error" id="inviteError" role="alert"></div>
+      <div id="inviteName"></div>
+    </div>
+    <div class="foot">
+      <button class="primary" id="inviteBtn" type="button">Войти</button>
+      <div class="two">
+        <button class="quiet" id="inviteHelpBtn" type="button">Как играть</button>
+        <button class="quiet" id="ownRoomBtn" type="button">Своя комната</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen s-awards">
+    <div class="body">
+      <div class="panel awards-total"><b id="awardsTotal"></b><small id="awardsPercent"></small><div class="prog"><s id="awardsBar"></s></div></div>
+      <div id="awardsList" class="awards"></div>
+    </div>
   </section>
 
   <section class="screen s-lobby">
-    <div class="room-head">
-      <button class="room-exit" id="cancelLobbyBtn" type="button" aria-label="Выйти из комнаты"><svg class="ico" aria-hidden="true"><use href="#i-back"/></svg><span>Выйти</span></button>
-      <h2 id="lobbyHeading">Соревнование</h2>
+    <div class="body">
+      <div class="panel room-code">
+        <b id="codeLabel" role="status"></b>
+        <div class="code-tiles" id="roomCode"></div>
+        <button class="ghost" id="shareBtn" type="button" aria-label="Поделиться ссылкой" data-tip="Поделиться ссылкой"><svg class="ico" aria-hidden="true"><use href="#i-share"/></svg></button>
+      </div>
+      <ul id="lobbyPlayers" class="four"></ul>
+      <div id="lobbyPair" class="panel pair"></div>
+      <div id="lobbySettings"></div>
+      <div id="lobbyCards" class="panel lobby-cards" hidden></div>
     </div>
-    <div class="room-invite">
-      <button class="room-code" id="copyCodeBtn" type="button" data-tip="Скопировать код"><span></span><span></span><span></span><span></span><span class="key-copy"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg><svg class="ico ok" aria-hidden="true"><use href="#i-check"/></svg></span></button>
-      <button class="ghost" id="copyLinkBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg><span>Скопировать ссылку</span></button>
-    </div>
-    <ul id="lobbyPlayers" class="seats" hidden></ul>
-    <div id="lobbySettings"></div>
-    <div class="room-start">
-      <button class="primary" id="startRaceBtn" type="button" hidden>Начать игру</button>
-      <p class="room-wait" id="lobbyWait"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="lobbyStatus" role="status"></span></p>
+    <div class="foot">
       <div class="error" id="lobbyError" role="alert"></div>
+      <div class="room-wait" id="lobbyWait"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><b id="lobbyStatus" role="status"></b></div>
+      <small id="lobbyNote"></small>
+      <div class="two" id="lobbyAlone">
+        <button class="primary" id="friendBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-share"/></svg><span>Позвать друга</span></button>
+        <button class="ghost" id="botsBtn" type="button">Играть с ботами</button>
+      </div>
+      <button class="primary" id="startRaceBtn" type="button" hidden>Начать игру</button>
     </div>
-    <div id="lobbyCards" class="lobby-cards" hidden></div>
   </section>
 
   <section class="screen s-setup">
-    <h2 id="setupHeading">Раунд 1. Загадайте слово</h2>
-    <p id="setupBody">Соперник будет его угадывать.<br>Слово скрыто — он его не увидит.</p>
-    <input id="secretInput" type="password" placeholder="••••••" maxlength="7"
-           autocomplete="new-password" spellcheck="false" autocapitalize="off">
-    <button class="ghost" id="toggleSecretBtn" type="button">Показать слово</button>
-    <button class="primary" id="setSecretBtn" type="button">Загадать</button>
-    <div class="error" id="setupError"></div>
-    <p class="hint-text">Русские буквы, 4–7 символов, «ё»&nbsp;=&nbsp;«е». Можно любое слово — хоть прикол.</p>
+    <div class="grow">
+      <div><h2 id="setupHeading">Загадайте слово</h2><p id="setupBody"></p></div>
+      <div id="secretTiles" class="secret-tiles" role="img"></div>
+      <div class="setup-note">
+        <div class="error" id="setupError" role="alert"></div>
+        <small>От 4 до 7 букв, «ё» и «е» одинаковы.<br>Можно любое слово, хоть прикол</small>
+      </div>
+    </div>
+    <div class="foot eye">
+      <button class="ghost" id="toggleSecretBtn" type="button" aria-label="Показать слово" aria-pressed="false" data-tip="Показать слово"><svg class="ico" aria-hidden="true"><use href="#i-eye"/></svg></button>
+      <button class="primary" id="setSecretBtn" type="button">Загадать</button>
+    </div>
+    <div id="setupKeyboard" class="kb"></div>
   </section>
 
   <section class="screen s-waiting-setup">
-    <h2 id="waitHeading">Раунд 1. Соперник загадывает слово</h2>
-    <p>Подождите немного — скоро начнёте угадывать.</p>
+    <div class="grow">
+      <div id="waitFace"></div>
+      <div><h2 id="waitHeading"></h2><p>Скоро начнёте угадывать</p></div>
+      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    </div>
   </section>
 
   <section class="screen s-local-pass">
-    <h2 id="passHeading">Передайте устройство Игроку 2</h2>
-    <p id="passBody">Игрок 2 будет угадывать слово.</p>
-    <button class="primary" id="passDoneBtn" type="button">Готово</button>
+    <div class="grow">
+      <div id="passArt" class="pass-art" aria-hidden="true"></div>
+      <div><h2 id="passHeading"></h2><p>Он будет угадывать слово</p></div>
+    </div>
+    <div class="foot"><button class="primary" id="passDoneBtn" type="button">Готово</button></div>
   </section>
 
+  <!-- #board, #message, #keyboard и .opponent-boards трясёт «Жесть» (fun/hard.js): они на странице с начала и не пересоздаются -->
   <section class="screen s-game">
-    <div class="game-header">
-      <button class="icon-btn" id="gameExitBtn" type="button" aria-label="Выйти в меню" data-tip="Выйти в меню">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M15 5l-7 7 7 7"/>
-        </svg>
-      </button>
-      <div class="game-status">
-        <div id="roundBadge" class="round-badge"></div>
-        <div id="disconnectedBanner" class="disconnected-banner" hidden></div>
-      </div>
-      <div id="raceTimer" class="race-timer" role="timer" data-tip-title="Последняя минута" data-tip="Кто-то уже закончил. Когда время выйдет, раунд завершится для всех" data-tip-tap hidden></div>
-    </div>
-    <div id="matchSummary" class="match-summary" hidden></div>
-    <div id="board"></div>
+    <div id="soloStreak" class="streak" hidden></div>
+    <div id="opponentBoards" class="opponent-boards" hidden></div>
+    <div class="play"><div id="board"></div></div>
     <div class="message-line">
+      <div id="guards" class="guards"></div>
       <div id="message" role="status"></div>
-      <button class="tray-btn" id="trayBtn" type="button" aria-haspopup="dialog" aria-expanded="false" data-tip="Кто кому что кинул" hidden>
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg>
-        <b hidden></b>
-      </button>
+      <div id="disconnectedBanner" class="disconnected-banner" hidden></div>
+      <button class="icon-btn tray-btn" id="trayBtn" type="button" aria-haspopup="dialog" aria-expanded="false" data-tip="Кто кому что кинул" hidden><svg class="ico" aria-hidden="true"><use href="#i-feed"/></svg><b hidden></b></button>
       <div id="tray" class="tray" role="dialog" aria-label="Кто кому что кинул" hidden></div>
     </div>
-    <div id="opponentBoards" class="opponent-boards" hidden></div>
-    <div id="gameBottom" class="game-bottom">
-      <div id="standings" class="standings" hidden></div>
-      <div id="soloResult" class="solo-result" hidden></div>
+    <div class="after">
+      <div id="matchSummary" class="match-summary" hidden></div>
       <div id="secretReminder" class="secret-reminder" hidden></div>
-      <div id="matchSettings" hidden></div>
+      <div id="standings" class="four score" hidden></div>
+      <div id="gain" class="gain" hidden></div>
+      <div id="soloResult" class="solo-result" hidden></div>
+      <div id="awardSlot" class="award-slot"></div>
+      <div id="matchSide" class="match-side" hidden>
+        <div id="matchNums" class="panel nums"></div>
+        <details class="panel next-match" id="nextMatch">
+          <summary><svg class="ico" aria-hidden="true"><use href="#i-set"/></svg><b>Настройки следующего матча</b><svg class="ico more" aria-hidden="true"><use href="#i-more"/></svg></summary>
+          <div id="matchSettings"></div>
+        </details>
+      </div>
+    </div>
+    <div id="gameBottom" class="game-bottom">
       <button class="primary" id="nextRoundBtn" type="button" hidden>Следующий раунд</button>
       <div id="tools" class="tools" hidden></div>
-      <div id="keyboard"></div>
+      <div id="keyboard" class="kb"></div>
     </div>
   </section>
-
-  <div class="app-footer">
-    <button class="ghost" id="exitBtn" type="button" hidden>Выйти в меню</button>
-  </div>
 </div>
 
-<aside class="side side-right" aria-label="Соперники и подсказки">
-  <div id="sideOpponents" class="side-stack" hidden></div>
+<aside class="side side-right" aria-label="Карты и достижения">
   <div id="sideExtra" class="side-stack"></div>
 </aside>
 </div>
+
+<!-- Шторки: на телефоне выезжают снизу, на широком экране стоят посередине -->
+<dialog class="sheet" autofocus id="rulesSheet" aria-labelledby="rulesTitle">
+  <div class="sheet-head"><h2 id="rulesTitle">Как играть</h2><button class="icon-btn" type="button" aria-label="Закрыть" data-close><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+  <div class="legend">
+    <div><span class="tile correct">К</span>буква на своём месте</div>
+    <div><span class="tile present">О</span>буква есть, но в другом месте</div>
+    <div><span class="tile absent">Т</span>этой буквы в слове нет</div>
+  </div>
+  <p>Загадано существительное в единственном числе, от 4 до 7 букв. Попыток шесть, «ё» и «е» одинаковы. В игре «Загадать другу» слово может быть любым</p>
+  <div class="panel"><b>Соревнование</b><p>Раунд берёт тот, кому хватило меньше попыток. Поровну — кто угадал раньше. Когда первый закончил, у остальных есть минута. Всего пять раундов</p></div>
+  <div class="panel"><b>Карты</b><ol><li>Открываете буквы и копите заряд</li><li>Полный заряд выпускает две карты</li><li>Ловите одну и применяете</li></ol><div id="rulesCards" class="rules-cards"></div></div>
+</dialog>
+
+<dialog class="sheet" autofocus id="nameSheet" aria-labelledby="nameTitle">
+  <div class="sheet-head"><h2 id="nameTitle">Ваше имя</h2><button class="icon-btn" type="button" aria-label="Закрыть" data-close><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+  <div id="nameField" class="name-field">
+    <input id="nameInput" type="text" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="Ваше имя">
+    <button class="ghost" id="randomNameBtn" type="button" aria-label="Случайное имя" data-tip="Случайное имя"><svg class="ico" aria-hidden="true"><use href="#i-dice"/></svg></button>
+  </div>
+  <button class="primary" type="button" data-close>Готово</button>
+</dialog>
+
+<dialog class="sheet" autofocus id="cardsSheet" aria-labelledby="cardsTitle">
+  <div class="sheet-head"><h2 id="cardsTitle">Карты</h2><button class="icon-btn" type="button" aria-label="Закрыть" data-close><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+  <div id="cardsList" class="cards-list"></div>
+</dialog>
 
 <script src="config.js" defer></script>
 <script src="words.js" defer></script>

@@ -88,7 +88,9 @@
         if (node && !node.isConnected) node = how === "mouse" ? underMouse() : null;
         if (!node) return hide();
         const running = !!anchor;
-        if (!box.isConnected) document.body.append(box);
+        // Открытое окно лежит поверх страницы, подсказка из него должна быть внутри
+        const home = node.closest("dialog") || document.body;
+        if (box.parentNode !== home) home.append(box);
         box.classList.toggle("instant", running || performance.now() - lastShown < WARM);
         by = how;
         attach(node);

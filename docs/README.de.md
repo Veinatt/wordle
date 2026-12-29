@@ -194,7 +194,7 @@ python clean_dist.py           # Wortlisten neu bauen; vorher: pip install pymor
 ```
 index.html, app.js      das Spiel: Ansichten, Brett, Tastatur, Netz
 settings.js             Einstellungen des Raums
-styles.css, design.css  Aussehen und Aufbau
+design.css              Aussehen und Aufbau
 fun/                    Karten, Trickfilme, Katastrophen, Töne
   film/                 die 3D-Engine und die Szenen
 server/                 Räume, Regeln, Tests
