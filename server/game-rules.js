@@ -1,5 +1,6 @@
 import { normalize, evaluate } from './evaluate.js';
 import { dealCards, nextRoundCards, rewardRound, rewardGuess, dropMasks, viewCards, countCards } from './cards.js';
+import { PERSONAS, BOT_LEVELS } from './bots.js';
 
 export { normalize, evaluate } from './evaluate.js';
 
@@ -33,12 +34,19 @@ export function parseRaceGoal(value) {
   return value === 'accuracy' || value === 'speed' ? value : null;
 }
 
+// Боты на пустых местах: 'off' или сложность. Без значения (старый клиент) ботов нет, некорректное значение — null
+export function parseBots(value) {
+  if (value === undefined || value === null) return 'off';
+  return BOT_LEVELS.includes(value) ? value : null;
+}
+
 // Настройки, с которыми начнётся матч: 'random' — у каждого раунда своя длина слова
 export function roomSettings(room) {
   return {
     wordLength: room.randomLength ? 'random' : room.wordLength,
     raceGoal: room.raceGoal || 'accuracy',
     cards: !!room.cards,
+    ...(room.mode === 'race' && { bots: room.bots || 'off' }),
     ...room.next
   };
 }
@@ -46,7 +54,7 @@ export function roomSettings(room) {
 // Меняет настройки в лобби и между матчами. Возвращает текст ошибки, при ошибке всё остаётся как было
 export function changeSettings(room, data) {
   if (room.state !== 'waiting' && !(room.state === 'finished' && room.matchOver)) return 'Игра уже идёт';
-  const { wordLength, raceGoal, cards } = data, next = {};
+  const { wordLength, raceGoal, cards, bots } = data, next = {};
   if (cards !== undefined) {
     if (typeof cards !== 'boolean') return 'Некорректный запрос';
     next.cards = cards;
@@ -59,10 +67,17 @@ export function changeSettings(room, data) {
     next.raceGoal = raceGoal !== null && parseRaceGoal(raceGoal);
     if (!next.raceGoal) return 'Некорректный режим соревнования';
   }
+  if (room.mode === 'race' && bots !== undefined) {
+    next.bots = parseBots(bots);
+    if (!next.bots) return 'Некорректный запрос';
+  }
   if (!Object.keys(next).length) return 'Некорректный запрос';
   room.next = { ...room.next, ...next };
   // После матча на экране его итоги: новые настройки ждут начала следующего
-  if (room.state === 'waiting') applySettings(room);
+  if (room.state === 'waiting') {
+    applySettings(room);
+    seatBots(room);
+  }
   return '';
 }
 
@@ -75,6 +90,7 @@ function applySettings(room) {
   }
   if (next.raceGoal) room.raceGoal = next.raceGoal;
   if ('cards' in next) room.cards = next.cards;
+  if (next.bots) room.bots = next.bots;
   delete room.next;
 }
 
@@ -158,6 +174,51 @@ export function addRaceSeat(room, token, socketId, name) {
   return null;
 }
 
+/* Боты: { bot: 'rex' | 'lop' | 'cat' } без токена и сокета. Сидят на всех пустых местах,
+   пока в комнате есть хоть один человек. Пришёл человек — последний из них уступает место */
+
+export const humanSeats = room => activeSeats(room).filter(s => !s.bot);
+
+const freePersona = room => Object.keys(PERSONAS).find(bot => !room.seats.some(s => s.bot === bot && !s.left));
+
+// Место освобождается или занимается прямо сейчас, поэтому звать только до начала матча
+export function seatBots(room) {
+  if (room.mode !== 'race') return;
+  if ((room.bots || 'off') === 'off' || !humanSeats(room).length) {
+    room.seats = room.seats.filter(s => !s.bot);
+    return;
+  }
+  for (let bot = freePersona(room); bot; bot = freePersona(room)) {
+    const seat = addRaceSeat(room, null, null, PERSONAS[bot].name);
+    if (!seat) return;
+    seat.bot = bot;
+  }
+}
+
+// Человек садится на свободное место, а если их нет — вместо бота, со счётом, доской и картами этого места
+export function sitDown(room, token, socketId, name) {
+  if (room.state === 'waiting') {
+    const seat = addRaceSeat(room, token, socketId, name);
+    if (seat) return seat;
+  }
+  const seat = Object.keys(PERSONAS).reverse().map(bot => activeSeats(room).find(s => s.bot === bot)).find(Boolean);
+  if (!seat) return null;
+  Object.assign(seat, { bot: null, name: '', token, socket: socketId, ready: false });
+  seat.name = uniqueName(room, name);
+  delete seat.plan;
+  return seat;
+}
+
+// Человек вышел посреди матча: его место и доску берёт бот. false — ботов в комнате нет
+export function botTakesSeat(room, seat) {
+  const bot = freePersona(room), inMatch = room.state === 'playing' || room.state === 'finished' && !room.matchOver;
+  if ((room.bots || 'off') === 'off' || !inMatch || !bot || humanSeats(room).length < 2) return false;
+  Object.assign(seat, { bot, name: '', token: null, socket: null, ready: false });
+  seat.name = uniqueName(room, PERSONAS[bot].name);
+  if (room.hostId === seat.id) room.hostId = humanSeats(room)[0].id;
+  return true;
+}
+
 export function removeRaceSeat(room, id) {
   const seat = seatById(room, id);
   if (!seat) return;
@@ -170,9 +231,10 @@ export function removeRaceSeat(room, id) {
     seat.ready = false;
   }
   if (room.hostId === id) {
-    const next = activeSeats(room)[0];
+    const next = humanSeats(room)[0];
     room.hostId = next ? next.id : null;
   }
+  if (room.state === 'waiting') seatBots(room);
 }
 
 /* ---------- Гонка ---------- */
@@ -207,15 +269,17 @@ export function addRaceGuess(room, seat, word, { now = Date.now(), by = null } =
   seat.finished = true;
 }
 
+// Боты готовы всегда. После матча состав ещё может поменяться: считаем тех, кто сядет играть
 export function allRaceReady(room) {
-  const seats = activeSeats(room);
-  return seats.length >= 2 && seats.every(s => s.ready);
+  const people = humanSeats(room), bots = roomSettings(room).bots !== 'off' && (room.matchOver || activeSeats(room).some(s => s.bot));
+  return people.length >= (bots ? 1 : 2) && people.every(s => s.ready);
 }
 
 export function startRaceRound(room, secret, { newMatch, now = Date.now() }) {
   if (newMatch) {
     applySettings(room);
     room.seats = activeSeats(room);
+    seatBots(room);
     for (const seat of room.seats) seat.score = 0;
     room.round = 1;
     room.roundHistory = [];
@@ -333,6 +397,7 @@ export function buildRaceState(room, id, { online = () => true } = {}) {
       id: seat.id,
       number: seat.number,
       name: seat.name || '',
+      bot: seat.bot || null,
       left: seat.left,
       online: !seat.left && online(seat),
       score: seat.score,

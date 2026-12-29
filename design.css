@@ -443,6 +443,13 @@ input::placeholder { color: #858d82; }
 .seat.me { background: rgba(105, 178, 101, .22); }
 .seat.me small { color: #b5c2b0; }
 .seat.empty { border: 1.5px dashed #333a33; background: none; color: #8a9287; }
+.seat.bot { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-content: center; column-gap: 9px; }
+.seat.bot .bot-face { grid-row: 1 / span 2; align-self: center; width: 34px; height: 34px; }
+@media (max-width: 345px) {
+  .seat.bot { grid-template-columns: 26px minmax(0, 1fr); column-gap: 7px; padding-inline: 8px; }
+  .seat.bot .bot-face { width: 26px; height: 26px; }
+}
+.bot-face { flex: none; border-radius: 28%; object-fit: cover; }
 @media (min-width: 521px) and (max-height: 700px) {
   .seat b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
@@ -526,6 +533,16 @@ input::placeholder { color: #858d82; }
 .fan.off i { background: #3a423a; box-shadow: inset 0 0 0 1.5px #7f887d; font-size: 0; transform: translateX(-6px) rotate(5deg); }
 .fan.off .good { background: #2f362f; transform: translateX(6px) rotate(-5deg); }
 
+/* Боты: портрет, а сложность — клетками */
+.bot-sign { display: grid; place-items: center; height: 28px; }
+.bot-sign img { width: 30px; height: 30px; border-radius: 28%; }
+.bot-sign.off img { filter: grayscale(1); opacity: .45; }
+.rule .cells.power { gap: 4px; height: 28px; align-items: flex-end; }
+.cells.power i { width: 11px; height: 11px; border-radius: 3px; background: #4a524a; }
+.cells.power i:nth-child(2) { height: 18px; }
+.cells.power i:nth-child(3) { height: 25px; }
+.cells.power .on { background: var(--design-accent); }
+
 /* Варианты раскрываются на месте плиток */
 .rule > .tick {
   display: none;
@@ -559,6 +576,14 @@ input::placeholder { color: #858d82; }
 #matchSettings .fan { zoom: .74; }
 #matchSettings .option:not(.wide) { flex-direction: column; gap: 4px; }
 #matchSettings .option.wide { gap: 10px; }
+#matchSettings .cells.power { height: 20px; }
+#matchSettings .cells.power i { height: 8px; }
+#matchSettings .cells.power i:nth-child(2) { height: 14px; }
+#matchSettings .cells.power i:nth-child(3) { height: 20px; }
+#matchSettings .bot-sign { height: 22px; }
+#matchSettings .bot-sign img { width: 24px; height: 24px; }
+/* Четыре плитки в строку: стрелкам места нет, о нажатии говорит строка над ними */
+#matchSettings .rules-row:has(> .rule:nth-child(4)) > .rule:not(.option) > .more { display: none; }
 
 /* =========================================================================
    ИГРОВОЙ ЭКРАН
@@ -753,6 +778,31 @@ kbd {
 .opponent-board-wrap.away .opp-status { display: inline; }
 .opponent-board-wrap.solved .opp-name { color: var(--design-accent-text); font-weight: 600; }
 .opponent-board-wrap.failed .opp-name { color: #8a9287; }
+.opponent-board-label .bot-face { width: 16px; height: 16px; margin-right: -4px; }
+.opponent-board-wrap { position: relative; }
+/* Реплика бота поверх его доски */
+.bot-talk {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 22px;
+  width: max-content;
+  max-width: calc(100% + 8px);
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: #f3f5ee;
+  color: #1a1f1a;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  translate: -50% 0;
+  pointer-events: none;
+  animation: bot-talk .22s cubic-bezier(.2, .8, .2, 1);
+}
+.bot-talk::before { content: ""; position: absolute; left: 50%; top: -4px; width: 10px; height: 10px; border-radius: 2px; background: inherit; transform: translateX(-50%) rotate(45deg); }
+@keyframes bot-talk { from { opacity: 0; transform: scale(.7); } }
+@media (prefers-reduced-motion: reduce) { .bot-talk { animation: none; } }
 .opponent-board { gap: var(--opp-gap); }
 .opp-row { display: flex; gap: var(--opp-gap); }
 .opp-tile {
@@ -881,10 +931,22 @@ kbd {
   .is-round-over .secret-word { flex: none; gap: 3px; }
   .is-round-over .secret-letter { width: 26px; height: 28px; border-radius: 6px; font-size: 15px; }
 }
+/* Трое и четверо: имя бота — в одну строку, слова в клетках не наезжают на соседние */
+@media (max-width: 520px) {
+  .ms-table.many th { padding-inline: 2px; font-size: 13px; }
+  .ms-table.many th:first-child { width: 46px; }
+  .ms-table.many td { white-space: normal; }
+  /* На телефоне в четырёх плитках остаются слова: рисунки в 80 px не помещаются */
+  #matchSettings .rules-row:has(> .rule:nth-child(4)) > .rule:not(.option) { padding: 0 2px; font-size: 12.5px; letter-spacing: -.01em; }
+  #matchSettings .rules-row:has(> .rule:nth-child(4)) > .rule:not(.option) > :is(.mark, .fan, .bot-sign) { display: none; }
+}
 @media (max-width: 380px) {
   .ms-table th { font-size: 13px; }
+  .ms-table.many th { font-size: 12px; letter-spacing: -.02em; }
 }
 @media (max-width: 345px) {
+  .rules-row:has(> .rule:nth-child(4)) > .rule:not(.option) > .more { display: none; }
+  #matchSettings .rules-row:has(> .rule:nth-child(4)) > .rule:not(.option) { white-space: normal; line-height: 1.15; }
   .ms-table, .ms-table th { font-size: 12px; }
   .ms-table th { padding-inline: 2px; }
   .ms-table th:first-child { width: 46px; }
@@ -1104,6 +1166,7 @@ kbd {
   .side .opponent-board-label { justify-content: space-between; font-size: 14px; line-height: 20px; }
   .side :is(.opponent-board-wrap, .opponent-board-label) { max-width: 100%; }
   .side .opponent-board-label .opp-name { font-weight: 600; }
+  .side .bot-face + .opp-name { margin-right: auto; }
   .side .opponent-board-label .opp-status { display: inline; color: var(--design-muted); }
   .side .opponent-board-wrap.solved .opp-status { color: var(--design-accent-text); }
 }

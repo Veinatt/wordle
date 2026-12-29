@@ -1,5 +1,5 @@
 /* =========================================================================
-   Настройки комнаты: сколько букв, кто берёт раунд, играем ли с картами.
+   Настройки комнаты: сколько букв, кто берёт раунд, играем ли с картами и с ботами.
    Хосту плитки — клавиши: варианты раскрываются на месте самих плиток, и высота
    экрана не меняется. Остальные видят выбранное, а новое значение переворачивает плитку.
    Панель создают один раз, show() зовут на каждое состояние комнаты, hide() — когда экран ушёл.
@@ -36,6 +36,17 @@
         node.setAttribute("aria-hidden", "true");
         return node;
     }
+
+    // Портрет бота и сила клетками: одна — лёгкий, три — сложный
+    const POWER = ["off", "easy", "normal", "hard"];
+    function bot(level) {
+        const pic = new Image(30, 30), node = el("span", "bot-sign" + (level === "off" ? " off" : ""), pic);
+        pic.src = "fun/bots/rex.webp";
+        pic.alt = "";
+        return node;
+    }
+    const power = level => el("span", "cells power", ...[1, 2, 3].map(n => el("i", n <= POWER.indexOf(level) ? "on" : "")));
+    const BOTS = { off: "без\u00a0ботов", easy: "лёгкие\u00a0боты", normal: "средние\u00a0боты", hard: "сложные\u00a0боты" };
 
     const letters = n => `${n}\u00a0${n < 5 ? "буквы" : "букв"}`; // число от своего слова не отрываем
     const ANY = "random", ANY_MARK = "4–7";
@@ -81,11 +92,26 @@
                 { v: true, sign: () => fan(true), name: "С картами", why: "бафы и дебафы" },
                 { v: false, sign: () => fan(false), name: "Без карт", why: "обычная игра" }
             ]
+        },
+        bots: {
+            title: "Боты",
+            ask: "Боты на пустых местах?",
+            face: v => [bot(v), { off: "без ботов", easy: "лёгкие", normal: "средние", hard: "сложные" }[v]],
+            text: v => BOTS[v],
+            now: v => v === "off" ? "Теперь без ботов" : `Теперь ${BOTS[v]}`,
+            about: v => v === "off" ? "Играют только люди" : "Боты занимают все пустые места. Придёт друг — бот уступит ему своё",
+            options: POWER.map(v => ({
+                v,
+                label: v === "off" ? "Без ботов" : { easy: "Лёгкие", normal: "Средние", hard: "Сложные" }[v],
+                sign: () => v === "off" ? bot(v) : power(v),
+                under: () => el("span", "", { off: "без ботов", easy: "лёгкие", normal: "средние", hard: "сложные" }[v])
+            }))
         }
     };
 
     // «5 букв, на точность, с картами»
-    const describe = settings => Object.keys(RULES).map(key => RULES[key].text(settings[key])).join(", ");
+    const describe = settings => Object.keys(RULES).filter(key => key !== "bots" || (settings.bots || "off") !== "off")
+        .map(key => RULES[key].text(settings[key])).join(", ");
     const capital = text => text[0].toUpperCase() + text.slice(1);
 
     // send(изменение, ответ) отправляет выбор хоста; ответ получает текст ошибки или пустую строку

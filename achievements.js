@@ -100,7 +100,8 @@
             const hits = suffered;
             suffered = 0;
             if (end.hotseat) return; // на одном устройстве слово можно загадать самому себе
-            if (end.online) add("online");
+            const rivals = !end.race || end.players > 1; // с одними ботами победы не считаем: их легко накрутить
+            if (end.online && rivals) add("online");
             if (end.setter) {
                 if (end.won) add("riddles");
                 return;
@@ -119,8 +120,8 @@
                 if (hour >= 2 && hour < 5) add("owl");
             }
             if (end.streak) most("streak", end.streak);
-            if (end.took) add("rounds");
-            if (!end.matchOver) return;
+            if (end.took && rivals) add("rounds");
+            if (!end.matchOver || !rivals) return;
             if (end.players === 4) add("four");
             if (!end.match || !end.won) return; // ничья в матче не победа
             add("matches");
