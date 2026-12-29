@@ -194,7 +194,7 @@ python clean_dist.py           # rehace las listas de palabras; requiere pip ins
 ```
 index.html, app.js      el juego: pantallas, tablero, teclado, red
 settings.js             ajustes de la sala
-styles.css, design.css  aspecto y disposición
+design.css              aspecto y disposición
 fun/                    cartas, dibujos animados, desastres, sonidos
   film/                 el motor 3D y las escenas
 server/                 salas, reglas, pruebas

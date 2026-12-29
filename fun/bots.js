@@ -31,7 +31,7 @@
 
     function face(bot) {
         const pic = new Image(48, 48);
-        pic.className = "bot-face";
+        pic.className = "face";
         pic.alt = "";
         pic.src = `fun/bots/${bot}.webp`;
         return pic;

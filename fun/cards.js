@@ -5,57 +5,57 @@
 (function () {
     "use strict";
 
-    // вид: [значок, название, что делает, уровень]. Значки не новее 2019 года: их рисует и Windows 10.
+    // вид: [значок, название, коротко для летящей карты, что делает, уровень]. Значки не новее 2019 года: их рисует и Windows 10.
     // Уровни те же, что на сервере: без числа — обычная карта, 1 — редкая, 2 — легендарная
     const BUFFS = {
-        shield: ["🛡️", "Щит", "Отобьёт следующий дебаф"],
-        bounce: ["↩️", "Бумеранг", "Следующий дебаф вернётся тому, кто его кинул", 1],
-        letter: ["🔑", "Буква", "Откроет одну букву на своём месте", 1],
-        xray: ["🔍", "Рентген", "Назовёт букву, которая есть в слове, но не скажет, где она", 1],
-        broom: ["🧹", "Метла", "Уберёт с клавиатуры шесть лишних букв"],
-        ask: ["📞", "Звонок", "Спросите про одну букву: есть ли она в слове"],
-        dice: ["🎲", "Авось", "Повезёт — откроет букву, не повезёт — дебаф получат все, и вы тоже"],
-        only: ["🥅", "Сито", "Уберёт с клавиатуры почти все лишние буквы. Работает после первого слова", 2],
-        mask: ["🎭", "Подстава", "Следующий дебаф в одного игрока или кража прилетит от чужого имени. Правда всплывёт в конце раунда", 1],
-        rewind: ["⏪", "Перемотка", "Сотрёт две ваши последние попытки, но всё открытое останется", 2],
-        swap: ["🤝", "Махнёмся", "Поменяет вас с соперником досками вместе с попытками", 2],
-        steal: ["🧤", "Кража", "Заберёт у соперника случайную карту"]
+        shield: ["🛡️", "Щит", "отобьёт один дебаф", "Отобьёт следующий дебаф"],
+        bounce: ["↩️", "Бумеранг", "вернёт дебаф хозяину", "Следующий дебаф вернётся тому, кто его кинул", 1],
+        letter: ["🔑", "Буква", "откроет букву на месте", "Откроет одну букву на своём месте", 1],
+        xray: ["🔍", "Рентген", "назовёт букву из слова", "Назовёт букву, которая есть в слове, но не скажет, где она", 1],
+        broom: ["🧹", "Метла", "уберёт шесть лишних букв", "Уберёт с клавиатуры шесть лишних букв"],
+        ask: ["📞", "Звонок", "проверит любую букву", "Спросите про одну букву: есть ли она в слове"],
+        dice: ["🎲", "Авось", "повезёт или беда всем", "Повезёт — откроет букву, не повезёт — дебаф получат все, и вы тоже"],
+        only: ["🥅", "Сито", "оставит нужные буквы", "Уберёт с клавиатуры почти все лишние буквы. Работает после первого слова", 2],
+        mask: ["🎭", "Подстава", "дебаф от чужого имени", "Следующий дебаф в одного игрока или кража прилетит от чужого имени. Правда всплывёт в конце раунда", 1],
+        rewind: ["⏪", "Перемотка", "вернёт две попытки", "Сотрёт две ваши последние попытки, но всё открытое останется", 2],
+        swap: ["🤝", "Махнёмся", "поменяет вас досками", "Поменяет вас с соперником досками вместе с попытками", 2],
+        steal: ["🧤", "Кража", "заберёт чужую карту", "Заберёт у соперника случайную карту"]
     };
     const DEBUFFS = {
-        drunk: ["🥴", "Запой", "Буквы меняются местами, на настоящей клавиатуре тоже", 1],
-        runner: ["🏃", "Беглец", "«Ввод» отрастит ножки и убежит", 1],
-        dark: ["🔦", "Темнота", "Погаснет свет, останется один фонарик", 1],
-        flood: ["🌊", "Потоп", "Экран зальёт водой"],
-        ice: ["🧊", "Лёд", "Клавиши примёрзнут, их придётся раскалывать", 1],
-        ads: ["📢", "Реклама", "Поверх игры полезут рекламные окна"],
-        mirror: ["↔️", "Зеркало", "Доска и клавиатура отразятся слева направо"],
-        flip: ["🙃", "Переворот", "Доска встанет вверх ногами"],
-        tiny: ["🐜", "Лилипут", "Игра уменьшится и начнёт летать по экрану", 1],
-        float: ["🎈", "Невесомость", "Клавиши и клетки расплывутся в стороны"],
-        alien: ["👽", "Подмена", "Вместо букв на клавишах появятся картинки"],
-        ufo: ["🛸", "НЛО", "Тарелка утащит клавиши"],
-        eat: ["🦖", "Обед Рекса", "Рекс съест несколько клавиш"],
-        stomp: ["🦶", "Топот", "Рекс пройдётся по доске"],
-        amnesia: ["🤯", "Склероз", "Доска и клавиатура забудут все цвета", 1],
-        glitch: ["📺", "Помехи", "Экран начнёт дёргаться и рябить"],
-        quake: ["🌋", "Тряска", "Начнётся землетрясение, экран треснет"],
-        update: ["💾", "Обновление", "Экран закроет окно «Вордли обновляется»"],
-        crab: ["🦀", "Краб", "Следующее слово придётся печатать задом наперёд", 1],
-        cat: ["🐈", "Кот", "Придёт ко всем соперникам, натопчет букв и уляжется на клавиатуру", 2],
-        hole: ["🕳️", "Дыра", "Засосёт ряды и цвета у всех соперников до их следующей попытки", 2],
-        gift: ["🎁", "Подарок", "Слово, набранное у вас в строке, станет попыткой соперника", 2]
+        drunk: ["🥴", "Запой", "перепутает буквы", "Буквы меняются местами, на настоящей клавиатуре тоже", 1],
+        runner: ["🏃", "Беглец", "«Ввод» убежит", "«Ввод» отрастит ножки и убежит", 1],
+        dark: ["🔦", "Темнота", "погасит свет", "Погаснет свет, останется один фонарик", 1],
+        flood: ["🌊", "Потоп", "зальёт чужой экран", "Экран зальёт водой"],
+        ice: ["🧊", "Лёд", "заморозит чужие клавиши", "Клавиши примёрзнут, их придётся раскалывать", 1],
+        ads: ["📢", "Реклама", "завалит рекламой", "Поверх игры полезут рекламные окна"],
+        mirror: ["↔️", "Зеркало", "отразит доску", "Доска и клавиатура отразятся слева направо"],
+        flip: ["🙃", "Переворот", "перевернёт доску", "Доска встанет вверх ногами"],
+        tiny: ["🐜", "Лилипут", "уменьшит игру", "Игра уменьшится и начнёт летать по экрану", 1],
+        float: ["🎈", "Невесомость", "клавиши расплывутся", "Клавиши и клетки расплывутся в стороны"],
+        alien: ["👽", "Подмена", "картинки вместо букв", "Вместо букв на клавишах появятся картинки"],
+        ufo: ["🛸", "НЛО", "утащит клавиши", "Тарелка утащит клавиши"],
+        eat: ["🦖", "Обед Рекса", "съест клавиши", "Рекс съест несколько клавиш"],
+        stomp: ["🦶", "Топот", "пройдётся по доске", "Рекс пройдётся по доске"],
+        amnesia: ["🤯", "Склероз", "сотрёт все цвета", "Доска и клавиатура забудут все цвета", 1],
+        glitch: ["📺", "Помехи", "испортит экран", "Экран начнёт дёргаться и рябить"],
+        quake: ["🌋", "Тряска", "устроит тряску", "Начнётся землетрясение, экран треснет"],
+        update: ["💾", "Обновление", "закроет экран окном", "Экран закроет окно «Вордли обновляется»"],
+        crab: ["🦀", "Краб", "слово задом наперёд", "Следующее слово придётся печатать задом наперёд", 1],
+        cat: ["🐈", "Кот", "уляжется на клавиши", "Придёт ко всем соперникам, натопчет букв и уляжется на клавиатуру", 2],
+        hole: ["🕳️", "Дыра", "засосёт ряды и цвета", "Засосёт ряды и цвета у всех соперников до их следующей попытки", 2],
+        gift: ["🎁", "Подарок", "ваше слово станет чужим", "Слово, набранное у вас в строке, станет попыткой соперника", 2]
     };
-    // Подпись на летящей карте, куда идёт карта и что спросить, если нужен соперник
+    // Куда идёт карта и что спросить, если нужен соперник
     const HOW = {
-        good: ["себе", "помогает вам"],
-        bad: ["сопернику", "кидают в соперника", "В кого кинуть"],
-        steal: ["у соперника", "берут у соперника", "У кого украсть"],
-        swap: ["с соперником", "меняются с соперником", "С кем поменяться"],
-        mask: ["себе", "помогает вам", "Чьим именем подписаться"],
-        dice: ["как повезёт", "помогает вам или мешает всем"],
-        cat: ["всем", "идёт ко всем соперникам", "К кому пустить"],
-        hole: ["всем", "летит во всех соперников", "В кого кинуть"],
-        gift: ["сопернику", "дарят сопернику", "Кому подарить"]
+        good: ["помогает вам"],
+        bad: ["кидают в соперника", "В кого кинуть"],
+        steal: ["берут у соперника", "У кого украсть"],
+        swap: ["меняются с соперником", "С кем поменяться"],
+        mask: ["помогает вам", "Чьим именем подписаться"],
+        dice: ["помогает вам или мешает всем"],
+        cat: ["идёт ко всем соперникам", "К кому пустить"],
+        hole: ["летит во всех соперников", "В кого кинуть"],
+        gift: ["дарят сопернику", "Кому подарить"]
     };
     const ALL = ["cat", "hole"]; // бьют сразу по всем соперникам
     const LETTERS = "абвгдежзийклмнопрстуфхцчшщъыьэюя";
@@ -67,12 +67,12 @@
         { look: " legendary", rank: "легендарная", name: ["Легендарный баф", "Легендарный дебаф"] }
     ];
 
-    // look — классы для вида, how — подпись, foot — куда идёт, ask — что спросить про соперника; all — бьёт сразу по всем
+    // look — классы для вида, brief — подпись на летящей карте, foot — куда идёт, ask — что спросить про соперника; all — бьёт сразу по всем
     const about = kind => {
         const bad = Object.prototype.hasOwnProperty.call(DEBUFFS, kind);
-        const [icon, name, text, tier = 0] = (bad ? DEBUFFS : BUFFS)[kind] || ["❔", "Карта", ""];
-        const type = bad ? "bad" : "good", [how, foot, ask] = HOW[kind] || HOW[type], { look, rank, name: title } = TIERS[tier];
-        return { kind, bad, icon, pic: name === "Карта" ? "" : `fun/cards/${kind}.webp`, name, text, tier, rank, look: type + look, how, foot: `${title[+bad]}: ${foot}`, ask, all: ALL.includes(kind) };
+        const [icon, name, brief, text, tier = 0] = (bad ? DEBUFFS : BUFFS)[kind] || ["❔", "Карта", "", ""];
+        const type = bad ? "bad" : "good", [foot, ask] = HOW[kind] || HOW[type], { look, rank, name: title } = TIERS[tier];
+        return { kind, bad, icon, pic: name === "Карта" ? "" : `fun/cards/${kind}.webp`, name, brief, text, tier, rank, look: type + look, foot: `${title[+bad]}: ${foot}`, ask, all: ALL.includes(kind) };
     };
     const label = window.WordleTip || (node => node);
     const describe = (node, info) => label(node, {
@@ -92,8 +92,8 @@
     }
 
     // Картинка карты; не загрузилась — остаётся эмодзи
-    function pic(info, className = "") {
-        const node = el("i", `pic ${className}`.trim());
+    function pic(info) {
+        const node = el("i", "pic");
         node.setAttribute("aria-hidden", "true");
         if (!info.pic) {
             node.textContent = info.icon;
@@ -105,6 +105,26 @@
         img.onerror = () => { node.textContent = info.icon; };
         img.src = info.pic;
         node.append(img);
+        return node;
+    }
+
+    /* Карта целиком: рамка, рисунок и подпись. Внутренняя рамка и знак говорят, кому карта (плюс — себе,
+       стрелка — сопернику), внешняя рамка и ромбики — редкость. name и note — что написать внизу */
+    function face(info, name = "", note = "") {
+        const node = el("span", `card-face ${info.look}`), inner = el("span", "in");
+        inner.append(pic(info));
+        node.append(inner);
+        if (!name) return node;
+        const plate = el("span", "plate", name), sign = el("span", "sgn");
+        sign.append(window.WordleSettings.icon(info.bad || info.kind === "steal" ? "hit" : "plus"));
+        if (note) plate.append(el("small", "", note));
+        inner.append(plate);
+        node.append(sign);
+        if (note) {
+            const gems = el("span", "gems");
+            gems.append(...Array.from({ length: info.tier + 1 }, () => el("u")));
+            node.append(gems);
+        }
         return node;
     }
     // Все картинки заранее, чтобы летящая карта не показалась пустой
@@ -227,8 +247,7 @@
             const info = about(kind), b = el("button", "bird " + info.look);
             b.type = "button";
             b.setAttribute("aria-label", `Поймать карту «${info.name}»${info.rank ? `, ${info.rank}` : ""}. ${info.text}`);
-            b.append(pic(info), el("b", "", info.name), el("small", "", info.how));
-            if (info.rank) b.append(el("em", "", info.rank));
+            b.append(face(info, info.name, info.brief));
             b.addEventListener("pointerdown", e => {
                 e.preventDefault();
                 finish(i);
@@ -277,19 +296,20 @@
     }
 
     /* ---- Рука ----
-       box — куда ставить кнопки; targets(вид) — [{ id, name, note, off }]; helps() — можно ли сейчас
-       помогать себе; word() — слово, набранное в строке целиком, или ""; seen(буква) — про неё уже всё
-       известно; play(карта, соперник или буква, готово); charging() — за что копится заряд;
-       остальное — для полёта */
-    function hand({ box, targets, helps, word, seen, play, charging, field, spots, take, say }) {
-        let known = null, pop = null, open = 0, shown = null, retype = null;
+       box — куда ставить кнопки; targets(вид) — [{ id, name, note, off, face, row }]: face и row — лицо соперника
+       и его последний ряд; helps() — можно ли сейчас помогать себе; word() — слово, набранное в строке целиком,
+       или ""; seen(буква) — про неё уже всё известно; asking(идёт ли) — «Звонок» ждёт букву с клавиатуры;
+       play(карта, соперник или буква, готово); charging() — за что копится заряд; остальное — для полёта */
+    function hand({ box, targets, helps, word, seen, asking, play, charging, field, spots, take, say }) {
+        let known = null, pop = null, open = 0, shown = null, retype = null, call = null;
         const sky = flight({ field, spots, take, say, nest: () => box.querySelector(".charge") });
 
         function close() {
             // С клавиатуры окошко открыли — к карте и возвращаемся
             const at = document.activeElement, back = pop && pop.contains(at) && at.matches(":focus-visible") && box.querySelector(`[data-card="${open}"]`);
             if (pop) pop.remove();
-            pop = shown = retype = null;
+            if (call) asking(false);
+            pop = shown = retype = call = null;
             open = 0;
             box.querySelectorAll(".card").forEach(b => b.setAttribute("aria-expanded", "false"));
             if (back) back.focus({ preventScroll: true });
@@ -297,48 +317,58 @@
 
         function show(card) {
             close();
-            const info = about(card.kind), list = el("div", "card-aims");
+            const info = about(card.kind), list = el("div", "card-aims"), gift = card.kind === "gift", ask = card.kind === "ask" && helps();
             open = card.id;
             shown = card;
-            pop = el("div", "card-pop" + (info.bad ? " bad" : ""));
+            // «Звонок» и «Подарок» оставляют клавиатуру на виду: в ней выбирают букву и набирают слово
+            pop = el("div", `card-pop${info.bad ? " bad" : ""}${ask || gift ? " low" : ""}`);
             pop.setAttribute("role", "dialog");
             pop.setAttribute("aria-label", info.name);
             const send = target => {
-                list.querySelectorAll("button").forEach(b => b.disabled = true);
+                pop.querySelectorAll("button").forEach(b => b.disabled = true);
                 play(card, target, close);
             };
-            const add = (text, off, target) => {
-                const b = el("button", "card-aim", text);
+            const add = (off, target, ...kids) => {
+                const b = el("button", "card-aim" + (kids.length > 1 ? " rival-aim" : ""));
                 b.type = "button";
                 b.disabled = off;
+                b.append(...kids);
                 b.addEventListener("click", () => send(target));
                 list.append(b);
             };
-            const rivals = info.ask ? targets(card.kind) : [], gift = card.kind === "gift", present = gift && word();
+            const rivals = info.ask ? targets(card.kind) : [], present = gift && word();
             const giftAsk = text => text ? `${info.ask} «${text.toUpperCase()}»` : "Сначала наберите слово в своей строке";
-            const ask = gift ? giftAsk(present) : info.ask, line = ask ? [el("span", "", ask)] : [];
-            if (info.all && rivals.length > 1) add(card.kind === "cat" ? "Ко всем сразу" : "Во всех сразу", rivals.every(t => t.off));
-            else if (card.kind === "ask" && helps()) {
-                list.className = "card-letters";
-                [...LETTERS].forEach(ch => add(ch.toUpperCase(), seen(ch), ch));
-            } else if (info.ask) rivals.forEach(t => add(t.name + (t.note ? ` · ${t.note}` : ""), !!t.off || present === "", t.id));
-            else add(helps() ? "Применить" : "Пригодится, когда будете угадывать", !helps());
-            pop.append(pic(info, info.look), el("b", "", info.name), el("p", "", info.text), ...line, list);
+            const line = el("b", "card-ask", gift ? giftAsk(present) : ask ? "Про какую букву спросить? Нажмите её на клавиатуре" : info.ask || "");
+            if (info.all && rivals.length > 1) add(rivals.every(t => t.off), undefined, card.kind === "cat" ? "Ко всем сразу" : "Во всех сразу");
+            else if (ask) {
+                call = send;
+                asking(true);
+            } else if (info.ask) rivals.forEach(t => add(!!t.off || present === "", t.id, t.face, el("b", "", t.name), t.row, el("small", "", t.note)));
+            else add(!helps(), undefined, helps() ? "Применить" : "Пригодится, когда будете угадывать");
+            const top = el("div", "card-about"), text = el("div"), later = el("button", "ghost", "Не сейчас");
+            text.append(el("b", "", info.name), el("p", "", info.text), el("small", "", info.foot));
+            top.append(face(info), text);
+            later.type = "button";
+            later.addEventListener("click", close);
+            pop.append(top, ...(line.textContent ? [line] : []), ...(list.childElementCount ? [list] : []), later);
             // Слово меняется — окошко остаётся на месте, меняется только его текст
             if (gift) retype = () => {
                 const text = word();
-                line[0].textContent = giftAsk(text);
+                line.textContent = giftAsk(text);
                 list.querySelectorAll("button").forEach((b, i) => b.disabled = !!rivals[i].off || !text);
             };
             box.append(pop);
             const btn = box.querySelector(`[data-card="${card.id}"]`);
             if (!btn) return;
             btn.setAttribute("aria-expanded", "true");
-            if (btn.matches(":focus-visible")) pop.querySelector(".card-aim:not(:disabled)")?.focus();
+            if (btn.matches(":focus-visible")) pop.querySelector("button:not(:disabled)").focus();
         }
 
         document.addEventListener("pointerdown", e => {
-            if (pop && !pop.contains(e.target) && !(e.target.closest && e.target.closest(".card"))) close();
+            if (!pop || pop.contains(e.target)) return;
+            // «Звонку» и «Подарку» нужна клавиатура: нажатие на неё окошко не закрывает
+            const stay = pop.classList.contains("low") ? ".card, .key" : ".card";
+            if (!(e.target.closest && e.target.closest(stay))) close();
         });
         document.addEventListener("keydown", e => {
             if (e.key === "Escape") close();
@@ -350,7 +380,7 @@
             b.dataset.card = card.id;
             b.setAttribute("aria-haspopup", "dialog");
             b.setAttribute("aria-expanded", String(open === card.id));
-            b.append(pic(info), el("span", "", info.name));
+            b.append(face(info, info.name));
             b.addEventListener("click", () => open === card.id ? close() : show(card));
             return describe(b, info);
         }
@@ -362,7 +392,7 @@
             b.type = "button";
             b.setAttribute("aria-label", title);
             for (let i = 0; i < CHARGE; i++) pips.append(el("s", n >= i + 1 ? "on" : n > i ? "half" : ""));
-            b.append(el("i", "", "⚡"), pips);
+            b.append(pips, el("span", "", "Заряд"));
             return label(b, {
                 title: flying ? "Ловите карту!" : title,
                 text: charging(),
@@ -391,6 +421,15 @@
             },
             // Слово в строке поменялось, а окошко «Подарка» открыто
             typed: () => retype && retype(),
+            // Нажали клавишу, пока «Звонок» ждёт букву: в строку она не попадёт
+            asks(k) {
+                if (!call) return false;
+                if (!LETTERS.includes(k) || seen(k)) return true;
+                const send = call;
+                call = () => {}; // вторая буква, пока ждём ответа, — не ещё один вопрос
+                send(k);
+                return true;
+            },
             reset() {
                 close();
                 sky.stop();
@@ -399,5 +438,5 @@
         };
     }
 
-    window.WordleCards = { about, describe, pic, hand, HAND, kinds: [...Object.keys(BUFFS), ...Object.keys(DEBUFFS)] };
+    window.WordleCards = { about, describe, face, pic, hand, HAND, kinds: [...Object.keys(BUFFS), ...Object.keys(DEBUFFS)] };
 })();

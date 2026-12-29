@@ -194,7 +194,7 @@ python clean_dist.py           # 重新生成单词表，需要先 pip install p
 ```
 index.html, app.js      游戏：界面、棋盘、键盘、联网
 settings.js             房间设置
-styles.css, design.css  外观与布局
+design.css              外观与布局
 fun/                    卡牌、动画、灾难、声音
   film/                 3D 引擎与场景
 server/                 房间、规则、测试

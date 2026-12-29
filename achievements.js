@@ -177,15 +177,36 @@
         const a = queue.shift(), node = el("div", "award-toast"), text = el("div");
         text.append(el("small", "", `Достижение, ${TIER_NAMES[a.tier]}`), el("b", "", a.name), el("span", "", a.text));
         node.append(medal(a, true), text);
+        // Под итогом раунда есть своё место — встаёт туда и остаётся до следующего слова
+        const home = slot && slot.offsetParent ? slot : box;
         node.addEventListener("click", () => node.remove());
-        box.replaceChildren(node);
+        home.replaceChildren(node);
         if (window.FunSound) window.FunSound.rare(a.tier);
-        setTimeout(() => node.remove(), 4200);
+        if (home === box) setTimeout(() => node.remove(), 4200);
         again(4400);
     }
 
     const list = document.getElementById("awardsList"), total = document.getElementById("awardsTotal"), bar = document.getElementById("awardsBar");
     const link = document.getElementById("awardsCount");
+    const art = document.getElementById("awardsArt"), slot = document.getElementById("awardSlot"), percent = document.getElementById("awardsPercent");
+
+    function progress(share) {
+        const line = el("div", "prog"), fill = el("s");
+        fill.style.width = `${share * 100}%`;
+        line.append(fill);
+        return line;
+    }
+
+    // Что ближе всего к получению
+    function near(count) {
+        const share = a => size(a.stat) / a.goal;
+        return ALL.filter(a => !data.got[a.id] && !a.secret && a.goal > 1).sort((a, b) => share(b) - share(a)).slice(0, count).map(a => {
+            const item = el("div", "award"), text = el("div");
+            text.append(el("b", "", a.name), progress(share(a)));
+            item.append(medal(a), text, el("small", "", `${size(a.stat)} / ${a.goal}`));
+            return item;
+        });
+    }
 
     function row(a) {
         const got = data.got[a.id], hidden = a.secret && !got, have = Math.min(size(a.stat), a.goal);
@@ -193,12 +214,9 @@
         const name = hidden ? "Тайное" : a.name, what = hidden ? "Узнаете, когда получите" : a.text;
         text.append(el("b", "", name), el("span", "", what));
         if (!got && a.goal > 1) {
-            const line = el("div", "award-bar"), fill = el("s");
-            fill.style.width = `${have / a.goal * 100}%`;
-            line.append(fill);
-            text.append(line);
+            text.append(progress(have / a.goal));
         }
-        item.append(medal(a, got), text, el("small", "", got ? "✓" : a.goal > 1 ? `${have} / ${a.goal}` : ""));
+        item.append(medal(a, got), text, el("small", "", got ? "есть" : a.goal > 1 ? `${have} / ${a.goal}` : ""));
         item.setAttribute("aria-label", `${name}, ${TIER_NAMES[a.tier]}. ${what}. ${got ? "Получено" : a.goal > 1 ? `${have} из ${a.goal}` : "Не получено"}`);
         return item;
     }
@@ -206,17 +224,27 @@
     function render() {
         const got = ALL.filter(a => data.got[a.id]).length;
         if (link) link.textContent = `${got} из ${ALL.length}`;
+        // На главной четыре медали: последние полученные, а пока их мало — что впереди
+        if (art) art.replaceChildren(...ALL.filter(a => !a.secret || data.got[a.id]).sort((a, b) => (data.got[b.id] || 0) - (data.got[a.id] || 0)).slice(0, 4).map(a => {
+            const node = medal(a, data.got[a.id]);
+            node.classList.toggle("not", !data.got[a.id]);
+            return node;
+        }));
         if (!list) return;
         total.textContent = `Получено ${got} из ${ALL.length}`;
+        percent.textContent = `${Math.round(got / ALL.length * 100)}%`;
         bar.style.width = `${got / ALL.length * 100}%`;
-        list.replaceChildren(...Object.entries(GROUPS).flatMap(([title, items]) => {
-            const ul = el("ul", "awards-group");
+        list.replaceChildren(...Object.entries(GROUPS).map(([title, items]) => {
+            const ul = el("ul", "panel awards-group");
             ul.append(...items.map(([id]) => row(ALL.find(a => a.id === id))));
-            return [el("h3", "", title), ul];
+            const group = el("section");
+            group.append(el("h2", "", title), ul);
+            return group;
         }));
     }
 
     window.WordleAwards = {
+        near,
         on(name, value) {
             // Достижение не должно ломать игру
             try {

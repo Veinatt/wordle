@@ -194,7 +194,7 @@ python clean_dist.py           # rebuild the word lists; needs: pip install pymo
 ```
 index.html, app.js      the game: screens, board, keyboard, network
 settings.js             room settings
-styles.css, design.css  look and layout
+design.css              look and layout
 fun/                    cards, cartoons, disasters, sounds
   film/                 the 3D engine and the scenes
 server/                 rooms, rules, tests

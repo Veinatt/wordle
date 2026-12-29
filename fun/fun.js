@@ -15,6 +15,8 @@
     let films = !reduced(); // мультики после раунда: ни от «Жести», ни от режима комнаты не зависят
     let room = null; // сетевая комната: { on, cards, host, prank }
     const HARD_KEY = "wordle-fun-hard-v1";
+    // Жёлтые клетки и клавиши с меткой: цвет — не единственная подсказка (вид — в design.css)
+    const MARKS_KEY = "wordle-marks-v1", setMarks = on => document.body.classList.toggle("marks", on);
     let hardOwn = false; // «Жесть» бывает только вне комнаты, в комнате вместо неё карты
     // В комнате без хохотушек тихо у всех; свой выключатель сильнее режима комнаты
     const roomQuiet = () => !!room && !room.on;
@@ -35,6 +37,7 @@
         const savedFilms = localStorage.getItem(FILMS_KEY);
         if (savedFilms !== null) films = savedFilms === "1";
         hardOwn = localStorage.getItem(HARD_KEY) === "1";
+        setMarks(localStorage.getItem(MARKS_KEY) === "1");
         seen = JSON.parse(localStorage.getItem(SEEN_KEY)) || [];
     } catch (e) {}
     const unlocked = /[?&]ugar=1/.test(location.search); // для показа: открыты все мультики
@@ -517,8 +520,9 @@
         if (bait.hidden) return;
         // На широком экране место задаёт CSS: правый нижний угол
         const wide = window.matchMedia("(min-width: 1120px)").matches;
-        const line = document.getElementById("message").getBoundingClientRect();
-        bait.style.left = wide ? "" : document.getElementById("keyboard").getBoundingClientRect().left + "px";
+        const line = document.getElementById("message").getBoundingClientRect(), guard = document.getElementById("guards").lastElementChild;
+        // Слева в строке стоят щиты: лампочка встаёт за ними
+        bait.style.left = wide ? "" : (guard ? guard.getBoundingClientRect().right : document.getElementById("keyboard").getBoundingClientRect().left) + "px";
         bait.style.top = wide ? "" : line.top + line.height / 2 - 22 + "px";
     }
 
@@ -679,17 +683,14 @@
 
     /* ---- Кнопка и меню ---- */
     let root, panel, list, roomBox;
-    const icon = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.8 11.3 2 22l10.7-3.8M4 3h.01M22 8h.01M15 2h.01M22 20h.01M22 2l-2.2.8a2.9 2.9 0 0 0-2 3.1c.1.9-.6 1.6-1.4 1.6h-.4c-.9 0-1.6.6-1.8 1.4L14 10M22 13l-.8-.3c-.9-.3-1.8.2-2 1.1-.1.7-.7 1.2-1.4 1.2H17M11 2l.3.8c.3.9-.2 1.8-1.1 2-.7.1-1.2.7-1.2 1.4V7M11 13c1.9 1.9 2.8 4.2 2 5s-3.1-.1-5-2-2.8-4.2-2-5 3.1.1 5 2Z"/></svg>';
-
     const tip = window.WordleTip || (node => node);
 
     function toggle(label, hint, get, set) {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "fun-switch";
-        tip(b, { text: hint });
         b.setAttribute("role", "switch");
-        b.innerHTML = `<span>${label}</span><i aria-hidden="true"></i>`;
+        b.innerHTML = `<span><b>${label}</b><small>${hint}</small></span><i class="switch" aria-hidden="true"></i>`;
         const sync = () => b.setAttribute("aria-checked", String(get()));
         b.addEventListener("click", () => {
             set(!get());
@@ -702,57 +703,47 @@
     function buildMenu() {
         root = document.createElement("div");
         root.className = "fun-menu";
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "icon-btn fun-btn";
-        btn.setAttribute("aria-label", "Приколы и звук");
-        tip(btn, { text: "Приколы и звук" });
-        btn.setAttribute("aria-expanded", "false");
-        btn.innerHTML = icon;
-        panel = document.createElement("div");
-        panel.className = "fun-panel";
-        panel.hidden = true;
-        list = document.createElement("div");
-        list.className = "fun-list";
+        root.innerHTML = `<button type="button" class="icon-btn fun-btn" aria-label="Настройки" aria-haspopup="dialog"><svg class="ico" aria-hidden="true"><use href="#i-set"/></svg></button>
+            <dialog class="sheet fun-panel" autofocus aria-labelledby="funTitle">
+                <div class="sheet-head"><h2 id="funTitle">Настройки</h2><button type="button" class="icon-btn" aria-label="Закрыть" data-close><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+                <div></div>
+                <details class="fun-films"><summary><span><b>Коллекция мультиков</b><small></small></span><svg class="ico more" aria-hidden="true"><use href="#i-more"/></svg></summary><div class="fun-list"></div></details>
+            </dialog>`;
+        const btn = tip(root.firstChild, { text: "Настройки" });
+        panel = root.querySelector("dialog");
+        list = root.querySelector(".fun-list");
         roomBox = document.createElement("div");
-        panel.append(
-            roomBox,
-            toggle("Звук", "Все звуки игры, мультиков и приколов", () => A.on, value => {
+        panel.children[1].append(
+            toggle("Звук", "Игра, карты и мультики", () => A.on, value => {
                 A.set(value);
                 if (value) A.wow();
+            }),
+            toggle("Метка на жёлтых буквах", "Если жёлтый и зелёный трудно различить", () => document.body.classList.contains("marks"), value => {
+                setMarks(value);
+                save(MARKS_KEY, value ? "1" : "0");
             }),
             toggle("Мультики", "Трёхмерный мультик после каждого раунда", () => films, value => {
                 films = value;
                 save(FILMS_KEY, value ? "1" : "0");
                 if (!value) stop();
             }),
-            toggle("Голова и приколы", "Летающая голова, искры и ответы на особые слова", () => show, value => {
+            toggle("Голова и приколы", "Летающая голова и искры", () => show, value => {
                 show = value;
                 // Мультики раньше выключались вместе с головой: запоминаем их отдельно
                 save(FILMS_KEY, films ? "1" : "0");
                 save(SHOW_KEY, value ? "1" : "0");
                 applyLive();
             }),
-            list
+            roomBox
         );
-        const open = value => {
-            panel.hidden = !value;
-            btn.setAttribute("aria-expanded", String(value));
-            if (value) renderMenu();
-        };
         btn.addEventListener("click", () => {
-            open(panel.hidden);
             btn.blur(); // иначе «Ввод» нажмёт кнопку, а не отправит слово
+            panel.showModal();
+            renderMenu();
         });
-        document.addEventListener("pointerdown", e => {
-            if (!panel.hidden && !root.contains(e.target) && e.target !== canvas) open(false);
-        });
-        // Пока меню открыто, буквы в игру не печатаются
-        root.addEventListener("keydown", e => {
-            if (e.key === "Escape") open(false);
-            e.stopPropagation();
-        });
-        root.append(btn, panel);
+        root.querySelector("details").addEventListener("toggle", renderMenu);
+        // Пока настройки открыты, буквы в игру не печатаются
+        root.addEventListener("keydown", e => e.stopPropagation());
         document.body.append(root);
         renderRoom();
     }
@@ -774,7 +765,7 @@
         roomBox.replaceChildren();
         roomBox.className = hostArmed() ? "fun-room" : "";
         root.classList.toggle("armed", hostArmed());
-        if (!room) roomBox.append(toggle("Жесть", "Темнота, потоп, землетрясение и прочие беды сыплются сами по себе", () => hardOwn, setHardOwn));
+        if (!room) roomBox.append(toggle("Жесть", "Против бота: темнота, потоп и прочие беды", () => hardOwn, setHardOwn));
         if (!hostArmed()) return;
         const title = document.createElement("div");
         title.className = "fun-count";
@@ -799,7 +790,10 @@
     }
 
     function renderMenu() {
-        if (!list || panel.hidden) return;
+        if (!list || !panel.open) return;
+        const all = [...WINS, ...FAILS], opened = all.filter(id => unlocked || seen.includes(id)).length;
+        root.querySelector("summary small").textContent = `Открыто ${opened} из ${all.length}`;
+        if (!list.parentElement.open) return;
         if (!Film.ready && needFilm()) Film.load();
         const names = Film.names, known = id => unlocked || seen.includes(id);
         const head = text => {
@@ -813,7 +807,11 @@
             b.type = "button";
             b.textContent = known(id) ? names[id] : "? ? ?";
             b.setAttribute("aria-disabled", String(!known(id)));
-            b.addEventListener("click", () => known(id) && play(id, { word: "вордли", tries: 3, rival: "Лопоухий" }));
+            b.addEventListener("click", () => {
+                if (!known(id)) return;
+                panel.close(); // шторка лежит поверх всего, мультик был бы под ней
+                play(id, { word: "вордли", tries: 3, rival: "Лопоухий" });
+            });
             return known(id) ? b : tip(b, {
                 title: "Ещё не открыт",
                 text: CASES[id] ? CASES[id][1] : WINS.includes(id) ? "Мультик про победу" : "Мультик про проигрыш",

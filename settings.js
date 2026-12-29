@@ -30,9 +30,9 @@
         return svg;
     }
 
-    // Из заряда вылетают две карты: одна себе, другая сопернику. Без карт колода лежит рубашкой вверх
+    // Из заряда вылетают две карты: одна себе, другая сопернику
     function fan(on) {
-        const node = el("span", "fan" + (on ? "" : " off"), el("i", "good", "🔑"), el("i", "", "🦖"));
+        const cards = window.WordleCards, node = el("span", "fan" + (on ? "" : " off"), ...(cards ? ["letter", "cat"].map(kind => cards.face(cards.about(kind))) : []));
         node.setAttribute("aria-hidden", "true");
         return node;
     }
@@ -40,7 +40,7 @@
     // Портрет бота и сила клетками: одна — лёгкий, три — сложный
     const POWER = ["off", "easy", "normal", "hard"];
     function bot(level) {
-        const pic = new Image(30, 30), node = el("span", "bot-sign" + (level === "off" ? " off" : ""), pic);
+        const pic = new Image(38, 38), node = el("span", "bot-sign" + (level === "off" ? " off" : ""), pic);
         pic.src = "fun/bots/rex.webp";
         pic.alt = "";
         return node;
@@ -56,14 +56,14 @@
         wordLength: {
             title: "Длина слова",
             ask: "Сколько букв в слове?",
-            face: v => [el("b", "", v === ANY ? ANY_MARK : v), v === 4 ? "буквы" : "букв"],
+            face: v => [el("b", "tile filled", v === ANY ? ANY_MARK : v), v === 4 ? "буквы" : "букв"],
             text: v => v === ANY ? `${ANY_MARK}\u00a0букв` : letters(v),
             now: v => v === ANY ? "Теперь любая длина" : `Теперь ${letters(v)}`,
             about: v => v === ANY ? "У каждого слова матча своя длина" : "Столько букв будет в каждом слове матча",
             options: [4, 5, 6, 7, ANY].map(v => ({
                 v,
                 label: v === ANY ? "Любая длина, у каждого слова своя" : letters(v),
-                sign: () => el("b", "", v === ANY ? ANY_MARK : v),
+                sign: () => el("b", "tile", v === ANY ? ANY_MARK : v),
                 // Под числом — слово такой длины в миниатюре
                 under: () => v === ANY ? el("span", "", "любая") : el("span", "cells", ...Array.from({ length: v }, () => el("i")))
             }))
@@ -71,7 +71,7 @@
         raceGoal: {
             title: "Кто берёт раунд",
             ask: "Кто берёт раунд?",
-            face: v => [icon(v === "speed" ? "bolt" : "target", "ico mark"), v === "speed" ? "на скорость" : "на точность"],
+            face: v => [icon(v === "speed" ? "bolt" : "target", "ico mark"), v === "speed" ? "кто\nпервый" : "меньше\nпопыток"],
             text: v => v === "speed" ? "на\u00a0скорость" : "на\u00a0точность",
             now: v => v === "speed" ? "Теперь на скорость" : "Теперь на точность",
             about: v => v === "speed" ? "Раунд берёт тот, кто угадал первым, и раунд сразу заканчивается" :
@@ -83,6 +83,7 @@
         },
         cards: {
             title: "Бафы и дебафы",
+            only: ["С картами", "Кто загадал, мешает. Кто угадывает, помогает себе"], // единственная настройка — выключатель
             ask: "Играем с картами?",
             face: v => [fan(v), v ? "с картами" : "без карт"],
             text: v => v ? "с\u00a0картами" : "без\u00a0карт",
@@ -95,8 +96,9 @@
         },
         bots: {
             title: "Боты",
+            hint: "Займут все пустые места. Придёт друг, и бот уступит ему своё",
             ask: "Боты на пустых местах?",
-            face: v => [bot(v), { off: "без ботов", easy: "лёгкие", normal: "средние", hard: "сложные" }[v]],
+            face: v => [bot(v), { off: "без\nботов", easy: "лёгкие\nботы", normal: "средние\nботы", hard: "сложные\nботы" }[v]],
             text: v => BOTS[v],
             now: v => v === "off" ? "Теперь без ботов" : `Теперь ${BOTS[v]}`,
             about: v => v === "off" ? "Играют только люди" : "Боты занимают все пустые места. Придёт друг — бот уступит ему своё",
@@ -109,18 +111,15 @@
         }
     };
 
-    // «5 букв, на точность, с картами»
-    const describe = settings => Object.keys(RULES).filter(key => key !== "bots" || (settings.bots || "off") !== "off")
-        .map(key => RULES[key].text(settings[key])).join(", ");
     const capital = text => text[0].toUpperCase() + text.slice(1);
 
     // send(изменение, ответ) отправляет выбор хоста; ответ получает текст ошибки или пустую строку
     function create(root, send) {
-        const head = el("h3"), hint = el("span", "rules-hint"), news = el("span", "rules-news"), row = el("div", "rules-row");
+        const head = el("h3"), hint = el("span", "rules-hint"), news = el("span", "rules-news"), row = el("div", "rules-row"), about = el("p", "rules-about");
         news.setAttribute("role", "status");
         row.setAttribute("role", "group");
         root.classList.add("rules");
-        root.replaceChildren(el("div", "rules-head", head, hint, news), row);
+        root.replaceChildren(el("div", "rules-head", head, hint, news), row, about);
 
         let view = null; // что показываем: { settings, keys, title, mine, crowd }
         let open = null, openedAt = 0, newsTimer = 0, lastPick = 0;
@@ -130,8 +129,16 @@
         const value = key => key in picks ? picks[key].value : view.settings[key];
         const tileOf = key => row.querySelector(`[data-rule="${key}"]`);
 
-        // Настройка одна — оба варианта видны сразу, раскрывать нечего
-        const single = () => view.mine && view.keys.length === 1 ? view.keys[0] : null;
+        // Настройка одна — вместо плиток выключатель
+        function toggle(key) {
+            const [name, why] = RULES[key].only, node = el("button", "rule-switch", el("span", "", el("b", "", name), el("small", "", why)), el("i", "switch"));
+            node.type = "button";
+            node.setAttribute("role", "switch");
+            node.setAttribute("aria-checked", String(value(key)));
+            node.disabled = !view.mine;
+            node.addEventListener("click", e => choose(key, !value(key), !e.detail));
+            return node;
+        }
 
         function tile(key) {
             const rule = RULES[key], v = value(key), [sign, label] = rule.face(v), text = `${rule.title}: ${rule.text(v)}`;
@@ -163,13 +170,15 @@
 
         function draw() {
             const active = row.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
-            const key = open || single();
+            const key = open, single = view.keys.length === 1;
             head.textContent = key ? RULES[key].ask : view.title;
             hint.textContent = key ? "" : view.mine ? "нажмите, чтобы поменять" : "меняет хост";
+            about.textContent = key && RULES[key].hint || "";
             root.classList.toggle("mine", view.mine);
+            root.classList.toggle("single", single);
             row.classList.toggle("picking", !!key);
             row.setAttribute("aria-label", key ? RULES[key].ask : view.title);
-            row.replaceChildren(...(key ? RULES[key].options.map(o => option(key, o)) : view.keys.map(tile)));
+            row.replaceChildren(...(key ? RULES[key].options.map(o => option(key, o)) : view.keys.map(single ? toggle : tile)));
             // Ряд нарисован заново — фокус клавиатуры остаётся там же
             const same = active && [...row.children].find(node =>
                 node.dataset.rule === active.rule && node.dataset.value === active.value);
@@ -281,5 +290,5 @@
         return { show, hide, say };
     }
 
-    window.WordleSettings = { create, describe };
+    window.WordleSettings = { create, icon };
 })();
