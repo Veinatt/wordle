@@ -2260,7 +2260,12 @@
             box.append(el("h3", "", title), list);
             return box;
         }));
-        byId("cardsSheet").showModal();
+        openSheet(byId("cardsSheet"));
+    }
+
+    function openSheet(dialog) {
+        dialog.showModal();
+        dialog.focus(); // иначе рамка фокуса встаёт на крестик
     }
 
     function renderNextButton() {
@@ -3163,10 +3168,10 @@
         if (outside || (sheet && e.target.closest("[data-close]"))) sheet.close();
     });
     whoBtn.addEventListener("click", () => {
-        nameSheet.showModal();
+        openSheet(nameSheet);
         if (window.matchMedia("(hover: hover)").matches) nameInput.select();
     });
-    [helpBtn, byId("inviteHelpBtn")].forEach(btn => btn.addEventListener("click", () => byId("rulesSheet").showModal()));
+    [helpBtn, byId("inviteHelpBtn")].forEach(btn => btn.addEventListener("click", () => openSheet(byId("rulesSheet"))));
     if (window.WordleCards) {
         const { about, face } = window.WordleCards;
         byId("raceArt").append(...["letter", "shield", "cat"].map(kind => face(about(kind))));
@@ -3383,7 +3388,13 @@
     passDoneBtn.addEventListener("click", hotseatPassDone);
 
     nextRoundBtn.addEventListener("click", () => {
-        if (leftAlone()) return exitGame();
+        if (leftAlone()) exitGame();
+        else if (window.WordleFun) window.WordleFun.after(nextRound);
+        else nextRound();
+    });
+
+    function nextRound() {
+        if (nextRoundBtn.hidden || leftAlone()) return; // пока шёл мультик, соперники вышли
         if (state.gameMode === "solo") {
             nextRoundBtn.disabled = true;
             soloNextWord();
@@ -3426,7 +3437,7 @@
                 }
             });
         }
-    });
+    }
 
     function exitGame() {
         // Между раундами партия тоже идёт: кончается она только итогом матча

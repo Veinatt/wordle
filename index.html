@@ -229,7 +229,7 @@
 </div>
 
 <!-- Шторки: на телефоне выезжают снизу, на широком экране стоят посередине -->
-<dialog class="sheet" autofocus id="rulesSheet" aria-labelledby="rulesTitle">
+<dialog class="sheet" tabindex="-1" id="rulesSheet" aria-labelledby="rulesTitle">
   <div class="sheet-head"><h2 id="rulesTitle">Как играть</h2><button class="icon-btn" type="button" aria-label="Закрыть" data-close><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
   <div class="legend">
     <div><span class="tile correct">К</span>буква на своём месте</div>
@@ -241,7 +241,7 @@
   <div class="panel"><b>Карты</b><ol><li>Открываете буквы и копите заряд</li><li>Полный заряд выпускает две карты</li><li>Ловите одну и применяете</li></ol><div id="rulesCards" class="rules-cards"></div></div>
 </dialog>
 
-<dialog class="sheet" autofocus id="nameSheet" aria-labelledby="nameTitle">
+<dialog class="sheet" tabindex="-1" id="nameSheet" aria-labelledby="nameTitle">
   <div class="sheet-head"><h2 id="nameTitle">Ваше имя</h2><button class="icon-btn" type="button" aria-label="Закрыть" data-close><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
   <div id="nameField" class="name-field">
     <input id="nameInput" type="text" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="Ваше имя">
@@ -250,7 +250,7 @@
   <button class="primary" type="button" data-close>Готово</button>
 </dialog>
 
-<dialog class="sheet" autofocus id="cardsSheet" aria-labelledby="cardsTitle">
+<dialog class="sheet" tabindex="-1" id="cardsSheet" aria-labelledby="cardsTitle">
   <div class="sheet-head"><h2 id="cardsTitle">Карты</h2><button class="icon-btn" type="button" aria-label="Закрыть" data-close><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
   <div id="cardsList" class="cards-list"></div>
 </dialog>

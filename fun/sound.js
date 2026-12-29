@@ -5,15 +5,18 @@
 (function () {
     "use strict";
 
-    const KEY = "wordle-fun-sound-v1";
-    let ctx = null, master = null, bus = null, drive = null, hall = null, echo = null, noiseBuf = null, test = false;
+    const KEY = "wordle-fun-sound-v1", VOLUME_KEY = "wordle-volume-v1";
+    let ctx = null, master = null, bus = null, drive = null, hall = null, echo = null, noiseBuf = null, test = false, out = null;
     // Три дорожки: голоса, эффекты, музыка. bus, drive и echo — выходы той, что звучит сейчас. clock — сдвиг времени при записи для проверки
     let desk = null, stage = null, clock = 0;
     const now = () => ctx.currentTime + clock;
-    let on = true;
+    let volume = .5; // положение ползунка от 0 до 1; ноль — звук выключен
     try {
-        on = localStorage.getItem(KEY) !== "0";
+        const saved = parseFloat(localStorage.getItem(VOLUME_KEY));
+        if (saved >= 0 && saved <= 1) volume = saved;
+        else if (localStorage.getItem(KEY) === "0") volume = 0; // раньше был выключатель
     } catch (e) {}
+    const loudness = () => volume ** 2; // слух неравномерный: так середина ползунка звучит вполсилы
 
     const gain = v => {
         const g = ctx.createGain();
@@ -23,7 +26,7 @@
 
     function ready() {
         if (test) return true;
-        if (!on) return false;
+        if (!volume) return false;
         if (!ctx) {
             const AC = window.AudioContext || window.webkitAudioContext;
             if (!AC) return false;
@@ -40,7 +43,8 @@
         ctx = context;
         const rate = ctx.sampleRate, limit = press(-4, 20, .002, .12);
         master = gain(.62);
-        master.connect(limit).connect(ctx.destination);
+        out = gain(test ? 1 : loudness());
+        master.connect(limit).connect(out).connect(ctx.destination);
         noiseBuf = ctx.createBuffer(1, rate * 2, rate);
         const d = noiseBuf.getChannelData(0);
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -856,15 +860,16 @@
             ["applause", "crowdhooray", "crowdooh", "crowdaah", "crowdsix"].forEach(open);
             return list_ ? cast(cues).cues : cues;
         },
-        get on() {
-            return on;
+        get volume() {
+            return volume;
         },
-        set(value) {
-            on = value;
+        set volume(value) {
+            volume = value;
             try {
-                localStorage.setItem(KEY, on ? "1" : "0");
+                localStorage.setItem(VOLUME_KEY, String(value));
             } catch (e) {}
-            if (!on) this.stop();
+            if (out) out.gain.setTargetAtTime(loudness(), ctx.currentTime, .02);
+            if (!volume) this.stop();
         },
         // Обрывает всё, что звучит
         stop() {
@@ -877,7 +882,7 @@
         // Для проверки: записывает мультик в память вместо колонок. only — «voice» или «back»: одни голоса или один фон
         _cast: cues => cast(cues).parts,
         async _record(seconds, cues, only) {
-            const keep = [ctx, master, bus, drive, hall, echo, noiseBuf, desk, stage, talkEnd], off = new OfflineAudioContext(1, 32000 * seconds, 32000);
+            const keep = [ctx, master, bus, drive, hall, echo, noiseBuf, desk, stage, talkEnd, out], off = new OfflineAudioContext(1, 32000 * seconds, 32000);
             test = true;
             wire(off);
             if (only) for (const kind in desk) if ((kind === "voice") !== (only === "voice")) [desk[kind].bus, desk[kind].echo].forEach(n => n.gain.value = 0);
@@ -887,7 +892,7 @@
             }
             clock = 0;
             test = false;
-            [ctx, master, bus, drive, hall, echo, noiseBuf, desk, stage, talkEnd] = keep;
+            [ctx, master, bus, drive, hall, echo, noiseBuf, desk, stage, talkEnd, out] = keep;
             return (await off.startRendering()).getChannelData(0);
         }
     };

@@ -53,7 +53,7 @@
     canvas.className = "fun-stage";
     canvas.setAttribute("aria-hidden", "true");
     const g = canvas.getContext("2d");
-    let scene = null, toys = [], pending = null, waiting = null, looping = false, view = null, dirty = false;
+    let scene = null, toys = [], pending = null, trailer = null, next = null, waiting = null, looping = false, view = null, dirty = false;
     const now = () => performance.now() / 1000;
     D.stage = g;
     let prevTick = 0;
@@ -218,6 +218,7 @@
             g.setTransform(1, 0, 0, 1, 0, 0);
             g.clearRect(0, 0, canvas.width, canvas.height);
             looping = false;
+            release();
             return;
         }
         looping = busy;
@@ -226,7 +227,10 @@
 
     // card — что написать на титре перед мультиком
     function play(id, info, card = "") {
+        const after = next;
+        next = null;
         stop();
+        next = after;
         hard.calm();
         Film.clear();
         const solid = Film.ready;
@@ -256,6 +260,14 @@
         dirty = true;
         renderMenu();
         loop();
+        release();
+    }
+
+    // То, что ждало конца мультика
+    function release() {
+        const fn = next;
+        next = null;
+        if (fn) fn();
     }
 
     function stop() {
@@ -264,7 +276,7 @@
         if (scene) {
             A.stop();
             endScene();
-        }
+        } else release();
     }
 
     // Клик и касание пропускают мультик и до игры не доходят. Первая секунда не в счёт:
@@ -672,9 +684,11 @@
                 return;
             }
             const info = { word: end.word || "слово", tries: end.tries, rival: end.rival, won: end.won };
-            pending = setTimeout(premiere, 1300, end, info);
+            trailer = () => premiere(end, info);
+            pending = setTimeout(trailer, 1300);
         },
         stop() {
+            next = null;
             stop();
             clearTimeout(waiting);
             hard.calm();
@@ -700,11 +714,30 @@
         return b;
     }
 
+    function volumeRow() {
+        const row = document.createElement("label");
+        row.className = "fun-switch";
+        row.innerHTML = '<span><b>Громкость</b><small></small></span><input class="slider" type="range" min="0" max="100" step="5">';
+        const input = row.lastChild, text = row.querySelector("small");
+        const sync = () => {
+            text.textContent = +input.value ? `${input.value} %` : "Звук выключен";
+            input.style.setProperty("--at", input.value + "%");
+        };
+        input.value = Math.round(A.volume * 100);
+        input.addEventListener("input", () => {
+            A.volume = input.value / 100;
+            sync();
+        });
+        input.addEventListener("change", () => A.ding(3)); // на слух: ползунок отпустили
+        sync();
+        return row;
+    }
+
     function buildMenu() {
         root = document.createElement("div");
         root.className = "fun-menu";
         root.innerHTML = `<button type="button" class="icon-btn fun-btn" aria-label="Настройки" aria-haspopup="dialog"><svg class="ico" aria-hidden="true"><use href="#i-set"/></svg></button>
-            <dialog class="sheet fun-panel" autofocus aria-labelledby="funTitle">
+            <dialog class="sheet fun-panel" tabindex="-1" aria-labelledby="funTitle">
                 <div class="sheet-head"><h2 id="funTitle">Настройки</h2><button type="button" class="icon-btn" aria-label="Закрыть" data-close><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
                 <div></div>
                 <details class="fun-films"><summary><span><b>Коллекция мультиков</b><small></small></span><svg class="ico more" aria-hidden="true"><use href="#i-more"/></svg></summary><div class="fun-list"></div></details>
@@ -714,10 +747,7 @@
         list = root.querySelector(".fun-list");
         roomBox = document.createElement("div");
         panel.children[1].append(
-            toggle("Звук", "Игра, карты и мультики", () => A.on, value => {
-                A.set(value);
-                if (value) A.wow();
-            }),
+            volumeRow(),
             toggle("Метка на жёлтых буквах", "Если жёлтый и зелёный трудно различить", () => document.body.classList.contains("marks"), value => {
                 setMarks(value);
                 save(MARKS_KEY, value ? "1" : "0");
@@ -739,6 +769,7 @@
         btn.addEventListener("click", () => {
             btn.blur(); // иначе «Ввод» нажмёт кнопку, а не отправит слово
             panel.showModal();
+            panel.focus(); // иначе рамка фокуса встаёт на крестик
             renderMenu();
         });
         root.querySelector("details").addEventListener("toggle", renderMenu);
@@ -833,6 +864,15 @@
             } catch (err) {
                 console.error("Угар сломался:", err);
             }
+        },
+        // Делает fn после мультика. Он ещё не начался — начинается сразу: раннее «Следующий раунд» его не отменяет
+        after(fn) {
+            if (!pending && !scene) return fn();
+            const waited = !!next;
+            next = fn;
+            if (scene || waited) return; // уже идёт или ждёт движок
+            clearTimeout(pending);
+            trailer();
         },
         // Какая буква печатается вместо нажатой на настоящей клавиатуре
         becomes(k) {

@@ -413,6 +413,11 @@ input::placeholder { color: #858d82; }
 .rule-switch b, .fun-switch b { display: block; font-size: 16.5px; }
 .switch { flex: none; width: 50px; height: 30px; padding: 3px; border-radius: 15px; background: var(--line); transition: background-color .15s; }
 .switch::after { content: ""; display: block; width: 24px; height: 24px; border-radius: 8px; background: var(--muted); transition: transform .15s, background-color .15s; }
+.slider { flex: none; width: 150px; height: 44px; margin: 0; appearance: none; background: none; cursor: pointer; }
+.slider::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--ok) var(--at), var(--line) var(--at)); }
+.slider::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--ok) var(--at), var(--line) var(--at)); }
+.slider::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -8px; appearance: none; border: 0; border-radius: 8px; background: var(--text); }
+.slider::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 8px; background: var(--text); }
 [aria-checked="true"] > .switch { background: var(--ok); }
 [aria-checked="true"] > .switch::after { background: var(--text); transform: translateX(20px); }
 
@@ -633,7 +638,7 @@ input::placeholder { color: #858d82; }
 .after { display: none; flex-direction: column; gap: 9px; padding: 6px 14px; }
 :is(.is-round-over, .is-setter) .after { flex: 1; min-height: 0; display: flex; overflow: hidden auto; }
 .after > * { flex: none; }
-.is-round-over .message-line { height: auto; padding: 7px 6px 0; }
+.is-round-over .message-line { height: auto; padding: 7px 6px; }
 .is-round-over #message { white-space: normal; }
 .result-who { display: block; font-size: 23px; font-weight: 700; line-height: 1.15; }
 .win .result-who { color: var(--ok-text); }
@@ -916,19 +921,19 @@ details[open] > summary .more { transform: rotate(180deg); }
   .layout[data-mode] { --top: 0px; --max: 92px; }
   .play { --rest: calc(var(--head) + var(--msg) + var(--hand) + var(--kb) + 12px); }
   .layout:has(> .app[data-screen="game"]:not(.is-match-over)) { display: grid; grid-template-columns: minmax(240px, 1fr) 560px minmax(240px, 1fr); grid-template-rows: minmax(0, 1fr); justify-content: center; gap: 24px; padding-inline: 16px; }
-  .layout:has(> .app[data-screen="game"]:not(.is-match-over)) > .side { display: block; width: 100%; max-width: 290px; min-height: 0; padding-top: 4px; }
+  .layout:has(> .app[data-screen="game"]:not(.is-match-over)) > .side { display: block; width: 100%; max-width: 290px; min-height: 0; }
   .side-left { justify-self: end; }
   .app[data-screen="game"]:not(.is-match-over) { max-width: 560px; }
   .side-stack, .side .opponent-boards { display: grid; gap: 14px; margin: 0; padding: 0; }
   .side .opponent-boards { grid-auto-columns: auto; grid-auto-flow: row; justify-content: stretch; }
   .side .rival { --a: 48px; --m: min(24px, calc((var(--H) - 250px) / 21), calc((100vw - 1000px) / (var(--n) + 1))); height: auto; grid-template: "face mini" 48px "name mini" auto "status mini" auto "wins mini" auto "hand mini" 1fr / minmax(0, 1fr) auto; align-content: normal; gap: 3px 12px; padding: 14px; border-radius: 18px; }
-  .side .rival-name { display: block; margin: 0; font-size: 16px; }
+  .side .rival-name { display: block; margin: 7px 0 0; font-size: 16px; }
   .side .rival .rival-status { grid-area: status; position: static; color: var(--muted); font-size: 15px; }
   .side .rival.solved .rival-status { color: var(--ok-text); }
   .side .rival .all { display: grid; gap: 4px; }
   .side .rival .last { display: none; }
-  .side .rival .wins { grid-area: wins; display: flex; margin-top: 5px; }
-  .side .opp-hand { align-self: start; margin-top: 5px; }
+  .side .rival .wins { grid-area: wins; display: flex; margin-top: 7px; }
+  .side .opp-hand { align-self: end; }
   .side .opp-hand s { width: 15px; height: 20px; }
   .side .bot-talk { top: 50px; }
   .side-card { display: grid; gap: 14px; padding: 18px; }
@@ -1009,13 +1014,16 @@ details[open] > summary .more { transform: rotate(180deg); }
   .rule { height: 104px; padding: 15px 6px 13px; }
 
   /* Итог матча: таблица слева, числа и настройки справа */
-  .app[data-screen="game"].is-match-over .s-game { display: grid; grid-template: "table side" auto "table button" auto "word word" auto / 640px 430px; align-content: safe center; justify-content: center; gap: 16px 22px; overflow: auto; padding-bottom: 20px; }
+  .app[data-screen="game"].is-match-over .s-game { display: grid; grid-template: "hero hero" auto "table side" auto "table word" 1fr "table button" auto "award award" auto / 640px 430px; flex: 0 1 auto; margin: auto 0; justify-content: center; gap: 16px 22px; overflow: auto; }
   .is-match-over .after { display: contents; }
-  .is-match-over .match-summary { grid-area: table; gap: 24px; }
-  .is-match-over .match-side { grid-area: side; align-content: end; }
+  /* Правая колонка вровень с таблицей: сверху числа, снизу кнопка */
+  .is-match-over .match-summary:not([hidden]) { display: contents; }
+  .ms-table-wrap { grid-area: table; align-self: start; }
+  .is-match-over .match-side { grid-area: side; }
   .is-match-over .game-bottom { grid-area: button; margin: 0; padding: 0 0 4px; }
   .is-match-over .secret-reminder { grid-area: word; }
-  .ms-hero { --a: 92px; gap: 24px; }
+  .is-match-over .award-slot { grid-area: award; }
+  .ms-hero { --a: 92px; grid-area: hero; gap: 24px; margin-bottom: 12px; }
   .ms-title { font-size: 42px; }
   .ms-subtitle { font-size: 18px; }
   .ms-table-wrap { padding: 22px 18px 12px 10px; border-radius: 24px; }
