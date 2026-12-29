@@ -201,7 +201,7 @@
     }
 
     /* ---- Записанные голоса. Все записи лежат в одном файле, list.json говорит, где какая: [начало, длина].
-       Имя — «rex:ой», «man:привет», «laugh». Записей под одним именем несколько, звучит случайная.
+       Имя — «fan:Удар!», «rex:ой», «laugh». Записей под одним именем несколько, звучит случайная.
        Не загрузились — вместо голоса тишина ---- */
     let pack = null, list_ = null, asked = false;
     const takes = new Map(), last = {};
@@ -228,14 +228,14 @@
     }
     /* Говорит кто-то один. Мультик заранее знает, кому уступить (см. cast), а в игре второй ждёт до WAIT секунд или молчит.
        turn — что решено для этой реплики: { late, cut } или { mute } */
-    const WAIT = .3, SOLO = ["laugh", "giggle", "scream", "gasp", "wow", "hm", "grunt", "burp", "mumble", "roar", "snore", "cry", "cough", "sneeze", "police", "yeehaw", "six", "meow"];
+    const WAIT = .3, SOLO = ["laugh", "giggle", "scream", "gasp", "wow", "hm", "grunt", "burp", "mumble", "roar", "snore", "cough", "yeehaw", "meow"];
     const talks = name => name.includes(":") || SOLO.includes(name);
     const length = name => list_ && list_[name] ? Math.max(...list_[name].map(([, bytes]) => bytes)) * 8 / 56000 : 0; // записи по 56 кбит/с
     let turn = null, talkEnd = 0;
 
-    // o: at, vol, rate — скорость и высота, wet — эхо, from — с какой записи начать хор, under — подголосок: очереди не ждёт
+    // o: at, vol, rate — скорость и высота, wet — эхо, from — с какой записи начать хор
     function speak(name, o = {}) {
-        const all = open(name), leads = talks(name) && !o.under;
+        const all = open(name), leads = talks(name);
         if (!all) return;
         let asap = now() + (o.at || 0), cut = 0;
         if (turn) {
@@ -270,29 +270,20 @@
         if (all.ready) go(all.ready);
         else all.then(go);
     }
-    const line = (who, text, o = {}, base) => ready() && speak(who + ":" + text, { wet: .05, ...o, vol: base * (o.vol === undefined ? 1 : Math.max(.6, Math.min(1, o.vol * 1.3))), rate: o.rate || 1 });
+    const line = (who, text, o = {}, base = 1) => ready() && speak(who + ":" + text, { wet: .05, ...o, vol: base * (o.vol === undefined ? 1 : Math.max(.6, Math.min(1, o.vol * 1.3))), rate: o.rate || 1 });
     const act = (name, o) => ready() && speak(name, o);
 
-    /* ---- Кто когда говорит в мультике. Слова важнее междометий, междометия важнее вздохов и смеха.
-       Не хватило места — реплика ждёт до 0,75 с, вздох или «ой» звучит короче, а то и пропускается ---- */
-    const OH = /^(ну|ы|ых|а|ах|ай|о|ой|э|эх|эм|эй|у|уа|ух|фух|и|хм|м|ик|оп|ага|упс|хи|хе|ха|бр|тс|тш|ш|ого)+$/;
-    const VOCAL = { sixseven: "six" };
+    /* ---- Кто когда звучит в мультике. Комментатор важнее всех: его реплика ждёт прошлую, а рык, храп и кот
+       звучат там, где он молчит, — короче обычного или вовсе никак ---- */
+    const CAST = name => name === "talk" || SOLO.includes(name);
     function cast(cues) {
-        const parts = [];
-        const plan = cues.map(([t, fn]) => {
+        const parts = [], plan = cues.map(([at, fn]) => {
             const mine = [];
-            const note = (name, o = {}) => {
-                const word = name.split(":")[1], bare = word && word.toLowerCase().replace(/[^а-яё]/g, "").replace(/(.)\1+/g, "$1");
-                const weight = !word ? { six: 4, police: 4, roar: 2.2, sneeze: 2.2 }[name] || 1 : OH.test(bare) && bare !== "муха" ? 2 : 3;
-                const drawn = /([а-яё])\1\1/i.test(word || ""); // «урааа» можно оборвать, «спасибо» — нет
-                const part = { name, drawn, at: t + (o.at || 0), dur: length(name) / (o.rate || 1), weight, turn: { mute: true } };
+            const ear = new Proxy({}, { get: (_, who) => text => {
+                if (!CAST(who)) return;
+                const name = who === "talk" ? "fan:" + text : who, part = { name, at, dur: length(name), words: who === "talk", turn: { mute: true } };
                 mine.push(part.turn);
                 parts.push(part);
-            };
-            const ear = new Proxy({}, { get: (_, who) => (x, o) => {
-                if (["rex", "man", "tiles"].includes(who)) note(who + ":" + x, { at: o && o.at, rate: o && o.sing && who === "man" ? 1.45 : 1 });
-                else if (who === "laugh") note(x < 5 ? "giggle" : "laugh");
-                else if (SOLO.includes(VOCAL[who] || who)) note(VOCAL[who] || who);
             } });
             try {
                 fn(ear);
@@ -300,33 +291,22 @@
             return mine;
         });
         const taken = [], GAP = .04;
-        const seat = p => {
-            for (let late = 0; late <= (p.weight === 3 ? .75 : .5); late += .05) {
+        parts.sort((a, b) => b.words - a.words || a.at - b.at).forEach(p => {
+            for (let late = 0; late <= .6; late += .05) {
                 const from = p.at + late;
                 if (taken.some(q => from >= q.from - GAP && from < q.to + GAP)) continue;
                 const room = Math.min(9, ...taken.filter(q => q.from > from).map(q => q.from - GAP - from));
-                const cut = room < p.dur && (p.weight < 3 ? room >= Math.min(.45, p.dur * .7) : p.drawn && room >= p.dur * .6) ? room : 0;
+                const cut = room < p.dur && !p.words && room >= Math.min(.45, p.dur * .7) ? room : 0;
                 if (room < p.dur - .12 && !cut) continue; // в конце записи тихий хвост
                 Object.assign(p.turn, { mute: false, late, cut });
-                taken.push({ p, from, to: from + (cut || p.dur) });
-                return true;
+                taken.push({ from, to: from + (cut || p.dur) });
+                return;
             }
-            return false;
-        };
-        parts.sort((a, b) => b.weight - a.weight || a.at - b.at).forEach(p => {
-            if (seat(p) || p.weight < 3) return;
-            // Словам мешает чужое «тадааам» — обрываем его, если успело прозвучать
-            const q = taken.find(q => q.p.drawn && q.from + .5 < p.at && q.to > p.at);
-            if (!q) return;
-            const was = q.to;
-            q.to = p.at - GAP;
-            if (seat(p)) q.p.turn.cut = q.to - q.from;
-            else q.to = was;
         });
         // Мультик зовёт те же звуки, но у каждого голоса уже есть решение
         return { parts, cues: cues.map(([t, fn], i) => [t, s => {
             const turns = plan[i].slice();
-            fn(new Proxy(s, { get: (_, who) => typeof s[who] !== "function" || !(["rex", "man", "tiles"].includes(who) || SOLO.includes(VOCAL[who] || who)) ? s[who] : (...args) => {
+            fn(new Proxy(s, { get: (_, who) => !CAST(who) ? s[who] : (...args) => {
                 turn = turns.shift() || null;
                 try {
                     s[who](...args);
@@ -513,15 +493,10 @@
         laugh: (n = 7, pitch = 1) => act(n < 5 ? "giggle" : "laugh", { vol: .85, rate: clampRate(pitch) }),
         yeehaw: () => act("yeehaw", { vol: .85, wet: .2 }),
         mumble: () => act("mumble", { vol: .8 }), // слов не разобрать
-        // Крик «СИКС СЕВЕЕЕН»
-        sixseven: () => {
-            act("six", { vol: 1, wet: .15 });
-            act("crowdsix", { at: .02, vol: .4 });
-        },
+        // Толпа кричит «сикс севен»
         sixCrowd: (n = 5) => {
             for (let i = 0; i < n; i++) act("crowdsix", { from: i, at: rnd(0, .09), vol: 1.6 / (n + 1), rate: rnd(.94, 1.08) });
         },
-        cry: () => act("cry", { vol: .8, wet: .15 }),
         cough: () => act("cough", { vol: .85 }),
         burp: () => act("burp", { vol: 1, wet: .15 }),
         fart: () => {
@@ -683,13 +658,8 @@
         /* ---- Музыка ---- */
         /* ---- Реплики и комические звуки мультиков ---- */
         rex: (text, o) => line("rex", text, o, 1),
-        man: (text, o = {}) => line("man", text, { ...o, rate: o.sing ? 1.45 : 1 }, .95), // sing — инопланетяне пищат
-        // Плитки: слова говорит одна, остальные тихо вторят. Полный хор было не разобрать
-        tiles: (text, o = {}) => {
-            line("tiles", text, { ...o, rate: 1 }, .95);
-            if (o.n !== 1) [1.16, .9].forEach((rate, i) => line("tiles", text, { ...o, rate, at: (o.at || 0) + .02 + i * .02, vol: undefined, under: true }, .16));
-        },
-        police: () => act("police", { vol: 1, wet: .25 }),
+        man: (text, o) => line("man", text, o, .95),
+        talk: text => line("fan", text), // комментатор
         // Одна плитка подпрыгнула: нота от её места в слове
         hop: (i = 0, k = 1) => {
             const f = midi(72 + [0, 2, 4, 7, 9, 12, 14][i % 7]);
@@ -747,10 +717,6 @@
             for (let i = 0; i < n; i++) [0, .17].forEach((d, j) => tone([[0, 78], [.1, 44]], .15, { at: i * .52 + d, vol: j ? .5 : .8 }));
         },
         horn: () => [0, .13, .26].forEach((at, i) => [466, 587, 698].forEach(f => tone([[0, f * 1.02], [.5, f * .97]], i === 2 ? .7 : .1, { at, type: "sawtooth", dirty: true, vol: .13, hold: .85 }))),
-        sneeze: () => {
-            act("sneeze", { vol: 1, wet: .3 });
-            noise(.3, { at: .55, type: "bandpass", from: 4200, to: 700, q: .8, vol: .7, wet: .3 });
-        },
         womp: () => [[0, 58, .3], [.32, 57, .3], [.64, 56, .3], [.96, 55, 1.2]].forEach(([at, n, d], i) =>
             [0, -12].forEach(k => tone([[0, midi(n + k)], [d, midi(n + k) * (i === 3 ? .88 : .98)]], d, {
                 at, type: "sawtooth", vol: .2, hold: .5, filter: [[0, 400], [.08, 1300], [d, 500]], vib: i === 3 ? [6, 9] : null, wet: .25
@@ -881,7 +847,7 @@
         // Перед мультиком распаковывает его реплики, чтобы первая не опоздала, и возвращает звуки, где никто никого не перебивает
         prepare(cues) {
             if (!ready()) return cues;
-            const deaf = new Proxy({}, { get: (_, who) => text => ["rex", "man", "tiles"].includes(who) ? open(who + ":" + text) : open(who === "sixseven" ? "six" : who) });
+            const deaf = new Proxy({}, { get: (_, who) => text => open(who === "talk" ? "fan:" + text : who) });
             cues.forEach(([, fn]) => {
                 try {
                     fn(deaf);

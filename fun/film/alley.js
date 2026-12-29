@@ -69,8 +69,8 @@ export const strike = {
     name: "Страйк", T: 8.7, cuts: [2.35, 3.2, 4.25, 6.35],
     signs: alleySigns,
     cues: [
-        [.1, s => s.hype(2.2)], [.45, s => s.grunt()], [1.1, s => s.grunt()], [1.62, s => s.whoosh()], [1.98, s => { s.hit(.9); s.fire(3); }], [2.4, s => s.roll(1.8)],
-        [3.3, s => s.scream()], [4.3, s => { s.bass(); s.slow(1.4); }], [4.95, s => s.hit(.7)], [5.7, s => { s.boom(1.2); s.crash(); }], [6.4, s => { s.fanfare(); s.cheer(2); }], [7.75, s => s.bonk()]
+        [.1, s => s.hype(2.2)], [1.62, s => s.whoosh()], [1.98, s => { s.hit(.9); s.fire(3); }], [2.4, s => s.roll(1.8)],
+        [4.3, s => { s.bass(); s.slow(1.4); }], [4.95, s => s.hit(.7)], [5.7, s => { s.boom(1.2); s.crash(); }], [6.4, s => { s.fanfare(); s.cheer(2); }], [7.75, s => s.bonk()]
     ],
     draw(t, k) {
         const L = k.chars, say = i => L[i % L.length], W = { ...LOOK };
@@ -168,7 +168,7 @@ export const gutter = {
     cues: [
         [.1, s => s.hype(1.6)], [.62, s => { s.whoosh(); s.hit(.6); }], [1.0, s => s.whistleDown(1.0)], [BONK, s => { s.bonk(); s.boing(); }], [2.55, s => s.clunk()],
         [3.0, s => s.creak(.9)], [4.4, s => s.whoosh()], [4.62, s => s.whistleUp(.3)], [5.0, s => s.creak(.5)], [5.52, s => s.clunk()],
-        [6.25, s => s.laugh(9, 1.15)], [6.6, s => s.laugh(9, .9)], [7.15, s => s.clatter()], [7.3, s => s.gasp()], [7.95, s => s.womp()], [8.95, s => s.thud()], [9.72, s => s.bonk()]
+        [7.15, s => s.clatter()], [7.95, s => s.womp()], [8.95, s => s.thud()], [9.72, s => s.bonk()]
     ],
     draw(t, k) {
         const L = k.chars, W = { ...LOOK };

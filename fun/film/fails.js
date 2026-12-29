@@ -96,7 +96,7 @@ export const funeral = {
         text(g, "РАЗОК?", 768, 178, 104, "#3a1d0a", { fit: 440 });
     },
     cues: [
-        [.05, s => s.rain(9.6)], [.2, s => s.dirge(6)], [3.2, s => s.thunder()], [4.2, s => s.gasp()], [4.65, s => s.cry(1.4)], [6.15, s => s.crumble(.8)], [RISE, s => { s.thunder(); s.crumble(.6); s.pop(); }], [RISE + .14, s => s.scream()], [7.82, s => s.stomp()], [8.62, s => { s.bonk(); s.boing(); }]
+        [.05, s => s.rain(9.6)], [.2, s => s.dirge(6)], [3.2, s => s.thunder()], [6.15, s => s.crumble(.8)], [RISE, s => { s.thunder(); s.crumble(.6); s.pop(); }], [7.82, s => s.stomp()], [8.62, s => { s.bonk(); s.boing(); }]
     ],
     draw(t, k) {
         const L = k.chars, n = L.length, bolt = max(fade(t, 3.2, .32), fade(t, RISE, .32)), W = { ...GLOOM, sunC: GLOOM.sunC.map(v => v * (1 + bolt * 2.6)) }, wail = t >= 4.6 && t < 6.6, near = t >= 2.7 && t < 4.6;
@@ -259,7 +259,7 @@ export const wasted = {
         text(g, "падают слова", 512, 134, 54, "#ffe27a", { fit: 450, weight: 700 });
     },
     cues: [
-        [.1, s => s.whistling()], [1.6, s => s.hm()], [2.3, s => s.whistleDown(1.2)], [2.78, s => s.pop()], [LAND, s => { s.boom(1.2); s.stomp(); }], [5.12, s => s.whoosh()], [5.25, s => s.laugh(5, .55)], [5.75, s => s.creak(.8)], [6.35, s => s.whoosh()], [SLAM, s => { s.boom(1.5); s.bass(); s.crash(); }], [7.1, s => s.slow(1.2)], [8.6, s => s.pop()]
+        [.1, s => s.whistling()], [2.3, s => s.whistleDown(1.2)], [2.78, s => s.pop()], [LAND, s => { s.boom(1.2); s.stomp(); }], [5.12, s => s.whoosh()], [5.75, s => s.creak(.8)], [6.35, s => s.whoosh()], [SLAM, s => { s.boom(1.5); s.bass(); s.crash(); }], [7.1, s => s.slow(1.2)], [8.6, s => s.pop()]
     ],
     draw(t, k) {
         const W = { ...MESA }, wide = 7.6 * K.view.w, fit = wide * .90, H = 2.3;

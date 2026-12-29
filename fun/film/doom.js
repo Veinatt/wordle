@@ -54,7 +54,7 @@ const cocktail = (m, k = 1) => {
 export const meteor = {
     name: "Вымирание", T: 10.4, cuts: [2.5, 4.7, 5.85, 7.25],
     cues: [
-        [.05, s => s.bossa(2.4)], [1.05, s => s.grunt()], [1.95, s => s.grunt()], [2.6, s => s.rumble(2.1)], [3.95, s => s.pop()], [4.7, s => s.whoosh()], [4.85, s => s.yeehaw()], [HIT, s => { s.boom(1.5); s.bass(); }], [6.35, s => s.wind(.9)], [6.45, s => s.scream()],
+        [.05, s => s.bossa(2.4)], [2.6, s => s.rumble(2.1)], [3.95, s => s.pop()], [4.7, s => s.whoosh()], [HIT, s => { s.boom(1.5); s.bass(); }], [6.35, s => s.wind(.9)], 
         [7.35, s => s.fire(3)], [7.85, s => s.cough()], [9.0, s => s.slurp()], [9.75, s => s.burp()]
     ],
     draw(t, k) {
@@ -240,7 +240,7 @@ export const ufo = {
         text(g, "ПЕРЕГРУЗ", 256, 64, 92, "#ff4a2e", { fit: 480 });
     },
     cues: [
-        [.05, s => s.crickets(1.4)], [.2, s => s.fire(3.4)], [1.1, s => s.theremin(3)], [2.45, s => s.beamUp(1.7)], [3.95, s => s.hm()], [4.35, s => s.pop()], [5.05, s => s.whoosh()], [5.2, s => s.chomp()], [5.55, s => s.chomp()], [5.4, s => s.alarm(1)], [5.95, s => s.chomp()], [6.3, s => s.whistleDown(.4)], [6.72, s => { s.thud(); s.boom(.6); }],
+        [.05, s => s.crickets(1.4)], [.2, s => s.fire(3.4)], [1.1, s => s.theremin(3)], [2.45, s => s.beamUp(1.7)], [4.35, s => s.pop()], [5.05, s => s.whoosh()], [5.2, s => s.chomp()], [5.55, s => s.chomp()], [5.4, s => s.alarm(1)], [5.95, s => s.chomp()], [6.3, s => s.whistleDown(.4)], [6.72, s => { s.thud(); s.boom(.6); }],
         [7.15, s => s.whoosh()], [8.75, s => s.whistleDown(.45)], [9.2, s => s.chomp()], [9.75, s => s.ding()]
     ],
     draw(t, k) {
@@ -388,7 +388,7 @@ export const toilet = {
         k.chars.forEach((ch, i) => text(g, ch, 128, 18 + (i + .5) * step, min(176, step * .92), "#2a6fb0"));
     },
     cues: [
-        [.05, s => s.bubble(1.2)], [1.42, s => s.clunk()], [1.5, s => s.flush(2.8)], [4.45, s => s.whoosh()], [4.72, s => s.splash()], [4.95, s => s.laugh(8, .95)], [5.2, s => s.bubble(1)], [5.95, s => s.pop()], [6.4, s => s.drip()], [7.0, s => s.paper()], [7.35, s => s.drip()], [8.05, s => s.rumble(.5)], [BURST, s => { s.splash(); s.boom(.5); }], [BURST + .1, s => s.whistleUp(.5)], [9.35, s => s.drip()]
+        [.05, s => s.bubble(1.2)], [1.42, s => s.clunk()], [1.5, s => s.flush(2.8)], [4.45, s => s.whoosh()], [4.72, s => s.splash()], [5.2, s => s.bubble(1)], [5.95, s => s.pop()], [6.4, s => s.drip()], [7.0, s => s.paper()], [7.35, s => s.drip()], [8.05, s => s.rumble(.5)], [BURST, s => { s.splash(); s.boom(.5); }], [BURST + .1, s => s.whistleUp(.5)], [9.35, s => s.drip()]
     ],
     draw(t, k) {
         const L = k.chars, n = L.length, W = { ...BATH }, w = K.view.w;
@@ -448,7 +448,7 @@ export const toilet = {
                 if (p[1] > .05) puff(p, .045 + hash(i * 7) * .05, [.62, .84, 1.05], .85 * min(1, wet), PUFF.drop, 0, 0, .9);
             }
             stool(1.95, -1.05);
-            const lol = manMoves.laugh(t), amaze = ease(t, 4.5, 4.62) * (1 - ease(t, 4.9, 5.0)), M1 = man(trs(1.95, .55, -1.05, 0, -.75, 0, 1.45), { ...mix(lol, { t, lean: -.12, mouth: .8, brow: 1, head: [-.25, -.05, 0], hr: [-.10, .20, .24], blink: 0 }, amaze), y: -.10 * yank, hl: [.24, .24 - .42 * yank, .10], palmL: [0, 0, 1] }, { shirt: C.blue, pants: C.ink });
+            const lol = manMove, amaze = ease(t, 4.5, 4.62) * (1 - ease(t, 4.9, 5.0)), M1 = man(trs(1.95, .55, -1.05, 0, -.75, 0, 1.45), { ...mix(lol, { t, lean: -.12, mouth: .8, brow: 1, head: [-.25, -.05, 0], hr: [-.10, .20, .24], blink: 0 }, amaze), y: -.10 * yank, hl: [.24, .24 - .42 * yank, .10], palmL: [0, 0, 1] }, { shirt: C.blue, pants: C.ink });
             chain(at(M1.chest, [.425, .64 - .42 * yank, .12]));
             return { cam: quake(fly(t, [[4.4, [-1.7, 1.8, 6.4], [.35, 2.35, -.4], .44, .05], [6.3, [.3, 1.9, 6.1], [.40, 2.25, -.4], .43, -.03]]), t, .02 + .05 * again + .08 * stuck), world: W, focus: [5.8, .3] };
         }

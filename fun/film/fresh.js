@@ -90,9 +90,9 @@ export const chef = {
         });
     },
     cues: [
-        [.05, s => s.bossa(2.4)], [.2, s => s.fire(1.6)], [.55, s => { s.whoosh(); s.rex("оп"); }], [1.06, s => s.splat()], [1.28, s => { s.whoosh(); s.rex("оп"); }], [1.8, s => s.splat()], [1.86, s => s.rex("и-и")], [THROW, s => { s.whoosh(); s.whistleUp(.8); s.rex("оп-паа!", { bend: .5 }); }],
-        [SPLAT, s => { s.splat(); s.scratch(); }], [3.75, s => s.squeak(.6)], [4.15, s => s.rex("упс")], [4.75, s => s.hype(1)], [5.0, s => s.rex("подаёоом", { bend: .2 })], [5.75, s => { s.clink(); s.choir(1); }], [6.2, s => s.tiles("тадааам!", { sing: [0, 4, 7] })],
-        [7.1, s => s.heart(1)], [7.45, s => { s.ding(); s.man("десять!"); }], [7.75, s => { s.ding(5); s.meow(1.2); }], [7.85, s => s.whistleDown(.45)], [PLOP, s => s.splat()], [8.75, s => s.chomp()], [9.1, s => { s.man("одиннадцать!", { speed: 1.2 }); s.cheer(1); }], [9.6, s => s.tada()]
+        [.05, s => s.bossa(2.4)], [.2, s => s.fire(1.6)], [.55, s => s.whoosh()], [1.06, s => s.splat()], [1.28, s => s.whoosh()], [1.8, s => s.splat()], [THROW, s => { s.whoosh(); s.whistleUp(.8); }],
+        [SPLAT, s => { s.splat(); s.scratch(); }], [3.75, s => s.squeak(.6)], [4.75, s => s.hype(1)], [5.75, s => { s.clink(); s.choir(1); }], 
+        [7.1, s => s.heart(1)], [7.45, s => s.ding()], [7.75, s => { s.ding(5); s.meow(1.2); }], [7.85, s => s.whistleDown(.45)], [PLOP, s => s.splat()], [8.75, s => s.chomp()], [9.1, s => s.cheer(1)], [9.6, s => s.tada()]
     ],
     draw(t, k) {
         const n = k.chars.length, W = { ...KITCHEN };
@@ -255,9 +255,9 @@ const SUCK = 7.62, POP = 8.85;
 export const magic = {
     name: "Фокус-покус", T: 10.4, cuts: [2.5, 4.8, 7.1],
     cues: [
-        [.05, s => s.spy(2.4)], [.35, s => s.rex("следите за лапками", { speed: 1.25 })], [1.55, s => s.clink()], [1.85, s => s.clink()], [2.02, s => { s.zap(); s.choir(.6); }], ...[0, 1, 2, 3, 4].map(i => [2.68 + i * .22, s => { s.pop(); s.hop(i, 3); }]), [3.9, s => s.tiles("ураа!")], [4.2, s => s.cheer(.9)],
-        [4.9, s => s.rex("там ещё что-то", { speed: 1.2 })], [5.35, s => s.slurp()], [5.85, s => s.rex("ой!")], [6.2, s => s.rex("ай!")], [6.55, s => s.rex("хм-мм")], [6.85, s => s.gasp()], [7.15, s => s.rex("ыыыы", { bend: .7 })], [SUCK, s => { s.slurp(); s.whistleUp(.3); }], [SUCK + .3, s => s.pop()], [8.05, s => s.crickets(.6)], [8.45, s => s.rumble(.4)],
-        [POP, s => { s.pop(); s.fanfare(); }], [9.15, s => s.rex("тадааам!", { sing: [0, 4, 7] })], [9.75, s => s.tiles("кролик!", { speed: 1.1 })]
+        [.05, s => s.spy(2.4)], [1.55, s => s.clink()], [1.85, s => s.clink()], [2.02, s => { s.zap(); s.choir(.6); }], ...[0, 1, 2, 3, 4].map(i => [2.68 + i * .22, s => { s.pop(); s.hop(i, 3); }]), [4.2, s => s.cheer(.9)],
+        [5.35, s => s.slurp()], [SUCK, s => { s.slurp(); s.whistleUp(.3); }], [SUCK + .3, s => s.pop()], [8.05, s => s.crickets(.6)], [8.45, s => s.rumble(.4)],
+        [POP, s => { s.pop(); s.fanfare(); }]
     ],
     draw(t, k) {
         const n = k.chars.length, W = { ...THEATRE, sh: [[0, 1.1, 1.1], 3.6] };
@@ -395,8 +395,8 @@ export const rodeo = {
         }
     },
     cues: [
-        [.05, s => s.whistling()], [.35, s => s.rex("это же утка", { speed: 1.05 })], [1.05, s => s.rex("ха-ха-ха")], [1.35, s => s.squeak(.8)], [1.75, s => s.bell()], [1.95, s => { s.scratch(); s.bass(); }], [2.25, s => s.rex("ой")], [2.6, s => { s.boing(); s.chase(3.5); s.cheer(2); }], [2.9, s => s.yeehaw()], [3.2, s => { s.squeak(.7); s.boing(); }], [3.76, s => { s.squeak(.6); s.boing(); }], [4.3, s => { s.squeak(.7); s.boing(); }],
-        [4.75, s => s.skid(1.2)], [5.0, s => s.rex("ммммм!", { bend: .4 })], [5.45, s => s.tiles("ты держишься?", { speed: 1.4, bend: .4 })], [LOOSE - .1, s => s.rex("дааааааа!", { bend: 1, speed: .7 })], [LOOSE, s => { s.pop(); s.whistleUp(.5); }], [LAND, s => { s.boom(.7); s.crash(); }], [7.35, s => s.crickets(.5)], [7.85, s => { s.yeehaw(); s.cheer(2); }], [8.05, s => s.squeak(.8)], [8.6, s => { s.fanfare(); s.squeak(.7); }], [9.35, s => s.rex("кря")]
+        [.05, s => s.whistling()], [1.35, s => s.squeak(.8)], [1.75, s => s.bell()], [1.95, s => { s.scratch(); s.bass(); }], [2.6, s => { s.boing(); s.chase(3.5); s.cheer(2); }], [3.2, s => { s.squeak(.7); s.boing(); }], [3.76, s => { s.squeak(.6); s.boing(); }], [4.3, s => { s.squeak(.7); s.boing(); }],
+        [4.75, s => s.skid(1.2)], [LOOSE, s => { s.pop(); s.whistleUp(.5); }], [LAND, s => { s.boom(.7); s.crash(); }], [7.35, s => s.crickets(.5)], [7.85, s => s.cheer(2)], [8.05, s => s.squeak(.8)], [8.6, s => { s.fanfare(); s.squeak(.7); }]
     ],
     draw(t, k) {
         const W = { ...NOON }, secs = t < 2.6 ? 0 : t < 4.7 ? 1 + down((t - 2.6) / .7) : t < 6.75 ? min(7, 4 + down((t - 4.7) / .5)) : t < 7.75 ? 7 : 8;
@@ -544,9 +544,9 @@ export const dentist = {
         text(g, "(врачу)", 768, 186, 60, "#ffe9a8", { weight: 700 });
     },
     cues: [
-        [.05, s => s.tiptoe(1.4, 48)], [.2, s => s.rumble(.8)], [.45, s => s.man("откройте ротик", { speed: 1.25 })], [1.5, s => s.clink()], [1.62, s => s.gulp()], [1.95, s => s.rex("а может не нааадо", { speed: 1.6 })],
-        [2.55, s => s.man("ага!")], [2.95, s => s.clunk()], [3.15, s => { s.creak(.3); s.man("ыых"); }], [3.72, s => { s.creak(.35); s.man("ыыых", { bend: .4 }); }], [4.1, s => s.rex("ааааа", { bend: .8 })], [TWANG, s => { s.pop(); s.boing(); }], [4.75, s => s.whistleDown(.3)], [5.05, s => { s.crash(); s.clatter(); }],
-        [5.6, s => s.tada()], [5.95, s => s.man("готово!")], [6.5, s => s.scratch()], [6.75, s => s.squeak(.6)], [7.0, s => s.clink()], [7.35, s => s.man("щас достанем", { speed: 1.2 })], [7.95, s => s.man("ау-у", { wet: 1.2, sing: [5, 0] })], [SNAP, s => { s.chomp(); s.bass(); }], [8.9, s => s.crickets(.5)], [9.15, s => s.gulp()], [9.45, s => s.rex("следующий", { speed: .9 })], [9.7, s => s.tiles("аааа!", { bend: .5 })]
+        [.05, s => s.tiptoe(1.4, 48)], [.2, s => s.rumble(.8)], [1.5, s => s.clink()], [1.62, s => s.gulp()], 
+        [2.95, s => s.clunk()], [3.15, s => s.creak(.3)], [3.72, s => s.creak(.35)], [TWANG, s => { s.pop(); s.boing(); }], [4.75, s => s.whistleDown(.3)], [5.05, s => { s.crash(); s.clatter(); }],
+        [5.6, s => s.tada()], [6.5, s => s.scratch()], [6.75, s => s.squeak(.6)], [7.0, s => s.clink()], [SNAP, s => { s.chomp(); s.bass(); }], [8.9, s => s.crickets(.5)], [9.15, s => s.gulp()]
     ],
     draw(t, k) {
         const L = k.chars, n = L.length, W = { ...CLINIC };
@@ -681,9 +681,9 @@ export const elevator = {
         ["1", "2", "3", "СТОП"].forEach((s, i) => text(g, i < 3 ? "▲ " + s : s, i * 256 + 128, 308, 84, i < 3 ? "#ffb03a" : "#ff4a2a", { fit: 220 }));
     },
     cues: [
-        [.05, s => s.ding()], [.3, s => s.man("вам какой?", { speed: 1.1 })], [.95, s => s.rex("сотый")], [1.35, s => s.clunk()], [1.55, s => s.creak(.7)], [1.85, s => s.rumble(.5)], [2.45, s => s.clunk()], [2.55, s => s.bossa(2.2)], [3.3, s => s.ding()], [3.9, s => s.rumble(.4)], [4.3, s => s.creak(.4)],
-        [TOOT, s => { s.balloon(.5); }], [5.02, s => s.scratch()], [5.45, s => s.squeak(.6)], [5.9, s => s.squeak(.8)], [6.25, s => s.rex("это кот", { speed: .9, vol: .6 })], [6.6, s => s.meow(1.3)], [STOP, s => { s.clunk(); s.alarm(.4); }], [7.0, s => s.tiles("нееет!", { bend: .4 })],
-        [7.4, s => s.crickets(.4)], [OPEN - .05, s => s.ding()], [OPEN, s => s.creak(.6)], [8.0, s => s.puff()], [8.3, s => s.thud()], [8.5, s => s.cough()], [8.75, s => s.whistling()], [9.35, s => s.rex("мой этаж", { speed: .85 })], [9.8, s => s.womp()]
+        [.05, s => s.ding()], [1.35, s => s.clunk()], [1.55, s => s.creak(.7)], [1.85, s => s.rumble(.5)], [2.45, s => s.clunk()], [2.55, s => s.bossa(2.2)], [3.3, s => s.ding()], [3.9, s => s.rumble(.4)], [4.3, s => s.creak(.4)],
+        [TOOT, s => s.balloon(.5)], [5.02, s => s.scratch()], [5.45, s => s.squeak(.6)], [5.9, s => s.squeak(.8)], [6.6, s => s.meow(1.3)], [STOP, s => { s.clunk(); s.alarm(.4); }], 
+        [7.4, s => s.crickets(.4)], [OPEN - .05, s => s.ding()], [OPEN, s => s.creak(.6)], [8.0, s => s.puff()], [8.3, s => s.thud()], [8.5, s => s.cough()], [8.75, s => s.whistling()], [9.8, s => s.womp()]
     ],
     draw(t, k) {
         const n = k.chars.length, W = { ...LIFT }, [s, step] = row(n, 3.0, .36);
@@ -805,9 +805,9 @@ export const domino = {
         text(g, "готовились 3 года", 512, 190, 54, "#ffd98a", { weight: 700 });
     },
     cues: [
-        [.05, s => s.hype(1.9)], [.4, s => s.rex("три года", { speed: .9 })], [1.15, s => s.rex("тшшш", { vol: .5 })], [1.4, s => s.heart(1)], [POKE, s => { s.clink(); s.rex("пык"); }],
-        ...ROW.slice(1, N - 1).map((d, i) => [d.when, s => s.hop(i % 7, 3 + i * .15)]), [2.75, s => s.bongos(2)], [2.9, s => s.rex("пошлооо!", { bend: .5 })], [4.0, s => s.rex("давай-давай!", { speed: 1.3 })], [TOUCH, s => { s.thud(); s.creak(1); }],
-        [5.75, s => s.gasp()], [6.2, s => s.crickets(1)], [6.45, s => s.squeak(.6)], [7.05, s => s.rex("э?", { bend: .5 })], [7.65, s => { s.grunt(); s.rex("ыыых", { bend: .4 }); }], [8.2, s => s.rex("ну и ладно", { speed: 1.2, bend: -.3 })], [8.45, s => s.creak(.3)], [CRUSH, s => { s.boom(.9); s.stomp(); }], [9.1, s => s.birds(1)], [9.65, s => s.rex("рекооорд", { bend: -.4, vol: .6 })], [9.9, s => s.womp()]
+        [.05, s => s.hype(1.9)], [1.4, s => s.heart(1)], [POKE, s => s.clink()],
+        ...ROW.slice(1, N - 1).map((d, i) => [d.when, s => s.hop(i % 7, 3 + i * .15)]), [2.75, s => s.bongos(2)], [TOUCH, s => { s.thud(); s.creak(1); }],
+        [6.2, s => s.crickets(1)], [6.45, s => s.squeak(.6)], [8.45, s => s.creak(.3)], [CRUSH, s => { s.boom(.9); s.stomp(); }], [9.1, s => s.birds(1)], [9.9, s => s.womp()]
     ],
     draw(t, k) {
         const n = k.chars.length, W = { ...GYM };

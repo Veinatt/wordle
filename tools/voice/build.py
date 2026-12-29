@@ -1,5 +1,6 @@
 """Складывает записи голосов в fun/voice/: build.py <папка: voice/, sfx/, src/> <куда>
-   Обрезает тишину, выравнивает громкость, длинные реплики ускоряет под сцену, пишет voices.bin и list.json"""
+   Обрезает тишину, выравнивает громкость, длинные реплики ускоряет под сцену, пишет voices.bin и list.json.
+   Реплик комментатора здесь нет: после этого скрипта запустите comment.py"""
 import json, os, re, subprocess, sys, glob
 from concurrent.futures import ThreadPoolExecutor
 SRC, OUT = sys.argv[1], sys.argv[2]; HERE = os.path.dirname(os.path.abspath(__file__)); FILM = HERE + '/../../fun/film/'

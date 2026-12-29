@@ -74,7 +74,7 @@ const SLIP = 1.85, FREE = 6.45, THUD = 9.42, BITE = { ...CALM, lean: .40, bend: 
 export const sword = {
     name: "Меч в камне", T: 10.7, cuts: [2.4, 4.75, 6.95],
     cues: [
-        [.05, s => s.wind(2)], [.3, s => s.grunt()], [.85, s => s.grunt()], [1.4, s => s.creak(.4)], [SLIP, s => { s.pop(); s.whistleDown(.5); }], [2.36, s => s.clatter()], [2.5, s => s.stomp()], [2.85, s => s.stomp()], [3.15, s => s.grunt()], [3.6, s => s.grunt()], [4.0, s => s.hm()], [4.52, s => { s.chomp(); s.clink(); }],
+        [.05, s => s.wind(2)], [1.4, s => s.creak(.4)], [SLIP, s => { s.pop(); s.whistleDown(.5); }], [2.36, s => s.clatter()], [2.5, s => s.stomp()], [2.85, s => s.stomp()], [4.52, s => { s.chomp(); s.clink(); }],
         [4.85, s => s.hype(1.3)], [4.95, s => s.creak(.5)], [5.45, s => s.creak(.5)], [5.5, s => s.rumble(.8)], [FREE, s => { s.boom(1.1); s.crumble(1); }], [6.98, s => { s.thunder(); s.fanfare(); }], [7.95, s => { s.bell(); s.cheer(1.2); }], [8.5, s => s.creak(.7)], [THUD, s => { s.boom(1); s.crumble(.5); }], [9.6, s => s.cheer(1.2)]
     ],
     draw(t, k) {
@@ -248,8 +248,8 @@ export const football = {
         text(g, (k.word + "  ★  ").repeat(3), 512, 324, 84, "#fff", { fit: 1000 });
     },
     cues: [
-        [.05, s => s.crowd(4)], [.42, s => s.stomp()], [.80, s => s.stomp()], [1.3, s => s.grunt()], [2.08, s => s.boing()], [2.45, s => s.boing()], [3.45, s => { s.stomp(); s.hype(.5); }], [4.02, s => s.whoosh()], [4.2, s => s.tick()], [4.5, s => s.whistleUp(.2)], [KICK, s => { s.boom(1); s.fire(1.6); s.slow(.6); }],
-        [5.45, s => s.scream()], [CATCH, s => { s.punch(); s.boing(); }], [6.25, s => s.creak(.35)], [SLING, s => { s.boing(); s.rocket(.8); }], [7.1, s => { s.fanfare(); s.cheer(2); }], [7.6, s => s.firework()], [8.3, s => s.firework()], [8.75, s => s.whistleDown(.5)], [LAND, s => { s.bonk(); s.boing(); }]
+        [.05, s => s.crowd(4)], [.42, s => s.stomp()], [.80, s => s.stomp()], [2.08, s => s.boing()], [2.45, s => s.boing()], [3.45, s => { s.stomp(); s.hype(.5); }], [4.02, s => s.whoosh()], [4.2, s => s.tick()], [4.5, s => s.whistleUp(.2)], [KICK, s => { s.boom(1); s.fire(1.6); s.slow(.6); }],
+        [CATCH, s => { s.punch(); s.boing(); }], [6.25, s => s.creak(.35)], [SLING, s => { s.boing(); s.rocket(.8); }], [7.1, s => { s.fanfare(); s.cheer(2); }], [7.6, s => s.firework()], [8.3, s => s.firework()], [8.75, s => s.whistleDown(.5)], [LAND, s => { s.bonk(); s.boing(); }]
     ],
     draw(t, k) {
         const W = { ...NIGHTGAME };
@@ -419,7 +419,7 @@ export const hero = {
         text(g, "Р", 256, 272, 330, "#1a1430");
     },
     cues: [
-        [.05, s => s.wind(2.4)], [.45, s => s.screamCrowd(1.2)], [1.05, s => s.whoosh()], [1.62, s => s.cool(.8)], [2.0, s => s.boing()], [2.22, s => s.whistleDown(.4)], [2.76, s => { s.rocket(.6); s.whoosh(); }], [3.0, s => { s.epic(3); s.whoosh(); }], [3.8, s => s.whoosh()], [4.4, s => s.whoosh()], [4.65, s => s.scream()],
+        [.05, s => s.wind(2.4)], [.45, s => s.screamCrowd(1.2)], [1.05, s => s.whoosh()], [1.62, s => s.cool(.8)], [2.0, s => s.boing()], [2.22, s => s.whistleDown(.4)], [2.76, s => { s.rocket(.6); s.whoosh(); }], [3.0, s => { s.epic(3); s.whoosh(); }], [3.8, s => s.whoosh()], [4.4, s => s.whoosh()], 
         [5.1, s => s.pop()], [5.35, s => s.pop()], [5.6, s => s.pop()], [LAST, s => { s.bonk(); s.boing(); }], [TOUCH, s => { s.boom(1.2); s.crumble(1); }], [8.05, s => s.fanfare()], [8.2, s => s.cheer(1.2)], [8.85, s => s.wind(1.2)], [WRAP, s => { s.whoosh(); s.paper(); }]
     ],
     draw(t, k) {

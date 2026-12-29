@@ -118,7 +118,7 @@ export const dance = {
         }
     },
     cues: [
-        [.05, s => s.crowd(1.8)], [.35, s => s.grunt()], [1.15, s => s.creak(.6)], [1.85, s => s.crickets(.8)], [2.55, s => s.clink()], [2.9, s => { s.metal(4.6); s.cheer(2); }],
+        [.05, s => s.crowd(1.8)], [1.15, s => s.creak(.6)], [1.85, s => s.crickets(.8)], [2.55, s => s.clink()], [2.9, s => { s.metal(4.6); s.cheer(2); }],
         [4.95, s => { s.fire(1.6); s.cheer(1.6); }], [6.95, s => s.whoosh()], [LAND, s => { s.boom(1.1); s.fire(.7); s.cheer(.6); }], [STUCK + .12, s => s.scratch()], [8.75, s => s.squeak(.8)], [9.0, s => s.squeak(1.1)], [9.95, s => s.cheer(.5)]
     ],
     draw(t, k) {
@@ -218,7 +218,7 @@ export const heist = {
     name: "Ограбление", T: 10.8, cuts: [2.3, 4.7, 6.2],
     signs: g => text(g, "БАНК СЛОВ", 512, 128, 170, "#ffdf8a", { fit: 980 }),
     cues: [
-        [.05, s => s.spy(4.0)], [.1, s => s.creak()], [.95, s => s.whistleDown(.3)], [1.27, s => s.boing()], [2.5, s => s.grunt()], [3.0, s => s.grunt()], [3.72, s => s.slurp()], [4.18, s => s.siren(1.9)], [4.95, s => { s.boom(1); s.crash(); }], [6.2, s => s.cool(1.4)], [7.0, s => s.boom(1.3)],
+        [.05, s => s.spy(4.0)], [.1, s => s.creak()], [.95, s => s.whistleDown(.3)], [1.27, s => s.boing()], [3.72, s => s.slurp()], [4.18, s => s.siren(1.9)], [4.95, s => { s.boom(1); s.crash(); }], [6.2, s => s.cool(1.4)], [7.0, s => s.boom(1.3)],
         [7.4, s => s.crumble(1)], [SNIFF, s => s.puff()], [SNIFF + .25, s => s.puff()], [BOLT + .62, s => s.clink()], [BOLT + .9, s => s.clink()]
     ],
     draw(t, k) {
@@ -527,7 +527,7 @@ export const bomb = {
         g.restore();
     },
     cues: [
-        ...Array.from({ length: 9 }, (_, i) => [.1 + i * .5, s => s.tick(i % 2 === 0)]), [.95, s => s.gasp()], [2.75, s => s.squeak(.8)], [3.35, s => s.squeak(1)], [4.62, s => s.slurp()], [4.95, s => s.gulp()],
+        ...Array.from({ length: 9 }, (_, i) => [.1 + i * .5, s => s.tick(i % 2 === 0)]), [2.75, s => s.squeak(.8)], [3.35, s => s.squeak(1)], [4.62, s => s.slurp()], [4.95, s => s.gulp()],
         [5.32, s => { s.boom(.5); s.balloon(.5); }], [6.2, s => s.burp()], [6.3, s => { s.pop(); s.fanfare(); }], [6.9, s => s.cheer(1.2)],
         ...[0, .4, .8, 1.1, 1.35, 1.55, 1.7, 1.82].map((d, i) => [AGAIN + d, s => s.tick(i % 2 === 0)])
     ],
